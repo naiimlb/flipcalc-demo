@@ -12,6 +12,7 @@ SQL : `supabase/schema.sql` (section « RÔLES ET PLANNING ») et migration prê
 |---|---|---|
 | Créer / modifier / dupliquer / pause / supprimer une tâche | ✅ (écran **Tâches**) | ❌ (refusé aussi par la base, même par l'API) |
 | Fréquence des rappels (une fois, toutes les 15/30/45/60 min ou libre, début/fin, jusqu'à fait) | ✅ | ❌ |
+| Cocher les tâches du jour pour soi (liste « À cocher » de l'accueil, invisible des caissiers) | ✅ | – |
 | Agir sur une tâche reçue : Fait · Rappelle-moi plus tard · Refuser · Je m'en occupe | – | ✅ |
 | Bilan : Transmettre au prochain caissier · Laisser tomber | – | ✅ |
 | Mon planning (semaine type + un jour qui change) | – | ✅ le sien, jamais un jour passé |

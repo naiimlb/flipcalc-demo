@@ -9,7 +9,7 @@ import { ServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
-import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, serviceDate, visiblePlan } from "@/lib/service";
+import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, planForService, serviceDate, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
 import { isLockedForTick } from "@/lib/task-guard";
@@ -23,6 +23,10 @@ function ManagerHome() {
   if (!state || nowMs === null) return <Skeleton />;
   const sDate = serviceDate(new Date(nowMs));
   const outOfHours = state.tasks.filter((t) => isOutsideService(t.time));
+  // Le responsable peut cocher lui-même les tâches du jour (pour lui : les caissiers ne le voient pas).
+  const mine = planForService(state.tasks, sDate);
+  const mineDone = mine.filter((p) => state.done[p.key]).length;
+  const live = isServiceLive(new Date(nowMs));
   const btn = "flex min-h-14 flex-1 items-center justify-center rounded-full text-[15px] font-extrabold";
   return (
     <>
@@ -45,6 +49,25 @@ function ManagerHome() {
                   {formatTime(t.time)} · {t.title}
                 </Link>
               </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {mine.length > 0 && (
+        <section aria-label="À cocher" className="mb-6">
+          <div className="mb-3 flex items-end justify-between gap-2">
+            <h2 className="h-street text-2xl">À cocher</h2>
+            <span className="text-sm font-extrabold text-pink-deep">{mineDone}/{mine.length} faites</span>
+          </div>
+          <ul className="space-y-3">
+            {mine.map((p) => (
+              <TaskRow
+                key={p.key}
+                planned={p}
+                done={!!state.done[p.key]}
+                lateBy={live ? nowMs - p.at.getTime() : 0}
+                onToggle={() => void setTaskDone(p.task, p.key.split("@")[1]!, !state.done[p.key])}
+              />
             ))}
           </ul>
         </section>
