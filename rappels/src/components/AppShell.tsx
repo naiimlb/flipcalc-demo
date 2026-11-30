@@ -9,6 +9,7 @@ import { NumKeyboardBar } from "./NumKeyboardBar";
 import { Reminders } from "./Reminders";
 import { ServiceWorkerRegistration } from "./ServiceWorker";
 import { Splash } from "./Splash";
+import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
 import { Toast } from "./Toast";
 
@@ -75,6 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <ServiceWorkerRegistration />
       {signedIn && <Reminders />}
       <Toast />
+      {signedIn && <SyncIndicator />}
       <NumKeyboardBar />
       <div className="pt-safe kb-pad mx-auto min-h-dvh max-w-[430px] px-4 pb-32">
         {auth.status === "signedIn" && auth.offline && (

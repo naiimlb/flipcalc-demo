@@ -17,10 +17,18 @@ export async function setTaskDone(task: Task, date: string, makeDone: boolean): 
   if (makeDone && task.ownerId !== undefined && task.ownerId !== getState()?.profile.id) {
     const r = await occAct(task.id, date, "done");
     if (!r.ok) {
-      if ("takenBy" in r) showToast(`🙌 ${r.takenBy} s'en occupe déjà`, "Tu n'as plus rien à faire pour cette tâche.");
-      else showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
-      void refreshStore(true);
-      return false;
+      if ("takenBy" in r) {
+        showToast(`🙌 ${r.takenBy} s'en occupe déjà`, "Tu n'as plus rien à faire pour cette tâche.");
+        void refreshStore(true);
+        return false;
+      }
+      // Réseau coupé : sauf « un seul s'en occupe » (il faut le serveur pour départager), on coche tout de suite
+      // et l'enregistrement est mis en file d'attente puis rejoué tout seul.
+      if (!(r.network && task.shareMode !== "one")) {
+        showToast(r.title, r.network ? "Pas de réseau : impossible de prendre cette tâche pour l'instant." : r.body);
+        void refreshStore(true);
+        return false;
+      }
     }
   }
   await updateState((s) => {
@@ -36,7 +44,8 @@ export async function setTaskDone(task: Task, date: string, makeDone: boolean): 
 export async function declineTask(task: Task, date: string, reason: string): Promise<boolean> {
   const r = await occAct(task.id, date, "decline", 10, reason);
   if (!r.ok) {
-    showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
+    if ("takenBy" in r) return false;
+    showToast(r.title, r.body);
     return false;
   }
   await refreshStore(true);
@@ -47,7 +56,8 @@ export async function declineTask(task: Task, date: string, reason: string): Pro
 export async function abandonTask(task: Task, date: string): Promise<boolean> {
   const r = await occAct(task.id, date, "abandon");
   if (!r.ok) {
-    showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
+    if ("takenBy" in r) return false;
+    showToast(r.title, r.body);
     return false;
   }
   return true;

@@ -16,6 +16,7 @@ type Props = {
 
 export function TaskRow({ planned: { task, afterMidnight, key }, done, lateBy, onToggle, takenBy, outcomeLabel }: Props) {
   const late = !done && !takenBy && !outcomeLabel && lateBy > 0;
+  const locked = !!takenBy || !!outcomeLabel;
   const date = key.split("@")[1] ?? "";
   return (
     <li
@@ -27,9 +28,11 @@ export function TaskRow({ planned: { task, afterMidnight, key }, done, lateBy, o
         type="button"
         role="checkbox"
         aria-checked={done}
-        aria-label={`${done ? "Décocher" : "Cocher"} : ${task.title}`}
+        // Une tâche refusée, transmise, abandonnée ou prise par un collègue ne se coche pas par erreur : on la rouvre depuis sa page.
+        disabled={locked}
+        aria-label={locked ? `${task.title} : ${outcomeLabel ?? "prise par un collègue"}, ouvre la tâche pour la reprendre` : `${done ? "Décocher" : "Cocher"} : ${task.title}`}
         onClick={onToggle}
-        className="flex size-14 shrink-0 items-center justify-center self-center rounded-2xl"
+        className={`flex size-14 shrink-0 items-center justify-center self-center rounded-2xl ${locked ? "opacity-40" : ""}`}
       >
         <span
           className={`flex size-9 items-center justify-center rounded-xl border-[3px] ${
@@ -62,6 +65,7 @@ export function TaskRow({ planned: { task, afterMidnight, key }, done, lateBy, o
         <p className={`mt-0.5 text-[13px] font-medium ${late ? "text-white/90" : "text-mute"}`}>
           {CATEGORY_EMOJI[task.category]} {task.category} · 🔔 {frequencyLabel(task)}
         </p>
+        {outcomeLabel && !takenBy && <p className="mt-1 text-[13px] font-semibold text-pink-deep">Touche pour ouvrir la tâche et la reprendre.</p>}
         {task.note && !done && <p className={`mt-1 text-[13px] leading-snug ${late ? "text-white/90" : "text-ink/70"}`}>{task.note}</p>}
       </Link>
     </li>

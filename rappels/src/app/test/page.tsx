@@ -15,6 +15,8 @@ import { loadDiagnostics, type Diag, type Status } from "@/lib/testmode/diagnost
 import { buildReport, runAll, runOne, TESTS } from "@/lib/testmode/runner";
 import type { Task } from "@/lib/types";
 import type { Ctx, TestResult } from "@/lib/testmode/types";
+import { appVersion, lastTechError } from "@/lib/error-journal";
+import { techReport } from "@/lib/sync-errors";
 
 type Anomaly = { id: number; at: string; prenom: string | null; kind: string; detail: string | null; is_test: boolean };
 type Settings = { accel: number; step: number; push: boolean };
@@ -138,6 +140,15 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
     } catch {
       showToast("⚠️ Copie impossible", "Sélectionne le texte et copie-le à la main.");
     }
+  }
+
+  /** Copie la dernière erreur d'enregistrement (cet appareil d'abord, sinon le journal) pour la coller dans la conversation. */
+  async function copyLastError() {
+    const local = lastTechError();
+    if (local) return copy(techReport(local, { prenom, appVersion: appVersion() }), "La dernière erreur technique");
+    const fromJournal = anomalies.find((a) => a.kind.startsWith("app_"));
+    if (fromJournal) return copy(`ERREUR D'ENREGISTREMENT (journal)\n${new Date(fromJournal.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} · ${fromJournal.prenom ?? "—"} · ${fromJournal.kind}\n${fromJournal.detail ?? ""}\nVersion : ${appVersion()}`, "La dernière erreur technique");
+    showToast("Aucune erreur", "Aucune erreur d'enregistrement n'a été notée sur cet appareil.");
   }
 
   async function designate(clear = false) {
@@ -347,6 +358,8 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
             ))}
           </ul>
         )}
+        <button type="button" onClick={() => void copyLastError()} className={`${secondary} mt-3 w-full`}>🐞 Copier la dernière erreur technique</button>
+        <p className="mt-1 text-[12px] text-mute">Si « Pas enregistré » apparaît, touche ce bouton puis colle le texte dans la conversation.</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <button type="button" disabled={anomalies.length === 0} onClick={() => void copy(journalText, "Le journal")} className={secondary}>📋 Copier</button>
           <button type="button" disabled={anomalies.length === 0} onClick={() => void clearJournal()} className={secondary}>🗑️ Effacer</button>

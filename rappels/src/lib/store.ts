@@ -1,10 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, taskToFields, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
+import { doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
+import { recordTechError } from "./error-journal";
 import { addDays, dateKey, serviceDate, type Planning } from "./service";
 import { getSupabase } from "./supabase";
 import { diffState, isEmptyOps, type SyncOps } from "./sync-diff";
+import { SyncError, isNetworkFailure, isOnline, techFrom, userMessage, type TechError } from "./sync-errors";
+import { pushOps, type PushCtx } from "./sync-push";
 import { showToast } from "./toast";
 import type { AppState, OutcomeStatus, Profile } from "./types";
 
@@ -127,6 +130,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
 
 /** Charge les données du compte connecté (appelé une fois la session ouverte). */
 export async function loadStore(profile: Profile): Promise<void> {
+  restorePending(profile.id);
   state = await fetchState(profile, loadNotified(profile.id));
   saveSnapshot(state);
   // L'ancien historique de chat (fonction supprimée) n'a plus lieu d'être.
@@ -148,7 +152,7 @@ export function resetStore() {
 let lastRefresh = 0;
 /** Recharge depuis la base (retour au premier plan, autre téléphone, tâche assignée par le responsable…). */
 export async function refreshStore(force = false): Promise<void> {
-  if (!state || (!force && Date.now() - lastRefresh < 20_000)) return;
+  if (!state || pending.length > 0 || (!force && Date.now() - lastRefresh < 20_000)) return; // file d'attente : l'écran garde les actions locales jusqu'à leur envoi
   lastRefresh = Date.now();
   await chain;
   if (!state) return;
@@ -165,38 +169,113 @@ export async function refreshStore(force = false): Promise<void> {
 }
 
 // ----- écriture -----
-type Result = { error: { message: string } | null };
-async function check(p: PromiseLike<Result>) {
-  const { error } = await p;
-  if (error) throw new Error(error.message);
+// Chaque modification part dans la base en arrière-plan, dans l'ordre. Trois issues :
+//  1. enregistrée ;
+//  2. VRAIE coupure réseau : l'action est mise en file d'attente (gardée sur l'appareil) et rejouée toute seule ;
+//  3. refusée par le serveur (droit, donnée invalide…) : on revient en arrière, avec un message honnête, et l'erreur technique
+//     complète est notée (appareil + journal d'anomalies du mode Test).
+type Pending = { ops: SyncOps; ctx: PushCtx };
+let pending: Pending[] = [];
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let flushing = false;
+const RETRY_MS = 8_000;
+const pendingKey = (uid: string) => `hb-pending:${uid}`;
+
+function persistPending() {
+  const uid = state?.profile.id;
+  if (!uid) return;
+  try {
+    if (pending.length) localStorage.setItem(pendingKey(uid), JSON.stringify(pending.slice(-200)));
+    else localStorage.removeItem(pendingKey(uid));
+  } catch {
+    /* stockage plein ou indisponible : la file reste en mémoire */
+  }
 }
 
-async function push(ops: SyncOps, next: AppState) {
-  const sb = getSupabase();
-  const uid = next.profile.id;
-  if (ops.handoverChanged) await check(sb.rpc("set_handover", { p_min: next.settings.handover }));
-  if (ops.taskInserts.length) await check(sb.from("tasks").insert(ops.taskInserts.map((t) => ({ id: t.id, user_id: uid, ...taskToFields(t) }))));
-  for (const t of ops.taskUpdates) await check(sb.from("tasks").update(taskToFields(t)).eq("id", t.id));
-  if (ops.taskDeletes.length) await check(sb.from("tasks").delete().in("id", ops.taskDeletes));
-  if (ops.doneAdds.length) {
-    const rows = ops.doneAdds.map((k) => {
-      const { taskId, serviceDate } = parseDoneKey(k);
-      return { task_id: taskId, service_date: serviceDate, user_id: uid };
-    });
-    await check(sb.from("task_done").upsert(rows, { onConflict: "task_id,service_date,user_id" }));
+function restorePending(uid: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(pendingKey(uid)) ?? "[]") as Pending[];
+    if (Array.isArray(saved) && saved.length && pending.length === 0) pending = saved.filter((p) => p?.ctx?.uid === uid && p.ops);
+  } catch {
+    /* file illisible : on repart de la base */
   }
-  for (const k of ops.doneRemoves) {
-    const { taskId, serviceDate } = parseDoneKey(k);
-    await check(sb.from("task_done").delete().eq("task_id", taskId).eq("service_date", serviceDate).eq("user_id", uid));
+  if (pending.length) scheduleRetry(1_000);
+}
+
+function scheduleRetry(ms = RETRY_MS) {
+  clearTimeout(retryTimer);
+  if (pending.length) retryTimer = setTimeout(() => void flushPending(), ms);
+}
+
+const online = isOnline;
+
+/** Une écriture a échoué pour de bon (serveur) : note l'erreur et prévient honnêtement. */
+function reportFailure(e: unknown): TechError {
+  const tech = e instanceof SyncError ? e.tech : techFrom({ message: e instanceof Error ? e.message : String(e) }, { op: "enregistrer", online: online(), userId: state?.profile.id });
+  void recordTechError(tech);
+  const msg = userMessage(tech);
+  if (msg) showToast(msg.title, msg.body);
+  return tech;
+}
+
+/** Rejoue la file d'attente dans l'ordre. S'arrête si le réseau est encore coupé. */
+export async function flushPending(): Promise<void> {
+  if (flushing || pending.length === 0) return;
+  flushing = true;
+  try {
+    while (pending.length) {
+      const item = pending[0]!;
+      try {
+        await pushOps(getSupabase(), item.ops, item.ctx, online);
+        pending.shift();
+      } catch (e) {
+        if (e instanceof SyncError && isNetworkFailure(e.tech)) break; // toujours hors ligne : on réessaiera
+        pending.shift(); // refusée pour de bon : inutile de la rejouer
+        reportFailure(e);
+      }
+      persistPending();
+      emit();
+    }
+  } finally {
+    flushing = false;
   }
-  if (ops.settingsChanged) {
-    await check(
-      sb.from("settings").upsert({ user_id: uid, default_remind: next.settings.defaultRemind, notify: next.settings.notify, schedule: next.settings.schedule, bilan_lead_min: next.settings.bilanLead, manager_notify: next.settings.managerNotify, updated_at: new Date().toISOString() }, { onConflict: "user_id" }),
-    );
+  persistPending();
+  emit();
+  if (pending.length) scheduleRetry();
+  else void refreshStore(true); // tout est parti : on se resynchronise avec la base
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => void flushPending());
+}
+
+/** Nombre d'actions en attente de synchronisation (réseau coupé). */
+export const pendingCount = () => pending.length;
+
+async function push(ops: SyncOps, next: AppState): Promise<"saved" | "queued" | "failed"> {
+  const ctx: PushCtx = { uid: next.profile.id, settings: next.settings, prenom: next.profile.prenom };
+  // Des actions attendent déjà : on se range derrière elles pour garder l'ordre.
+  if (pending.length) {
+    pending.push({ ops, ctx });
+    persistPending();
+    emit();
+    scheduleRetry(1_000);
+    return "queued";
   }
-  for (const d of ops.planDeletes) await check(sb.from("planning_days").delete().eq("user_id", uid).eq("service_date", d));
-  if (ops.planUpserts.length) await check(sb.from("planning_days").upsert(ops.planUpserts.map((p) => ({ user_id: uid, service_date: p.date, team: p.team, updated_by: uid, updated_at: new Date().toISOString() })), { onConflict: "user_id,service_date" }));
-  if (ops.profileChanged) await check(sb.from("profiles").update({ prenom: next.profile.prenom }).eq("id", uid));
+  try {
+    await pushOps(getSupabase(), ops, ctx, online);
+    return "saved";
+  } catch (e) {
+    if (e instanceof SyncError && isNetworkFailure(e.tech)) {
+      pending.push({ ops, ctx });
+      persistPending();
+      emit();
+      scheduleRetry();
+      return "queued";
+    }
+    reportFailure(e);
+    return "failed";
+  }
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -217,9 +296,11 @@ export function updateState(fn: (s: AppState) => AppState): Promise<boolean> {
   const ops = diffState(prev, next);
   if (isEmptyOps(ops)) return Promise.resolve(true);
   const job = chain.then(() => push(ops, next)).then(
-    () => true,
+    (outcome) => {
+      if (outcome === "failed") void refreshStore(true); // refusée : l'écran revient à ce que dit la base
+      return outcome !== "failed";
+    },
     () => {
-      showToast("⚠️ Pas enregistré", "Vérifie ta connexion : ta dernière modification n'a pas été sauvegardée.");
       void refreshStore(true);
       return false;
     },
@@ -238,6 +319,11 @@ export const getState = (): AppState | null => state;
 function subscribe(cb: () => void) {
   listeners.add(cb);
   return () => void listeners.delete(cb);
+}
+
+/** Nombre d'actions en attente de synchronisation (réseau coupé), pour l'indicateur. */
+export function usePendingCount(): number {
+  return useSyncExternalStore(subscribe, () => pending.length, () => 0);
 }
 
 /** null tant que l'utilisateur n'est pas connecté ou que ses données ne sont pas chargées. */

@@ -12,6 +12,7 @@ import { TeamBadge } from "@/components/TeamBadge";
 import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, serviceDate, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
+import { isLockedForTick } from "@/lib/task-guard";
 import { acceptedTransferKeys } from "@/lib/transfers";
 import { OCC_LABEL } from "@/lib/types";
 
@@ -86,7 +87,10 @@ function CashierToday() {
   const percent = mine.length ? Math.round((doneCount / mine.length) * 100) : 0;
   const firstAfterMidnight = plan.findIndex((p) => p.afterMidnight);
 
-  const toggle = (p: (typeof plan)[number]) => void setTaskDone(p.task, p.key.split("@")[1]!, !state.done[p.key]);
+  const toggle = (p: (typeof plan)[number]) => {
+    if (isLockedForTick(takenBy(p.key), state.outcomes[p.key])) return; // refusée / transmise / abandonnée : on la rouvre depuis sa page
+    void setTaskDone(p.task, p.key.split("@")[1]!, !state.done[p.key]);
+  };
 
   return (
     <>

@@ -57,7 +57,7 @@ function TeamPlanning() {
       setEdit(null);
       setTick((n) => n + 1);
     } catch {
-      showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
+      showToast(navigator.onLine ? "⚠️ Pas enregistré" : "📡 Pas de réseau", navigator.onLine ? "Impossible d'enregistrer. Réessaie." : "Pas de réseau : réessaie dans un instant.");
     }
     setBusy(false);
   }

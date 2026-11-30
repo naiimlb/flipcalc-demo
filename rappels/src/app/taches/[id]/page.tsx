@@ -93,7 +93,7 @@ function TaskDetail({ id }: { id: string }) {
     setBusy(true);
     const r = await occAct(id, date, "postpone", minutes);
     setBusy(false);
-    if (!r.ok) return showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
+    if (!r.ok) return "takenBy" in r ? undefined : showToast(r.title, r.body);
     setPanel(null);
     setInfo(`⏰ Reporté : je te rappelle dans ${minutes} min.`);
     reload();
@@ -138,7 +138,7 @@ function TaskDetail({ id }: { id: string }) {
     setBusy(true);
     const r = await occAct(id, date, "reopen");
     setBusy(false);
-    if (!r.ok) return showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
+    if (!r.ok) return "takenBy" in r ? undefined : showToast(r.title, r.body);
     setInfo("↩️ Tu as repris la tâche.");
     await refreshStore(true);
     reload();

@@ -80,3 +80,11 @@ Supabase · permission notifications · abonnement push · clés VAPID (côté s
 - Les tests accélèrent le temps en base ; ils ne prouvent pas que le cron Supabase passe (c'est la pastille « Planificateur »).
 - « Agir comme le compte de test » prouve la logique (mêmes fonctions SQL), pas l'affichage sur son téléphone.
 - Les statuts « non faite » se déduisent (fin d'équipe passée), ils ne sont pas stockés.
+
+## Erreurs d'enregistrement (« Pas enregistré ») et bouton « Copier la dernière erreur technique »
+
+Quand une modification ne peut pas être enregistrée, l'app dit la vérité : **« Impossible d'enregistrer. Réessaie. »** (ou « Session expirée » si le jeton n'est plus valable). « Pas de réseau » n'est affiché que s'il n'y a **vraiment** pas de réseau — et dans ce cas la modification est **mise en attente** (pastille « ⏳ En attente de synchronisation »), gardée sur l'appareil et rejouée toute seule au retour du réseau.
+
+L'erreur technique complète (action, table, code Postgres, HTTP, message, tâche, utilisateur, heure, réseau, version) est gardée sur l'appareil et écrite dans le **Journal d'anomalies** (types `app_…`). Dans **Mode test → Journal d'anomalies**, touche **🐞 Copier la dernière erreur technique**, puis colle le texte dans la conversation.
+
+Correctif associé : `supabase/migrations/2026-12-02_fix-cocher-tache.sql` (droit `UPDATE` sur la clé de `task_done` + fonction `log_client_error`). Tests : `tests/cocher-tache.test.ts`, `tests/sync-errors.test.ts`, `tests/sync-queue.test.ts`.
