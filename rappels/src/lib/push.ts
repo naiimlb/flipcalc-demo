@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { permission, requestPermission } from "./notify";
+import { recordTechError } from "./error-journal";
 import { getSupabase } from "./supabase";
+import { isNetworkFailure, isOnline, techFrom } from "./sync-errors";
 
 // Web Push : le serveur envoie les rappels même app fermée / téléphone verrouillé (voir docs/NOTIFICATIONS.md).
 // iPhone : iOS 16.4 minimum, app ajoutée à l'écran d'accueil et ouverte depuis l'icône.
@@ -66,10 +68,13 @@ export async function enablePush(uid: string): Promise<PushResult> {
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) }));
     const j = sub.toJSON();
     if (!j.endpoint || !j.keys?.p256dh || !j.keys.auth) return { ok: false, message: "Abonnement incomplet. Réessaie." };
-    const { error } = await getSupabase()
-      .from("push_subscriptions")
-      .upsert({ user_id: uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth_key: j.keys.auth }, { onConflict: "endpoint" });
-    if (error) return { ok: false, message: "Impossible d'enregistrer cet appareil. Réessaie." };
+    // Enregistrement par une fonction SQL (l'appareil appartient à la personne connectée) : plus de « permission denied ».
+    const { error, status } = await getSupabase().rpc("push_register", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (error) {
+      const tech = techFrom(error, { op: "activer les notifications", table: "rpc push_register", status, userId: uid, online: isOnline() });
+      void recordTechError(tech); // code et message exacts : Mode test → Journal d'anomalies → « Copier la dernière erreur technique »
+      return { ok: false, message: isNetworkFailure(tech) ? "Pas de réseau : réessaie dans un instant." : "Impossible d'enregistrer cet appareil. Réessaie." };
+    }
     setFlag(uid, true);
     return { ok: true };
   } catch {
