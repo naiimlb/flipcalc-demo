@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Poppins } from "next/font/google";
 import { AppShell } from "@/components/AppShell";
+import { SplashScreen } from "@/components/SplashScreen";
+import { SPLASH_GATE_SCRIPT } from "@/lib/splash";
+import { STARTUP_IMAGES } from "@/lib/startup-images";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -15,7 +18,8 @@ export const metadata: Metadata = {
   title: { default: "HB Rappels", template: "%s · HB Rappels" },
   description: "Tes tâches de service, avec rappel. Hashtag Bangers, Roubaix.",
   applicationName: "HB Rappels",
-  appleWebApp: { capable: true, title: "HB Rappels", statusBarStyle: "default" },
+  // startupImage : écran de lancement rose sur iPhone (aucun flash blanc avant l'animation).
+  appleWebApp: { capable: true, title: "HB Rappels", statusBarStyle: "default", startupImage: STARTUP_IMAGES },
   formatDetection: { telephone: false },
   icons: {
     icon: [
@@ -35,8 +39,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fr" className={poppins.variable}>
+    <html lang="fr" className={poppins.variable} suppressHydrationWarning>
+      <head>
+        {/* Avant le premier affichage : décide si l'écran de présentation doit apparaître (cold start seulement). */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_GATE_SCRIPT }} />
+      </head>
       <body className="antialiased">
+        <SplashScreen />
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { closuresFromRows, doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, type ClosureRow, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
 import { recordTechError } from "./error-journal";
+import { markReverted } from "./revert";
 import { addDays, dateKey, serviceDate, type Planning } from "./service";
 import { getSupabase } from "./supabase";
 import { diffState, isEmptyOps, type SyncOps } from "./sync-diff";
@@ -300,7 +301,10 @@ export function updateState(fn: (s: AppState) => AppState): Promise<boolean> {
   if (isEmptyOps(ops)) return Promise.resolve(true);
   const job = chain.then(() => push(ops, next)).then(
     (outcome) => {
-      if (outcome === "failed") void refreshStore(true); // refusée : l'écran revient à ce que dit la base
+      if (outcome === "failed") {
+        markReverted([...ops.doneAdds, ...ops.doneRemoves]); // la case revient en arrière avec un léger voile clair
+        void refreshStore(true); // refusée : l'écran revient à ce que dit la base
+      }
       return outcome !== "failed";
     },
     () => {

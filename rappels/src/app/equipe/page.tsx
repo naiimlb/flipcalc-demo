@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/Header";
+import { Sheet } from "@/components/Sheet";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { correctPlanDay, fetchPlanningHistory, fetchTeamPlanning, type PlanHistoryItem, type TeamPlanCell } from "@/lib/manager-data";
@@ -28,6 +29,7 @@ function TeamPlanning() {
   const [tick, setTick] = useState(0);
   const [edit, setEdit] = useState<{ userId: string; prenom: string; date: string; isException: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const sheetClose = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -56,7 +58,8 @@ function TeamPlanning() {
     try {
       await correctPlanDay(edit.userId, edit.date, team);
       showToast("✅ Planning corrigé", `${edit.prenom} · ${short(edit.date)}`);
-      setEdit(null);
+      if (sheetClose.current) sheetClose.current();
+      else setEdit(null);
       setTick((n) => n + 1);
     } catch {
       showToast(navigator.onLine ? "⚠️ Pas enregistré" : "📡 Pas de réseau", navigator.onLine ? "Impossible d'enregistrer. Réessaie." : "Pas de réseau : réessaie dans un instant.");
@@ -122,7 +125,7 @@ function TeamPlanning() {
       <p className="mt-2 text-xs text-mute">J = Jour · S = Soir · R = Repos · ? = pas rempli · • = exception pour ce jour. Touche une case pour la corriger.</p>
 
       {edit && (
-        <div role="dialog" aria-label={`Corriger le planning de ${edit.prenom}`} className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[430px] rounded-t-3xl border-t border-line bg-white p-4 pb-8 shadow-pop">
+        <Sheet label={`Corriger le planning de ${edit.prenom}`} onClose={() => setEdit(null)} closeRef={sheetClose}>
           <p className="text-lg font-extrabold">{edit.prenom} · {short(edit.date)}</p>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {(["J", "S", "R"] as PlanLetter[]).map((l) => (
@@ -132,8 +135,8 @@ function TeamPlanning() {
           {edit.isException && (
             <button type="button" disabled={busy} onClick={() => apply(null)} className="mt-3 min-h-12 w-full rounded-2xl border-2 border-line bg-white text-sm font-bold disabled:opacity-50">↩️ Retirer l&apos;exception (reprendre la semaine type)</button>
           )}
-          <button type="button" onClick={() => setEdit(null)} className="mt-3 min-h-12 w-full rounded-full bg-ink text-sm font-extrabold text-white">Annuler</button>
-        </div>
+          <button type="button" onClick={() => sheetClose.current?.()} className="mt-3 min-h-12 w-full rounded-full bg-ink text-sm font-extrabold text-white">Annuler</button>
+        </Sheet>
       )}
 
       <section aria-label="Historique des changements" className="mt-8">

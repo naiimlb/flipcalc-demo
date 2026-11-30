@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { IntInput } from "@/components/NumInput";
+import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
 import { doneKey } from "@/lib/db-map";
@@ -17,7 +18,7 @@ import { CATEGORY_EMOJI, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
 import { describeTask } from "@/lib/describe";
 
 const LATER = [10, 15, 30, 60];
-const big = "min-h-16 w-full rounded-3xl px-4 text-lg font-extrabold active:scale-[0.98] disabled:opacity-50";
+const big = "min-h-16 w-full rounded-3xl px-4 text-lg font-extrabold disabled:opacity-50";
 const small = "min-h-12 rounded-full border-2 border-line bg-white px-4 text-base font-bold disabled:opacity-50";
 const chip = (on: boolean) => `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
 
@@ -37,6 +38,7 @@ function TaskDetail({ id }: { id: string }) {
   const [custom, setCustom] = useState(false);
   const [reason, setReason] = useState("");
   const seenFor = useRef<string | null>(null);
+  const sheetClose = useRef<(() => void) | null>(null); // fermeture en douceur des feuilles (report, refus)
 
   // Journée de service du lien (celle de la notification) ; à défaut, la journée en cours.
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : dateKey(serviceDate(new Date()));
@@ -96,7 +98,8 @@ function TaskDetail({ id }: { id: string }) {
     const r = await occAct(id, date, "postpone", minutes);
     setBusy(false);
     if (!r.ok) return "takenBy" in r ? undefined : showToast(r.title, r.body);
-    setPanel(null);
+    if (sheetClose.current) sheetClose.current();
+    else setPanel(null);
     setInfo(`⏰ Reporté : je te rappelle dans ${minutes} min.`);
     reload();
   }
@@ -106,7 +109,8 @@ function TaskDetail({ id }: { id: string }) {
     const ok = await declineTask(task!, date, reason);
     setBusy(false);
     if (!ok) return;
-    setPanel(null);
+    if (sheetClose.current) sheetClose.current();
+    else setPanel(null);
     setReason("");
     setInfo(`🚫 Refusée. ${sender ?? "Le responsable"} est prévenu.`);
     reload();
@@ -259,7 +263,7 @@ function TaskDetail({ id }: { id: string }) {
                 ⏰ Rappelle-moi plus tard
               </button>
               {panel === "later" && (
-                <div className="rounded-3xl bg-white p-4 shadow-card">
+                <Sheet label="Rappelle-moi plus tard" onClose={() => setPanel(null)} closeRef={sheetClose}>
                   <p className="mb-2 text-sm font-extrabold">Dans combien de temps ?</p>
                   <div className="flex flex-wrap gap-2">
                     {LATER.map((m) => (
@@ -277,21 +281,22 @@ function TaskDetail({ id }: { id: string }) {
                     Me rappeler dans {minutes || "…"} min
                   </button>
                   <p className="mt-2 text-[13px] text-mute">Pendant ce délai, plus de relance automatique.</p>
-                </div>
+                  <button type="button" onClick={() => sheetClose.current?.()} className="mt-2 min-h-12 w-full rounded-full border-2 border-line bg-white font-bold">Annuler</button>
+                </Sheet>
               )}
               <button type="button" disabled={busy || done} aria-expanded={panel === "decline"} onClick={() => setPanel(panel === "decline" ? null : "decline")} className={`${big} border-2 border-ink/15 bg-white text-pink-deep`}>
                 🚫 Refuser
               </button>
               {panel === "decline" && (
-                <div className="rounded-3xl bg-white p-4 shadow-card">
+                <Sheet label="Refuser la tâche" onClose={() => setPanel(null)} closeRef={sheetClose}>
                   <p className="text-[15px] font-extrabold">Tu ne feras pas cette tâche ?</p>
                   <p className="mt-0.5 text-[13px] text-mute">{sender ?? "Le responsable"} sera prévenu.</p>
                   <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={140} placeholder="Pourquoi ? (facultatif)" aria-label="Motif du refus" className="mt-3 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <button type="button" disabled={busy} onClick={decline} className="min-h-12 rounded-full bg-ink font-extrabold text-white">Oui, refuser</button>
-                    <button type="button" onClick={() => setPanel(null)} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
+                    <button type="button" onClick={() => sheetClose.current?.()} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
                   </div>
-                </div>
+                </Sheet>
               )}
               {task.shareMode === "one" && (
                 <button type="button" disabled={busy || done || !!holder} onClick={take} className={small + " w-full"}>🙋 Je m&apos;en occupe</button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { hideToast, useToast } from "@/lib/toast";
 import { NotificationCard } from "./NotificationCard";
@@ -13,16 +14,19 @@ import { NotificationCard } from "./NotificationCard";
 export function Toast() {
   const toast = useToast();
   const start = useRef<{ x: number; y: number } | null>(null);
+  const pathname = usePathname();
+  const top = pathname === "/caisse"; // la calculette a sa barre de totaux en bas : la bannière se met en haut
   if (!toast) return null;
   return (
     <div
       className="pointer-events-none fixed inset-x-0 z-50 mx-auto max-w-[430px] px-3"
-      style={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}
+      style={top ? { top: "max(env(safe-area-inset-top), 0.75rem)" } : { bottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}
       role="status"
       aria-live="polite"
     >
       <button
         key={toast.id}
+        tabIndex={toast.leaving ? -1 : 0}
         type="button"
         onClick={hideToast}
         onTouchStart={(e) => {
@@ -35,7 +39,7 @@ export function Toast() {
           start.current = null;
         }}
         aria-label="Fermer le message"
-        className="pop-in pointer-events-auto block w-full text-left"
+        className={`${toast.leaving ? "toast-out" : "toast-in"} pointer-events-auto block w-full text-left`}
       >
         <NotificationCard title={toast.title} body={toast.body} />
       </button>

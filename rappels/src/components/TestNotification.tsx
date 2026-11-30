@@ -25,7 +25,7 @@ export function TestNotification({ task }: { task: Task | undefined }) {
         type="button"
         onClick={run}
         disabled={waiting}
-        className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98] disabled:opacity-60"
+        className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop disabled:opacity-60"
       >
         {waiting ? "Ça arrive dans 5 s… 🔔" : "Tester la notification"}
       </button>

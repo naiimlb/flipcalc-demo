@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useFlip } from "@/lib/flip";
+import { cssMs } from "@/lib/splash";
 import { Header } from "@/components/Header";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
@@ -25,6 +27,8 @@ function TasksList() {
   const state = useAppState();
   const router = useRouter();
   const [showArchived, setShowArchived] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null); // carte en train de disparaître
+  const flipRef = useFlip<HTMLUListElement>();
   if (!state) return <Skeleton />;
 
   const sorted = [...state.tasks].sort((a, b) => Number(a.paused) - Number(b.paused) || a.time.localeCompare(b.time) || a.title.localeCompare(b.title, "fr"));
@@ -40,7 +44,13 @@ function TasksList() {
   };
 
   const remove = (t: Task) => {
-    if (window.confirm(`Supprimer « ${t.title} » ? Les caissiers ne la recevront plus.`)) void updateState((s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== t.id) }));
+    if (!window.confirm(`Supprimer « ${t.title} » ? Les caissiers ne la recevront plus.`)) return;
+    // La carte s'efface en douceur, puis les autres glissent pour combler la place (useFlip) : aucun saut.
+    setLeaving(t.id);
+    setTimeout(() => {
+      void updateState((s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== t.id) }));
+      setLeaving(null);
+    }, cssMs("--dur-fast", 150));
   };
 
   return (
@@ -49,7 +59,7 @@ function TasksList() {
       <p className="-mt-2 mb-4 text-sm font-medium text-mute">
         Toi seul(e) crées et modifies les tâches. Elles arrivent aux caissiers selon leur planning.
       </p>
-      <Link href="/tache/nouvelle" className="mb-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98]">
+      <Link href="/tache/nouvelle" className="mb-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-pink text-lg font-extrabold text-white shadow-pop">
         <span aria-hidden className="text-3xl font-light leading-none">+</span> Nouvelle tâche
       </Link>
 
@@ -59,9 +69,14 @@ function TasksList() {
           <p className="mt-1 text-[15px] font-medium text-mute">Crée la première : les caissiers la reçoivent selon leur planning.</p>
         </div>
       ) : (
-        <ul className="space-y-3">
-          {sorted.map((t) => (
-            <li key={t.id} className={`rounded-3xl bg-white p-4 shadow-card ${t.paused ? "opacity-70" : ""}`}>
+        <ul ref={flipRef} className="space-y-3">
+          {sorted.map((t, i) => (
+            <li
+              key={t.id}
+              data-flip={t.id}
+              style={i < 8 ? ({ "--i": i } as React.CSSProperties) : undefined}
+              className={`rounded-3xl bg-white p-4 shadow-card transition-opacity duration-[var(--dur-base)] ${i < 8 ? "anim-item" : ""} ${leaving === t.id ? "anim-leave" : ""} ${t.paused ? "opacity-70" : ""}`}
+            >
               <Link href={`/tache/${t.id}`} className="block">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="text-lg font-extrabold tabular-nums text-pink-deep">{formatTime(t.time)}</span>

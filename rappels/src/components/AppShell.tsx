@@ -3,12 +3,14 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { retryAuth, useAuth } from "@/lib/auth";
+import { useAppState } from "@/lib/store";
 import { loginUrl, nextFromSearch, safeNext } from "@/lib/redirect";
 import { Logo } from "./Logo";
 import { NumKeyboardBar } from "./NumKeyboardBar";
 import { Reminders } from "./Reminders";
 import { ServiceWorkerRegistration } from "./ServiceWorker";
-import { Splash } from "./Splash";
+import { Skeleton } from "./Skeleton";
+import { SplashController } from "./SplashController";
 import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
 import { Toast } from "./Toast";
@@ -20,6 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const prenom = useAppState()?.profile.prenom;
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const signedIn = auth.status === "signedIn";
@@ -68,12 +71,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     );
   } else if (auth.status === "loading" || toLogin || leavePublic) {
-    content = <Splash />;
+    content = <Skeleton />;
   }
 
   return (
     <>
       <ServiceWorkerRegistration />
+      <SplashController ready={auth.status !== "loading"} prenom={signedIn ? (prenom ?? null) : null} />
       {signedIn && <Reminders />}
       <Toast />
       {signedIn && <SyncIndicator />}
@@ -84,7 +88,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             📡 Hors ligne : tu vois tes dernières données. Tu restes connecté ; tes modifications ne seront enregistrées qu&apos;avec du réseau.
           </p>
         )}
-        {content}
+        {/* Chaque page arrive en fondu avec un très léger glissement (les formulaires un peu plus bas, comme une feuille). */}
+        <div key={pathname} className={pathname === "/caisse" ? "page-fade" : pathname.startsWith("/tache/") ? "page-enter-up" : "page-enter"}>
+          {content}
+        </div>
       </div>
       {signedIn && !isPublic && <TabBar />}
     </>

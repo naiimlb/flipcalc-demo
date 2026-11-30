@@ -6,10 +6,12 @@ import { Header } from "@/components/Header";
 import { NotifSettings } from "@/components/NotifSettings";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
+import { Switch } from "@/components/Switch";
 import { TestNotification } from "@/components/TestNotification";
 import { signOut } from "@/lib/auth";
 import { buildNotification } from "@/lib/notify";
 import { formatMinutes, HANDOVER_CHOICES, reminderLabel } from "@/lib/service";
+import { SPLASH_SETTING_KEY } from "@/lib/splash";
 import { updateState, useAppState } from "@/lib/store";
 import { REMINDERS, type Reminder } from "@/lib/types";
 import { cleanPrenom, isPrenom } from "@/lib/validate";
@@ -23,6 +25,23 @@ export default function SettingsPage() {
   const state = useAppState();
   const [prenom, setPrenom] = useState<string | null>(null);
   const [busyOut, setBusyOut] = useState(false);
+  // Réglage propre à l'appareil (lu par un petit script au démarrage, avant tout affichage) : activé par défaut.
+  const [splashOn, setSplashOn] = useState(() => {
+    try {
+      return localStorage.getItem(SPLASH_SETTING_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const changeSplash = (on: boolean) => {
+    setSplashOn(on);
+    try {
+      if (on) localStorage.removeItem(SPLASH_SETTING_KEY);
+      else localStorage.setItem(SPLASH_SETTING_KEY, "off");
+    } catch {
+      /* stockage indisponible : le réglage vaut pour cette ouverture seulement */
+    }
+  };
   if (!state) return <Skeleton />;
 
   const { profile, settings } = state;
@@ -94,16 +113,7 @@ export default function SettingsPage() {
               <p className="mb-3 text-sm text-mute">Un caissier refuse une tâche · il change son planning pour aujourd&apos;hui ou demain · résumé des tâches non faites à la fin de chaque équipe.</p>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[15px] font-semibold">Notifications du responsable</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.managerNotify}
-                  aria-label="Notifications du responsable"
-                  onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, managerNotify: !s.settings.managerNotify } }))}
-                  className={`relative h-9 w-16 shrink-0 rounded-full transition-colors ${settings.managerNotify ? "bg-pink" : "bg-line"}`}
-                >
-                  <span className={`absolute top-1 size-7 rounded-full bg-white shadow transition-all ${settings.managerNotify ? "left-8" : "left-1"}`} />
-                </button>
+                <Switch checked={settings.managerNotify} label="Notifications du responsable" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, managerNotify: v } }))} />
               </div>
             </section>
           </>
@@ -140,16 +150,7 @@ export default function SettingsPage() {
           )}
           <div className={`${manager ? "mt-4 " : ""}flex items-center justify-between gap-3`}>
             <span className="text-[15px] font-semibold">Recevoir les rappels</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.notify}
-              aria-label="Recevoir les rappels"
-              onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, notify: !s.settings.notify } }))}
-              className={`relative h-9 w-16 shrink-0 rounded-full transition-colors ${settings.notify ? "bg-pink" : "bg-line"}`}
-            >
-              <span className={`absolute top-1 size-7 rounded-full bg-white shadow transition-all ${settings.notify ? "left-8" : "left-1"}`} />
-            </button>
+            <Switch checked={settings.notify} label="Recevoir les rappels" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, notify: v } }))} />
           </div>
         </section>
 
@@ -184,6 +185,15 @@ export default function SettingsPage() {
           <h2 className={h2}>Aperçu</h2>
           {sample && <div className="mb-4 rounded-2xl bg-pink-soft p-3"><NotificationCard {...buildNotification(sample, "test")} /></div>}
           <TestNotification task={sample} />
+        </section>
+
+        <section className={card}>
+          <h2 className={h2}>Ouverture de l&apos;app</h2>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[15px] font-semibold">Afficher l&apos;écran de présentation</span>
+            <Switch checked={splashOn} label="Afficher l'écran de présentation" onChange={changeSplash} />
+          </div>
+          <p className="mt-2 text-xs text-mute">Une courte animation au lancement de l&apos;app (réglage propre à ce téléphone).</p>
         </section>
 
         <section className={card}>

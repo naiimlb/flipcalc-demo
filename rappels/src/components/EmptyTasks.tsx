@@ -9,7 +9,7 @@ export function EmptyTasks({ fab = true }: { fab?: boolean }) {
       <p className="mt-1 text-[15px] font-medium text-mute">Appuie sur + pour en créer une.</p>
       <Link
         href="/tache/nouvelle"
-        className="mt-5 flex min-h-16 w-full items-center justify-center gap-2 rounded-full bg-pink text-xl font-extrabold text-white shadow-pop active:scale-[0.98]"
+        className="mt-5 flex min-h-16 w-full items-center justify-center gap-2 rounded-full bg-pink text-xl font-extrabold text-white shadow-pop"
       >
         <span aria-hidden className="text-3xl font-light leading-none">+</span> Créer une tâche
       </Link>
@@ -18,7 +18,7 @@ export function EmptyTasks({ fab = true }: { fab?: boolean }) {
       <Link
         href="/tache/nouvelle"
         aria-label="Ajouter une tâche"
-        className="fixed bottom-24 right-4 z-20 flex size-14 items-center justify-center rounded-full bg-pink text-white shadow-pop active:scale-95"
+        className="fixed bottom-24 right-4 z-20 flex size-14 items-center justify-center rounded-full bg-pink text-white shadow-pop"
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       >
         <span aria-hidden className="text-4xl font-light leading-none">+</span>

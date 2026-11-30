@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Sheet } from "@/components/Sheet";
 import { dateKey, formatMinutes, nextShift, parseDateKey, teamStartExt, type PlannedTask, type Team } from "@/lib/service";
 import type { Colleague } from "@/lib/sharing";
 import { refreshStore, useAppState } from "@/lib/store";
@@ -20,6 +21,7 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null); // fermeture en douceur après l'envoi
 
   useEffect(() => {
     let off = false;
@@ -58,12 +60,13 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
       return;
     }
     showToast("📤 Transmise", ok > 1 ? `${ok} tâches envoyées à ${label}. Tu seras prévenu s'il y a un refus.` : `Envoyée à ${label}. Tu seras prévenu s'il y a un refus.`);
-    onClose();
+    if (closeRef.current) closeRef.current();
+    else onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/50" role="dialog" aria-modal="true" aria-label="Transmettre à la prochaine équipe" onClick={onClose}>
-      <div className="mx-auto max-h-[90dvh] w-full max-w-[430px] overflow-y-auto rounded-t-[2rem] bg-white p-5 pb-8 shadow-pop" onClick={(e) => e.stopPropagation()}>
+    <Sheet label="Transmettre à la prochaine équipe" onClose={onClose} closeRef={closeRef}>
+      <>
         <p className="h-street text-2xl">Transmettre</p>
         <p className="mt-1 text-[15px] font-bold leading-snug">{tasks.length > 1 ? `${tasks.length} tâches` : tasks[0]?.task.title}</p>
         <p className="mt-0.5 text-[13px] text-mute">À {label}, {when}.</p>
@@ -92,10 +95,10 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
         {error && <p role="alert" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
 
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <button type="button" onClick={onClose} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
+          <button type="button" onClick={() => closeRef.current?.()} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
           <button type="button" disabled={busy || members === null} onClick={send} className="min-h-12 rounded-full bg-pink font-extrabold text-white shadow-pop disabled:opacity-50">{busy ? "Envoi…" : "Transmettre"}</button>
         </div>
-      </div>
-    </div>
+      </>
+    </Sheet>
   );
 }

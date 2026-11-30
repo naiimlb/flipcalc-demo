@@ -3,7 +3,7 @@ import { Logo } from "./Logo";
 
 export const inputCls = "min-h-14 w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold focus:border-pink";
 export const primaryBtn =
-  "min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98] disabled:opacity-60 disabled:shadow-none";
+  "min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop disabled:opacity-60 disabled:shadow-none";
 export const linkBtn = "inline-flex min-h-11 items-center justify-center px-2 text-[15px] font-bold text-pink-deep underline-offset-4 hover:underline";
 
 /** Cadre commun des écrans de connexion : logo en haut, gros titre, contenu centré. */

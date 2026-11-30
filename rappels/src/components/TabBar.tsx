@@ -35,22 +35,27 @@ export function TabBar() {
   const isManager = useAppState()?.profile.role === "responsable";
   const tabs = isManager ? MANAGER_TABS : CASHIER_TABS;
   if (["/tache", "/taches/"].some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) return null; // les formulaires ont leur propre en-tête
+  const activeIndex = tabs.findIndex((t) => (t.href === "/" ? pathname === "/" : pathname.startsWith(t.href)));
   return (
     <nav
       aria-label="Navigation"
       className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur"
     >
-      <ul className="mx-auto flex max-w-[430px]">
-        {tabs.map((t) => {
-          const active = t.href === "/" ? pathname === "/" : pathname.startsWith(t.href);
+      <ul className="relative mx-auto flex max-w-[430px]">
+        {/* Indicateur d'onglet actif : il GLISSE d'un onglet à l'autre (transform uniquement). */}
+        <li aria-hidden className="pointer-events-none absolute left-0 top-1.5 flex h-[34px] justify-center" style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(activeIndex, 0) * 100}%)`, opacity: activeIndex < 0 ? 0 : 1, transition: "transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast) linear" }}>
+          <span className="h-full w-[3.5rem] rounded-full bg-pink-soft" />
+        </li>
+        {tabs.map((t, i) => {
+          const active = i === activeIndex;
           return (
-            <li key={t.href} className="flex-1">
+            <li key={t.href} className="relative flex-1">
               <Link
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 pt-1.5 text-[10.5px] font-bold ${active ? "text-pink-deep" : "text-mute"}`}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 pt-1.5 text-[10.5px] font-bold transition-colors duration-[var(--dur-base)] ${active ? "text-pink-deep" : "text-mute"}`}
               >
-                <span className={`rounded-full px-3.5 py-0.5 ${active ? "bg-pink-soft" : ""}`}>{t.icon}</span>
+                <span className="px-3.5 py-0.5">{t.icon}</span>
                 {t.label}
               </Link>
             </li>

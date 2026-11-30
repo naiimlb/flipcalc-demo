@@ -81,7 +81,7 @@ export function NotifSettings() {
             type="button"
             onClick={() => void activate()}
             disabled={busy || !uid}
-            className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98] disabled:opacity-60"
+            className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop disabled:opacity-60"
           >
             {busy ? "Activation…" : "🔔 Activer les notifications"}
           </button>

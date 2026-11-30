@@ -53,25 +53,152 @@ textarea {
   outline-offset: 2px;
 }
 
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-16px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+/* =====================================================================================================
+   MOUVEMENT — TOUT SE RÈGLE ICI (durées, courbes, distances). Règles : on n'anime que transform et opacity ;
+   rien ne bloque la touche ; « Réduire les animations » (iPhone) supprime les déplacements (fondus très courts seulement).
+   ===================================================================================================== */
+:root {
+  --dur-press: 120ms; /* retour tactile à l'appui */
+  --dur-fast: 150ms;
+  --dur-base: 220ms; /* la plupart des transitions */
+  --dur-slow: 300ms; /* feuilles, barre de progression */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* arrivée douce */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); /* sortie */
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-pop: cubic-bezier(0.34, 1.35, 0.64, 1); /* très léger dépassement pour le « pop » de la case */
+  --move-sm: 6px; /* glissement des pages et des cartes */
+  --move-md: 14px; /* glissement des textes et des bandeaux */
+  --sheet-move: 100%; /* les feuilles arrivent depuis le bas */
+  --pop-from: 0.55; /* départ du « pop » de la case cochée */
+  --logo-from: 0.86; /* départ du zoom du logo */
+  --press-scale: 0.97; /* échelle d'un bouton enfoncé */
+  --stagger: 30ms; /* décalage entre les premières cartes */
+  --splash-min: 1100ms; /* l'écran de présentation ne ferme pas avant la fin du logo… */
+  --splash-max: 2000ms; /* …et jamais après */
+  --splash-exit: 280ms;
+  --greet: 1800ms; /* durée du « Salut Prénom » */
 }
-.pop-in {
-  animation: pop-in 0.25s ease-out;
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 1ms;
+    --dur-fast: 80ms;
+    --dur-base: 100ms;
+    --dur-slow: 120ms;
+    --move-sm: 0px;
+    --move-md: 0px;
+    --sheet-move: 0%;
+    --pop-from: 1;
+    --logo-from: 1;
+    --press-scale: 1;
+    --stagger: 0ms;
+    --splash-min: 400ms;
+    --splash-max: 800ms;
+    --splash-exit: 120ms;
+    --greet: 1200ms;
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pop-in {
-    animation: none;
-  }
+/* Retour tactile immédiat : un bouton (ou un lien-bouton arrondi) s'enfonce légèrement. */
+:where(button, [role="button"], a[class*="rounded-full"]):not(:disabled):not([aria-disabled="true"]) {
+  transition: scale var(--dur-press) var(--ease-out);
 }
+:where(button, [role="button"], a[class*="rounded-full"]):not(:disabled):not([aria-disabled="true"]):active {
+  scale: var(--press-scale);
+}
+
+/* Pages : fondu + très léger glissement (les formulaires arrivent un peu plus bas, comme une feuille). */
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(var(--move-sm)); }
+  to { opacity: 1; transform: none; }
+}
+.page-enter { animation: page-enter var(--dur-base) var(--ease-out) both; }
+/* La calculette a une barre de totaux fixée en bas : un déplacement de la page la ferait sauter. Fondu seul pour elle. */
+.page-fade { animation: fade-in var(--dur-base) var(--ease-soft) both; }
+.page-enter-up { animation: page-enter var(--dur-slow) var(--ease-out) both; --move-sm: calc(var(--move-md) * 2); }
+
+/* Titre barré progressivement (de gauche à droite, ligne par ligne). Seul « background-size » est animé : un simple trait de 2 px,
+   sans effet sur la mise en page. */
+.strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 58%;
+  background-size: 0% 2.5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size var(--dur-slow) var(--ease-out);
+}
+.strike.on { background-size: 100% 2.5px; }
+
+/* Cartes : apparition douce, très légèrement décalée (appliquée aux premiers éléments seulement). */
+@keyframes item-in {
+  from { opacity: 0; transform: translateY(var(--move-sm)); }
+  to { opacity: 1; transform: none; }
+}
+.anim-item { animation: item-in var(--dur-base) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--stagger)); }
+.anim-leave { animation: item-out var(--dur-fast) var(--ease-in) both; }
+@keyframes item-out { to { opacity: 0; transform: translateX(calc(var(--move-md) * -1)); } }
+
+/* Bannière d'info (toast) : entrée et sortie douces, depuis le bas. */
+@keyframes toast-in { from { opacity: 0; transform: translateY(var(--move-md)) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(var(--move-md)); } }
+.toast-in { animation: toast-in var(--dur-base) var(--ease-out) both; }
+.toast-out { animation: toast-out var(--dur-fast) var(--ease-in) both; }
+.pop-in { animation: toast-in var(--dur-base) var(--ease-out) both; } /* ancien nom, même animation */
+
+/* Feuilles : elles glissent depuis le bas, sur un fond qui s'assombrit. */
+@keyframes sheet-in { from { transform: translateY(var(--sheet-move)); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes sheet-out { to { transform: translateY(var(--sheet-move)); opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { to { opacity: 0; } }
+.sheet-panel { animation: sheet-in var(--dur-slow) var(--ease-out) both; will-change: transform; }
+.sheet-panel[data-closing] { animation: sheet-out var(--dur-base) var(--ease-in) both; }
+.sheet-backdrop { animation: fade-in var(--dur-slow) var(--ease-soft) both; }
+.sheet-backdrop[data-closing] { animation: fade-out var(--dur-base) var(--ease-soft) both; }
+
+/* Retour en arrière d'une case (enregistrement refusé) et surlignage d'une ligne modifiée : un voile rose qui s'efface. */
+@keyframes veil { from { opacity: 0.85; } to { opacity: 0; } }
+.veil { animation: veil 600ms var(--ease-soft) both; pointer-events: none; }
+
+/* Pastille « en retard » : 2 petites pulsations quand le nombre change (pas de boucle infinie). */
+@keyframes badge-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.badge-pulse { animation: badge-pulse 700ms var(--ease-soft) 2; }
+@media (prefers-reduced-motion: reduce) { .badge-pulse { animation: none; } }
+
+/* Squelettes de chargement : cartes grises qui pulsent doucement (seule animation en boucle). */
+@keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+.skeleton { animation: skeleton-pulse 1.4s var(--ease-soft) infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* « Salut Prénom » après l'écran de présentation : apparaît, puis s'efface tout seul. */
+@keyframes greet { 0% { opacity: 0; transform: translateY(calc(var(--move-md) * -1)); } 14%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(calc(var(--move-md) * -1)); } }
+.greet { animation: greet var(--greet) var(--ease-out) both; }
+
+/* ---- Écran de présentation (cold start) : posé par le serveur, donc visible dès le premier affichage (pas de flash blanc). ----
+   Il se ferme dès que l'app est prête (pas avant --splash-min, jamais après --splash-max) ou au toucher.
+   Sécurité : si le JavaScript ne répondait pas, il se retire tout seul. */
+#hb-splash {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  background: #ff1f6e; color: #fff; text-align: center;
+  padding: env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom);
+  animation: hb-failsafe 1ms linear calc(var(--splash-max) + 700ms) forwards;
+}
+html[data-splash="off"] #hb-splash, html[data-splash="done"] #hb-splash, #hb-splash.hb-gone { display: none; }
+#hb-splash.hb-leaving { animation: hb-out var(--splash-exit) var(--ease-in) forwards; pointer-events: none; }
+@keyframes hb-out { to { opacity: 0; transform: translateY(calc(var(--move-md) * -1.5)); } }
+@keyframes hb-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+.hb-logo { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 30px; background: #fff; color: #ff1f6e;
+  font-weight: 800; font-size: 46px; letter-spacing: -0.04em; box-shadow: 0 18px 40px -12px rgb(20 20 20 / 0.35);
+  opacity: 0; transform: scale(var(--logo-from)); animation: hb-logo-in 520ms var(--ease-out) 60ms forwards; }
+@keyframes hb-logo-in { to { opacity: 1; transform: none; } }
+.hb-line { width: 56px; height: 4px; margin-top: 22px; border-radius: 999px; background: #fff; transform: scaleX(0); transform-origin: center;
+  animation: hb-line 450ms var(--ease-out) 420ms forwards; }
+@keyframes hb-line { to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .hb-line { transform: none; opacity: 0; animation: fade-in 100ms linear 200ms forwards; } }
+.hb-name { margin-top: 18px; font-weight: 800; font-size: 26px; letter-spacing: -0.02em; text-transform: uppercase; line-height: 1;
+  opacity: 0; transform: translateY(var(--move-md)); animation: hb-text 380ms var(--ease-out) 560ms forwards; }
+.hb-tag { margin-top: 8px; font-weight: 500; font-size: 15px; opacity: 0; transform: translateY(var(--move-md)); animation: hb-text 380ms var(--ease-out) 720ms forwards; color: rgb(255 255 255 / 0.9); }
+@keyframes hb-text { to { opacity: 1; transform: none; } }
 
 /* ---- Saisie au clavier numérique (voir NumKeyboardBar) ----
    --kb-h : hauteur du clavier ; --kb-offset : distance entre le bas de l'écran et le haut du clavier. */

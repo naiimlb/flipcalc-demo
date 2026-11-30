@@ -24,7 +24,7 @@ const SETTINGS_KEY = "hb-test-settings";
 const card = "mb-4 rounded-3xl bg-white p-4 shadow-card";
 const h2 = "mb-2 text-sm font-extrabold uppercase tracking-wide";
 const btn = "min-h-12 rounded-full px-4 text-[15px] font-extrabold disabled:opacity-50";
-const primary = `${btn} bg-pink text-white shadow-pop active:scale-[0.98]`;
+const primary = `${btn} bg-pink text-white shadow-pop`;
 const secondary = `${btn} border-2 border-line bg-white`;
 const DOT = { ok: "bg-[#22c55e]", warn: "bg-[#f59e0b]", ko: "bg-[#ef4444]" } as const;
 

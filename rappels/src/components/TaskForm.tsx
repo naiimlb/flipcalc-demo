@@ -367,7 +367,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
       {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
 
       <div className="space-y-3">
-        <button type="submit" className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98]">
+        <button type="submit" className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop">
           {editing ? "Enregistrer" : "Créer la tâche"}
         </button>
         {editing && (

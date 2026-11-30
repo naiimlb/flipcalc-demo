@@ -11,6 +11,7 @@ import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
 import { pendingTasks } from "@/lib/bilan";
 import { closureKey } from "@/lib/db-map";
+import { useFlip } from "@/lib/flip";
 import { addDays, claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, myTeam, nextWorkDay, serviceDate, slotInstant, teamEndAt, teamRange, TEAM_LABEL, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
@@ -31,7 +32,7 @@ function ManagerHome() {
       <Header title={`Salut ${state.profile.prenom} 👋`} />
       <InstallHint dismissible />
       <div className="mb-5 flex gap-3">
-        <Link href="/tache/nouvelle" className={`${btn} bg-pink text-white shadow-pop active:scale-[0.98]`}>+ Nouvelle tâche</Link>
+        <Link href="/tache/nouvelle" className={`${btn} bg-pink text-white shadow-pop`}>+ Nouvelle tâche</Link>
         <Link href="/equipe" className={`${btn} border-2 border-pink bg-white text-pink-deep`}>📅 Planning équipe</Link>
       </div>
       {outOfHours.length > 0 && (
@@ -77,6 +78,7 @@ function ManagerHome() {
 function MyTasks() {
   const state = useAppState();
   const nowMs = useNowMs();
+  const flipRef = useFlip<HTMLUListElement>(); // les cartes glissent à leur nouvelle place (ajout, retrait, ordre)
   if (!state || nowMs === null) return <Skeleton />;
 
   const now = new Date(nowMs);
@@ -106,7 +108,8 @@ function MyTasks() {
   const prevDay = addDays(sDate, -1);
   const prevTeam = myTeam(planning, prevDay);
   const todayStart = team ? slotInstant(sDate, teamRange(team, handover)[0]).getTime() : Infinity;
-  const afterNight = prevTeam === "soir" && nowMs < todayStart;
+  // (un jour de repos garde son écran « Tu es de repos » : le bilan de la veille reste dans « Bilan » et « Historique »)
+  const afterNight = prevTeam === "soir" && team !== null && nowMs < todayStart;
   const overToday = team !== null && nowMs >= teamEndAt(team, handover, sDate).getTime();
   const over = overToday || afterNight;
   const closedDay = afterNight ? prevDay : sDate;
@@ -128,7 +131,7 @@ function MyTasks() {
   };
 
   const listOf = (items: typeof plan) => (
-    <ul className="space-y-3">
+    <ul ref={flipRef} className="space-y-3">
       {items.map((p, i) => {
         const late = live && !p.task.transferOnly ? nowMs - p.at.getTime() : 0;
         return (
@@ -139,7 +142,7 @@ function MyTasks() {
                 <span className="h-px flex-1 bg-line" />
               </li>
             )}
-            <TaskRow planned={p} done={!!state.done[p.key]} lateBy={late} onToggle={() => toggle(p)} takenBy={takenBy(p.key)} outcomeLabel={outcomeLabel(p.key)} />
+            <TaskRow planned={p} index={i} done={!!state.done[p.key]} lateBy={late} onToggle={() => toggle(p)} takenBy={takenBy(p.key)} outcomeLabel={outcomeLabel(p.key)} />
           </Fragment>
         );
       })}
@@ -210,7 +213,7 @@ function MyTasks() {
             <span className="text-pink">{doneCount}</span>/{mine.length} <span className="text-2xl">faites</span>
           </p>
           {lateCount > 0 && (
-            <span className="rounded-full bg-ink px-3 py-1 text-xs font-extrabold text-white">
+            <span key={lateCount} className="badge-pulse rounded-full bg-ink px-3 py-1 text-xs font-extrabold text-white">
               {lateCount} en retard
             </span>
           )}
@@ -223,7 +226,8 @@ function MyTasks() {
           aria-label={`${doneCount} tâches faites sur ${mine.length}`}
           className="mt-3 h-4 overflow-hidden rounded-full bg-pink-soft"
         >
-          <div className="h-full rounded-full bg-pink transition-all duration-500" style={{ width: `${percent}%` }} />
+          {/* La barre se remplit en glissant (transform) : aucun recalcul de mise en page. */}
+          <div className="h-full w-full rounded-full bg-pink transition-transform duration-[var(--dur-slow)] ease-[var(--ease-out)]" style={{ transform: `translateX(${percent - 100}%)` }} />
         </div>
         {mine.length > 0 && doneCount === mine.length && (
           <p className="mt-3 text-sm font-extrabold text-pink-deep">Service bouclé, bien joué 🔥</p>
