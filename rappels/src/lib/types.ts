@@ -31,6 +31,8 @@ export type Task = {
   note?: string;
   /** Tâche assignée par un responsable. */
   assigned?: boolean;
+  /** Tâche créée par le mode test : jamais affichée dans les écrans normaux de son créateur. */
+  isTest?: boolean;
   /** Date de création (ISO) : l'historique n'affiche rien avant. */
   createdAt?: string;
   /** Créateur de la tâche (absent = une tâche que je viens de créer sur cet appareil). */
@@ -115,6 +117,8 @@ export type AppState = {
   notified: Record<string, true>;
   /** Mode « un seul s'en occupe » : qui a pris la tâche, par clé « tâche@journée ». */
   claims: Record<string, Claim>;
+  /** Mes tâches créées par le mode test (is_test) : séparées des vraies, visibles seulement dans la section Test. */
+  testTasks: Task[];
   /** Refusées / transmises / abandonnées, par clé « tâche@journée ». */
   outcomes: Record<string, Outcome>;
   /** Transmissions envoyées et reçues (récentes). */

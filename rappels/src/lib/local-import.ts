@@ -33,12 +33,35 @@ export function sanitizeLocalTask(raw: unknown): Task | null {
   };
 }
 
-/** Tâches trouvées dans le localStorage de ce téléphone (vide s'il n'y en a pas). */
-export function readLocalTasks(): Task[] {
+/** Les premières versions de l'app enregistraient des tâches toutes faites (identifiants « ex-… ») : on n'en veut plus. */
+export const isLegacySample = (raw: unknown): boolean => isObj(raw) && typeof raw.id === "string" && /^ex-/.test(raw.id);
+
+/**
+ * Efface du téléphone les anciennes tâches toutes faites (jamais celles que tu as créées toi-même).
+ * Renvoie le nombre de tâches toutes faites effacées.
+ */
+export function purgeLegacySamples(): number {
   try {
     const data = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? "null") as unknown;
+    if (!isObj(data) || !Array.isArray(data.tasks)) return 0;
+    const kept = data.tasks.filter((t) => !isLegacySample(t));
+    const removed = data.tasks.length - kept.length;
+    if (removed === 0) return 0;
+    if (kept.length === 0) localStorage.removeItem(LEGACY_KEY);
+    else localStorage.setItem(LEGACY_KEY, JSON.stringify({ ...data, tasks: kept }));
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+/** Tâches trouvées dans le localStorage de ce téléphone (vide s'il n'y en a pas). Les anciennes tâches toutes faites sont écartées et effacées. */
+export function readLocalTasks(): Task[] {
+  try {
+    purgeLegacySamples();
+    const data = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? "null") as unknown;
     if (!isObj(data) || !Array.isArray(data.tasks)) return [];
-    return data.tasks.map(sanitizeLocalTask).filter((t): t is Task => t !== null);
+    return data.tasks.filter((t) => !isLegacySample(t)).map(sanitizeLocalTask).filter((t): t is Task => t !== null);
   } catch {
     return [];
   }

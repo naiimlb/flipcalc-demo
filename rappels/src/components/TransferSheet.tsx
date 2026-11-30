@@ -87,7 +87,7 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
         </fieldset>
 
         <label className="mt-4 block text-sm font-extrabold uppercase tracking-wide" htmlFor="transfer-msg">Message <span className="font-medium normal-case text-mute">(facultatif)</span></label>
-        <input id="transfer-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} placeholder="Ex : il manque de la monnaie" className="mt-2 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
+        <input id="transfer-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} placeholder="Un petit mot pour la suite" className="mt-2 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
 
         {error && <p role="alert" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { applySharedMeta, doneKey, parseDoneKey, rowToSettings, rowToTask, rowToTransfer, taskToFields, type DoneRow, type SettingsRow, type SharedMeta, type TaskRow, type TransferRow } from "./db-map";
+import { applySharedMeta, doneKey, splitTestTasks, parseDoneKey, rowToSettings, rowToTask, rowToTransfer, taskToFields, type DoneRow, type SettingsRow, type SharedMeta, type TaskRow, type TransferRow } from "./db-map";
 import { addDays, dateKey, serviceDate } from "./service";
 import { getSupabase } from "./supabase";
 import { diffState, isEmptyOps, type SyncOps } from "./sync-diff";
@@ -40,11 +40,11 @@ function saveNotified(uid: string, map: Record<string, true>) {
 
 // ----- copie locale : l'app reste utilisable (en lecture) quand le réseau est coupé -----
 const snapshotKey = (uid: string) => `hb-snapshot:${uid}`;
-type Snapshot = { v: 1; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"] };
+type Snapshot = { v: 1; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; testTasks?: AppState["testTasks"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"] };
 
 function saveSnapshot(s: AppState) {
   try {
-    const snap: Snapshot = { v: 1, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, outcomes: s.outcomes, transfers: s.transfers };
+    const snap: Snapshot = { v: 1, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, testTasks: s.testTasks, outcomes: s.outcomes, transfers: s.transfers };
     localStorage.setItem(snapshotKey(s.profile.id), JSON.stringify(snap));
   } catch {
     /* stockage plein ou indisponible : sans gravité */
@@ -62,7 +62,7 @@ export function readSnapshot(uid: string): Snapshot | null {
 
 /** Affiche les dernières données connues (réseau coupé au lancement). */
 export function applySnapshot(snap: Snapshot) {
-  state = { profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: snap.settings, claims: snap.claims ?? {}, outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], notified: loadNotified(snap.profile.id) };
+  state = { profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: snap.settings, claims: snap.claims ?? {}, testTasks: snap.testTasks ?? [], outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], notified: loadNotified(snap.profile.id) };
   emit();
 }
 
@@ -84,7 +84,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
   const today = serviceDate(new Date());
   const claimDates = [addDays(today, -1), today, addDays(today, 1)].map(dateKey);
   const [tasks, done, settings, shared, claims, outcomes, transfers] = await Promise.all([
-    sb.from("tasks").select("id,user_id,assigned_by,title,category,at_time,days,once_date,team,remind,note,share_mode,created_at").order("created_at"),
+    sb.from("tasks").select("id,user_id,assigned_by,title,category,at_time,days,once_date,team,remind,note,share_mode,is_test,created_at").order("created_at"),
     sb.from("task_done").select("task_id,service_date").gte("service_date", since),
     sb.from("settings").select("default_remind,notify,handover_min,schedule,bilan_lead_min").maybeSingle(),
     sb.rpc("shared_with_me"),
@@ -108,7 +108,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
       ]),
     ),
     transfers: ((transfers.data as TransferRow[]) ?? []).map(rowToTransfer),
-    tasks: applySharedMeta((tasks.data as TaskRow[]).map(rowToTask), (shared.data as SharedMeta[]) ?? [], profile.id),
+    ...splitTestTasks(applySharedMeta((tasks.data as TaskRow[]).map(rowToTask), (shared.data as SharedMeta[]) ?? [], profile.id), profile.id),
     claims: Object.fromEntries(((claims.data as { task_id: string; service_date: string; user_id: string; prenom: string }[]) ?? []).map((c) => [doneKey(c.task_id, c.service_date), { userId: c.user_id, prenom: c.prenom }])),
     done: Object.fromEntries((done.data as DoneRow[]).map((d) => [doneKey(d.task_id, d.service_date), true as const])),
     notified,

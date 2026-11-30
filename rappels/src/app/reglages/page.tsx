@@ -10,7 +10,6 @@ import { Skeleton } from "@/components/Skeleton";
 import { TestNotification } from "@/components/TestNotification";
 import { signOut } from "@/lib/auth";
 import { buildNotification } from "@/lib/notify";
-import { sampleTasks } from "@/lib/samples";
 import { formatMinutes, HANDOVER_CHOICES, reminderLabel } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
 import { REMINDERS, type Reminder } from "@/lib/types";
@@ -97,7 +96,6 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-mute">Les tâches d&apos;exemple s&apos;adaptent à cette heure quand tu les ajoutes.</p>
         </section>
 
         <section className={card}>
@@ -168,13 +166,6 @@ export default function SettingsPage() {
           <h2 className={h2}>Le resto</h2>
           <p className="text-[15px] font-semibold">Hashtag Bangers</p>
           <p className="text-sm text-mute">75 Grande Rue, Roubaix · ouvert 11h – 2h</p>
-          <button
-            type="button"
-            onClick={() => void updateState((s) => ({ ...s, tasks: [...s.tasks, ...sampleTasks(s.settings.handover)] }))}
-            className="mt-4 min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold"
-          >
-            Ajouter les tâches d&apos;exemple
-          </button>
         </section>
 
         <button

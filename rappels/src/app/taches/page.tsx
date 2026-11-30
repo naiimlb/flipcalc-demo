@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { ShareBadge } from "@/components/ShareBadge";
 import { Skeleton } from "@/components/Skeleton";
@@ -18,7 +19,7 @@ function whenLabel(t: Task): string {
   return t.days.map((d) => DAY_SHORT[d]).join(" ");
 }
 
-/** Toutes mes tâches : modifier, dupliquer, mettre en pause, supprimer (y compris les tâches d'exemple). */
+/** Toutes mes tâches : modifier, dupliquer, mettre en pause, supprimer. */
 export default function TasksPage() {
   const state = useAppState();
   const router = useRouter();
@@ -57,10 +58,7 @@ export default function TasksPage() {
     <>
       <Header title="Mes tâches" />
       {sorted.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Aucune tâche</p>
-          <p className="mt-1 text-sm text-mute">Touche + pour créer ce que tu veux.</p>
-        </div>
+        <EmptyTasks fab={false} />
       ) : (
         <ul className="space-y-3">
           {sorted.map((t) => (

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { sampleTasks } from "@/lib/samples";
 import {
   dateKey,
   dayPlanFor,
@@ -138,35 +137,6 @@ describe("équipes Jour / Soir et planning", () => {
     expect(isOutsideService("10:29")).toBe(true);
     expect(isOutsideService("10:30")).toBe(false);
     expect(isOutsideService("01:55")).toBe(false);
-  });
-});
-
-describe("tâches d'exemple", () => {
-  const hm = (ts: Task[]) => Object.fromEntries(ts.map((t) => [`${t.team}:${t.title}`, t.time]));
-
-  it("équipe jour et équipe soir, avec la relève à 18h30 (défaut)", () => {
-    const e = hm(sampleTasks(1110));
-    expect(e["jour:Ouvrir la caisse + fond de caisse"]).toBe("10:50");
-    expect(e["jour:Mise en place comptoir"]).toBe("11:00");
-    expect(e["jour:Réappro sauces et gobelets"]).toBe("14:00");
-    expect(e["jour:Nettoyage comptoir"]).toBe("16:30");
-    expect(e["jour:Transmission à l'équipe du soir"]).toBe("18:15"); // relève − 15 min
-    expect(e["soir:Vérifier le fond de caisse après relève"]).toBe("18:35"); // relève + 5 min
-    expect(e["soir:Réappro sauces et gobelets"]).toBe("20:30");
-    expect(e["soir:Nettoyage comptoir"]).toBe("22:30");
-    expect(e["soir:Vérif frigo boissons"]).toBe("00:30");
-    expect(e["soir:Clôture caisse"]).toBe("01:30");
-  });
-
-  it("s'adaptent à une relève à 18h00", () => {
-    const e = hm(sampleTasks(1080));
-    expect(e["jour:Transmission à l'équipe du soir"]).toBe("17:45");
-    expect(e["soir:Vérifier le fond de caisse après relève"]).toBe("18:05");
-  });
-
-  it("toutes les exemples sont dans la plage de leur équipe", () => {
-    for (const t of sampleTasks(1110)) expect(isOutsideTeamRange(t.time, t.team, 1110)).toBe(false);
-    for (const t of sampleTasks(1080)) expect(isOutsideTeamRange(t.time, t.team, 1080)).toBe(false);
   });
 });
 

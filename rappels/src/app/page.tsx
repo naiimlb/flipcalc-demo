@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { Header } from "@/components/Header";
+import { EmptyTasks } from "@/components/EmptyTasks";
 import { ImportLocalCard } from "@/components/ImportLocalCard";
 import { ShareInvites } from "@/components/ShareInvites";
 import { InstallHint } from "@/components/InstallHint";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
-import { sampleTasks } from "@/lib/samples";
 import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, planForService, serviceDate, visiblePlan } from "@/lib/service";
-import { updateState, useAppState, useNowMs } from "@/lib/store";
+import { useAppState, useNowMs } from "@/lib/store";
 import { acceptedTransferKeys } from "@/lib/transfers";
 import { setTaskDone } from "@/lib/task-actions";
 import { isMine, OCC_LABEL } from "@/lib/types";
@@ -21,6 +21,18 @@ export default function TodayPage() {
   const nowMs = useNowMs();
   const [showAll, setShowAll] = useState(false); // jour de repos : voir quand même les tâches
   if (!state || nowMs === null) return <Skeleton />;
+
+  // Aucune tâche (compte neuf) : un message simple et un gros bouton, rien de pré-rempli.
+  if (state.tasks.length === 0) {
+    return (
+      <>
+        <Header title={`Salut ${state.profile.prenom} 👋`} />
+        <InstallHint dismissible />
+        <ImportLocalCard userId={state.profile.id} />
+        <EmptyTasks />
+      </>
+    );
+  }
 
   const now = new Date(nowMs);
   const sDate = serviceDate(now);
@@ -124,16 +136,7 @@ export default function TodayPage() {
       ) : plan.length === 0 ? (
         <div className="rounded-3xl bg-white p-6 text-center shadow-card">
           <p className="text-lg font-extrabold">Rien de prévu aujourd&apos;hui 😎</p>
-          <p className="mt-1 text-sm text-mute">Ajoute ta première tâche pour recevoir un rappel.</p>
-          {state.tasks.length === 0 && (
-            <button
-              type="button"
-              onClick={() => updateState((s) => ({ ...s, tasks: [...s.tasks, ...sampleTasks(s.settings.handover)] }))}
-              className="mt-4 min-h-12 rounded-full border-2 border-pink bg-white px-5 text-sm font-extrabold text-pink-deep"
-            >
-              Ajouter les tâches d&apos;exemple
-            </button>
-          )}
+          <p className="mt-1 text-sm text-mute">Appuie sur + pour créer une tâche.</p>
         </div>
       ) : (
         <ul className="space-y-3">

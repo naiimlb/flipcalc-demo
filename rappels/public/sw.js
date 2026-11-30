@@ -31,7 +31,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 // --- Web Push (envoyé par le planificateur du serveur, voir docs/NOTIFICATIONS.md) ---
-// Payload attendu : { "title": "⏰ Clôture caisse", "body": "02h30 · Caisse", "url": "/", "tag": "<taskId>@<date>" }
+// Payload attendu : { "title": "⏰ Titre de la tâche", "body": "12h00 · Catégorie", "url": "/", "tag": "<taskId>@<date>" }
 self.addEventListener("push", (event) => {
   let data = {};
   try {

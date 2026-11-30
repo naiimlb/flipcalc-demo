@@ -41,7 +41,8 @@ function TaskDetail({ id }: { id: string }) {
 
   // Journée de service du lien (celle de la notification) ; à défaut, la journée en cours.
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : dateKey(serviceDate(new Date()));
-  const task = state?.tasks.find((t) => t.id === id);
+  // Une tâche de test (créée par le mode test) ne s'ouvre que depuis la section Test ou depuis sa notification.
+  const task = state?.tasks.find((t) => t.id === id) ?? state?.testTasks.find((t) => t.id === id);
   const uid = state?.profile.id ?? "";
   const incoming = state?.transfers.find((t) => t.toUser === uid && t.taskId === id && t.targetDate === date);
   const accepted = !!task && (task.transferOnly ? incoming?.status === "accepted" : !isSharedWithMe(task) || task.shareStatus === "accepted");

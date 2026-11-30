@@ -21,12 +21,12 @@ Ouvre-la en vue mobile (390 px). Pour la tester sur ton iPhone, passe plutôt pa
 |---|---|
 | `/connexion`, `/inscription`, `/mot-de-passe-oublie`, `/reinitialiser` | Connexion, création de compte libre (une question par écran), mot de passe oublié |
 | `/equipe`, `/equipe/[id]` | Responsable : liste des caissiers et assignation d'une tâche |
-| `/taches` | Mes tâches : modifier, dupliquer, mettre en pause, supprimer (y compris les exemples) |
+| `/taches` | Mes tâches : modifier, dupliquer, mettre en pause, supprimer |
 | `/` | Aujourd'hui : tâches du service triées par heure, cases à cocher, retards en évidence, progression « 3/6 faites » |
 | `/tache/nouvelle`, `/tache/[id]` | Ajouter / modifier (titre, catégorie, heure, jours L M M J V S D, rappel, note) |
 | `/semaine` | Un bloc par journée de service, avec l'équipe du jour |
 | `/planning` | Mon planning : Jour / Soir / Repos pour chaque jour de la semaine |
-| `/reglages` | Activer les notifications, aperçu + test, mon compte (prénom, déconnexion), rappels par défaut, import des tâches du téléphone, tâches d'exemple |
+| `/reglages` | Activer les notifications, aperçu + test, mon compte (prénom, déconnexion), rappels par défaut, import des tâches du téléphone |
 | `/apercu` | Faux écran verrouillé avec la notification (logo, titre, heure) |
 | `/caisse` | Calculette de caisse : détail billets / pièces, total billets, total pièces, fond de caisse, recette, écart avec le ticket Z (calculs en centimes, dernier comptage gardé par utilisateur) |
 
@@ -51,7 +51,7 @@ Tout est dans [`src/lib/service.ts`](src/lib/service.ts) (testé dans `tests/ser
 - Chaque tâche est pour l'**équipe jour, l'équipe soir ou les deux**. Si l'heure sort de la plage de l'équipe (jour : 10h30 → relève, soir : relève → 2h), le formulaire affiche un avertissement mais n'empêche pas d'enregistrer.
 - **Fuseau Europe/Paris**, quel que soit le fuseau du téléphone, avec passage heure d'été / heure d'hiver : un rappel à 01h30 part bien à 01h30 heure de Paris, y compris la nuit du changement d'heure.
 - Le suivi (fait / rappel envoyé) est clé par `tâche@date-de-la-journée`, donc pas de confusion à minuit.
-- **Tâches d'exemple** : 5 pour l'équipe jour et 5 pour l'équipe soir ; les heures de transmission (relève − 15 min) et de vérification du fond de caisse (relève + 5 min) suivent l'heure de relève au moment où on les ajoute.
+- **Aucune tâche toute faite** : un compte neuf démarre à zéro (message « Aucune tâche pour l'instant » et gros bouton « + Créer une tâche »). Seules apparaissent tes tâches et celles qu'un collègue te partage ou te transmet. Nettoyage d'une base ancienne : [docs/EXEMPLES.md](docs/EXEMPLES.md).
 - **Anciennes tâches** : elles restent visibles pour les deux équipes. Celles dont l'heure tombe entre 02h et 10h30 (hors des nouveaux horaires) sont signalées sur l'écran Aujourd'hui pour être corrigées ; rien n'est supprimé.
 
 ## Logo

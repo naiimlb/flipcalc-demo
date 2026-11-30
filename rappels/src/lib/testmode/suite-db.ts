@@ -276,7 +276,7 @@ export async function testBilan(ctx: Ctx): Promise<Outcome> {
   checks.push(check("Tout laisser tomber (action groupée) : 3 tâches « abandonnées »", "abandoned,abandoned,abandoned", sts2));
   const out = await rpc<{ task_id: string; status: string }[]>(ctx, "my_outcomes", { p_since: date });
   checks.push(check("elles restent dans l'historique (pas supprimées)", true, ids.every((id) => out.some((o) => o.task_id === id))));
-  return verdict(checks, `Bilan généré (3 tâches non faites), abandons et transmissions OK.${pushNote} Ouvre « Bilan du service » (Aujourd'hui → 📋 Bilan) pour voir la page.`);
+  return verdict(checks, `Bilan généré (3 tâches non faites), abandons et transmissions OK.${pushNote} Les tâches de test se retrouvent dans la section « Tâches de test » (jamais dans les écrans normaux).`);
 }
 
 /** 9. Transmission : arrivée chez le prochain caissier, acceptation, refus, sans réponse. */

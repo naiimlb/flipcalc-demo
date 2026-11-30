@@ -25,7 +25,7 @@ export default function SharePage({ params }: { params: Promise<{ id: string }> 
   const [mode, setMode] = useState<ShareMode>("each");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const task = state?.tasks.find((t) => t.id === id);
+  const task = state?.tasks.find((t) => t.id === id) ?? state?.testTasks.find((t) => t.id === id);
   const initialMode = task?.shareMode;
   const ready = !!state && !!task;
 

@@ -7,11 +7,13 @@ import { Skeleton } from "@/components/Skeleton";
 import { IntInput } from "@/components/NumInput";
 import { getSupabase } from "@/lib/supabase";
 import { useAppState } from "@/lib/store";
+import { dateKey, formatTime, serviceDate } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 import { pushTest } from "@/lib/testmode/api";
 import { msToParisLocal, parisLocalToMs, readSimulated, setSimulated, testNow } from "@/lib/testmode/clock";
 import { loadDiagnostics, type Diag, type Status } from "@/lib/testmode/diagnostics";
 import { buildReport, runAll, runOne, TESTS } from "@/lib/testmode/runner";
+import type { Task } from "@/lib/types";
 import type { Ctx, TestResult } from "@/lib/testmode/types";
 
 type Anomaly = { id: number; at: string; prenom: string | null; kind: string; detail: string | null; is_test: boolean };
@@ -45,10 +47,10 @@ export default function TestPage() {
       </div>
     );
   }
-  return <TestMode uid={state.profile.id} prenom={state.profile.prenom} />;
+  return <TestMode uid={state.profile.id} prenom={state.profile.prenom} testTasks={state.testTasks} />;
 }
 
-function TestMode({ uid, prenom }: { uid: string; prenom: string }) {
+function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; testTasks: Task[] }) {
   const sb = useMemo(() => getSupabase(), []);
   const [diag, setDiag] = useState<Diag[] | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
@@ -349,6 +351,25 @@ function TestMode({ uid, prenom }: { uid: string; prenom: string }) {
           <button type="button" disabled={anomalies.length === 0} onClick={() => void copy(journalText, "Le journal")} className={secondary}>📋 Copier</button>
           <button type="button" disabled={anomalies.length === 0} onClick={() => void clearJournal()} className={secondary}>🗑️ Effacer</button>
         </div>
+      </section>
+
+      <section className={card} aria-label="Tâches de test">
+        <h2 className={h2}>Tâches de test ({testTasks.length})</h2>
+        <p className="mb-2 text-[13px] text-mute">Créées par les tests, séparées des vraies : elles n&apos;apparaissent nulle part ailleurs dans l&apos;app.</p>
+        {testTasks.length === 0 ? (
+          <p className="text-sm text-mute">Aucune pour l&apos;instant.</p>
+        ) : (
+          <ul className="max-h-72 space-y-2 overflow-y-auto">
+            {testTasks.map((t) => (
+              <li key={t.id}>
+                <Link href={`/taches/${t.id}?j=${dateKey(serviceDate(testNow()))}`} className="flex min-h-12 items-center gap-3 rounded-xl bg-canvas px-3 py-2 text-[14px] font-semibold">
+                  <span className="font-extrabold tabular-nums text-pink-deep">{formatTime(t.time)}</span>
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className={card} aria-label="Nettoyage">

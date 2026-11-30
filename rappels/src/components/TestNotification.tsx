@@ -9,11 +9,12 @@ export function TestNotification({ task }: { task: Task | undefined }) {
   const [waiting, setWaiting] = useState(false);
 
   function run() {
-    if (!task || waiting) return;
+    if (waiting) return;
     setWaiting(true);
     // 5 s pour pouvoir verrouiller l'iPhone ou quitter l'app et voir la vraie notification.
     setTimeout(() => {
-      void sendLocalNotification(buildNotification(task, "test"));
+      // Sans tâche : une simple notification de test (aucune tâche n'est inventée).
+      void sendLocalNotification(task ? buildNotification(task, "test") : { title: "🔔 Notification de test", body: "Si tu lis ça, les notifications marchent." });
       setWaiting(false);
     }, 5_000);
   }
@@ -23,7 +24,7 @@ export function TestNotification({ task }: { task: Task | undefined }) {
       <button
         type="button"
         onClick={run}
-        disabled={!task || waiting}
+        disabled={waiting}
         className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98] disabled:opacity-60"
       >
         {waiting ? "Ça arrive dans 5 s… 🔔" : "Tester la notification"}

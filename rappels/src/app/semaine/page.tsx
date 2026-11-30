@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { TeamBadge } from "@/components/TeamBadge";
@@ -12,6 +13,15 @@ export default function WeekPage() {
   const state = useAppState();
   const nowMs = useNowMs();
   if (!state || nowMs === null) return <Skeleton />;
+
+  if (state.tasks.length === 0) {
+    return (
+      <>
+        <Header title="Ma semaine" />
+        <EmptyTasks />
+      </>
+    );
+  }
 
   const current = serviceDate(new Date(nowMs));
   const monday = addDays(current, -weekdayIndex(current));

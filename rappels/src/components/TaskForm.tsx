@@ -333,7 +333,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
 
       <div>
         <label htmlFor="note" className={label}>Note <span className="font-medium normal-case text-mute">(optionnel)</span></label>
-        <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder="Ex : ticket Z + comptage" className={`${field} py-3`} />
+        <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder="Une précision (facultatif)" className={`${field} py-3`} />
       </div>
 
       {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
@@ -14,6 +15,15 @@ export default function PreviewPage() {
   const nowMs = useNowMs();
   const [chosen, setChosen] = useState<string | null>(null);
   if (!state || nowMs === null) return <Skeleton />;
+
+  if (state.tasks.length === 0) {
+    return (
+      <>
+        <Header title="Aperçu notif" />
+        <EmptyTasks />
+      </>
+    );
+  }
 
   const sDate = serviceDate(new Date(nowMs));
   const plan = visiblePlan(state.tasks, sDate, state.settings.schedule);

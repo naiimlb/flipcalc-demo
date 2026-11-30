@@ -19,6 +19,7 @@ export type TaskRow = {
   paused: boolean;
   note: string | null;
   share_mode?: string | null;
+  is_test?: boolean;
   created_at?: string;
 };
 export type SettingsRow = { default_remind: number; notify: boolean; handover_min: number; schedule: string | null; bilan_lead_min?: number };
@@ -40,6 +41,7 @@ export function rowToTask(r: TaskRow): Task {
     paused: r.paused === true,
     ...(r.note ? { note: r.note } : {}),
     ...(r.assigned_by ? { assigned: true } : {}),
+    ...(r.is_test ? { isTest: true } : {}),
     ...(r.created_at ? { createdAt: r.created_at } : {}),
     ownerId: r.user_id,
     ...(r.share_mode === "each" || r.share_mode === "one" ? { shareMode: r.share_mode } : {}),
@@ -122,3 +124,12 @@ export const rowToTransfer = (r: TransferRow): Transfer => ({
   ...(r.message ? { message: r.message } : {}),
   status: (["accepted", "declined", "expired", "closed"].includes(r.status) ? r.status : "pending") as TransferStatus,
 });
+
+/**
+ * Sépare mes tâches de test (créées par le mode test) des vraies tâches : les premières ne vont que dans « Test ».
+ * Une tâche de test qu'un autre (le responsable) a partagée avec le compte de test reste visible chez lui, comme une invitation.
+ */
+export function splitTestTasks(tasks: Task[], uid: string): { tasks: Task[]; testTasks: Task[] } {
+  const mineTest = (t: Task) => t.isTest === true && (!t.ownerId || t.ownerId === uid);
+  return { tasks: tasks.filter((t) => !mineTest(t)), testTasks: tasks.filter(mineTest) };
+}

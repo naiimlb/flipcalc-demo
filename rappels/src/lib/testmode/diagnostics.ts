@@ -43,7 +43,7 @@ export async function loadDiagnostics(sb: SupabaseClient): Promise<{ items: Diag
   const t0 = Date.now();
   const { data, error } = await sb.rpc("test_status");
   const t1 = Date.now();
-  const status = error ? null : (data as Status);
+  const status = !error && data && typeof data === "object" && "subs" in data ? (data as Status) : null;
   if (!status) push({ id: "supabase", label: "Connexion à Supabase", level: "ko", detail: error ? error.message : "aucune réponse" });
   else push({ id: "supabase", label: "Connexion à Supabase", level: t1 - t0 > 2500 ? "warn" : "ok", detail: `Réponse en ${t1 - t0} ms.` });
 

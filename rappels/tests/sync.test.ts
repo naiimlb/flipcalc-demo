@@ -4,12 +4,13 @@ import { sanitizeLocalTask } from "@/lib/local-import";
 import { diffState, isEmptyOps } from "@/lib/sync-diff";
 import type { AppState, Task } from "@/lib/types";
 
-const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, title: "Ouvrir la caisse", category: "Caisse", time: "19:00", days: [0, 1], team: "both", remind: 5, untilDone: true, paused: false, ...extra });
+const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, title: "Tâche de test", category: "Caisse", time: "19:00", days: [0, 1], team: "both", remind: 5, untilDone: true, paused: false, ...extra });
 const state = (extra: Partial<AppState> = {}): AppState => ({
   tasks: [task("a"), task("b")],
   done: {},
   notified: {},
   claims: {},
+  testTasks: [],
   outcomes: {},
   transfers: [],
   settings: { defaultRemind: 5, notify: true, handover: 1110, schedule: null, bilanLead: 15 },
@@ -91,8 +92,8 @@ describe("correspondance base ↔ app", () => {
 
 describe("import des anciennes tâches du téléphone", () => {
   it("garde une tâche valide avec un nouvel identifiant", () => {
-    const t = sanitizeLocalTask({ id: "ex-ouverture", title: " Ouvrir la caisse ", category: "Caisse", time: "19:00", days: [0, 1, 1, 9], remind: 5 });
-    expect(t).toMatchObject({ title: "Ouvrir la caisse", days: [0, 1], remind: 5, team: "both" });
+    const t = sanitizeLocalTask({ id: "tache-locale", title: " Ma tâche ", category: "Caisse", time: "19:00", days: [0, 1, 1, 9], remind: 5 });
+    expect(t).toMatchObject({ title: "Ma tâche", days: [0, 1], remind: 5, team: "both" });
     expect(t?.id).not.toBe("ex-ouverture");
   });
 
