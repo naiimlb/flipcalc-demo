@@ -18,6 +18,7 @@ import {
   validateFrequency,
   visiblePlan,
   weekdayIndex,
+  nextWorkDay,
   worksInTeam,
 } from "@/lib/service";
 import type { Task } from "@/lib/types";
@@ -229,5 +230,22 @@ describe("fréquence des rappels", () => {
   it("une tâche en pause n'apparaît plus", () => {
     expect(planForService([task({ paused: true })], monday)).toHaveLength(0);
     expect(visiblePlan([task({ paused: true })], monday, null)).toHaveLength(0);
+  });
+});
+
+describe("prochain jour de travail (mode repos après la fin de service)", () => {
+  it("saute les jours de repos et les jours sans planning, exception du jour comprise", () => {
+    const planning = { week: "J-RS---", days: { "2026-11-24": "R" as const, "2026-11-27": "J" as const } };
+    // lundi 23 : J ; mardi 24 : exception Repos ; mercredi 25 : R ; jeudi 26 : S ; vendredi 27 : exception J
+    expect(nextWorkDay(planning, new Date(Date.UTC(2026, 10, 23)))).toMatchObject({ team: "soir", date: new Date(Date.UTC(2026, 10, 26)) });
+    expect(nextWorkDay(planning, new Date(Date.UTC(2026, 10, 26)))).toMatchObject({ team: "jour", date: new Date(Date.UTC(2026, 10, 27)) });
+  });
+  it("la veille incluse = le jour même compte (après la nuit du Soir, avant mon service)", () => {
+    const planning = { week: "JJJJJJJ", days: {} };
+    expect(nextWorkDay(planning, new Date(Date.UTC(2026, 10, 22)))!.date).toEqual(new Date(Date.UTC(2026, 10, 23)));
+  });
+  it("planning vide ou tout en repos : rien", () => {
+    expect(nextWorkDay({ week: null, days: {} }, new Date(Date.UTC(2026, 10, 23)))).toBeNull();
+    expect(nextWorkDay({ week: "RRRRRRR", days: {} }, new Date(Date.UTC(2026, 10, 23)))).toBeNull();
   });
 });

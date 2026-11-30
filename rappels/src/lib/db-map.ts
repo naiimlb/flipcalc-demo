@@ -1,5 +1,5 @@
 import { isPlanLetter, worksInTeam, type Handover, type PlanLetter, type Planning, type TeamPref } from "./service";
-import type { Category, Profile, Reminder, Role, Settings, Task, Transfer, TransferStatus } from "./types";
+import type { Category, Closure, Profile, Reminder, Role, Settings, Task, Transfer, TransferStatus } from "./types";
 
 // Correspondance entre l'app (Task…) et les lignes de la base (supabase/schema.sql).
 export type TaskRow = {
@@ -89,6 +89,17 @@ export function taskToFields(t: Task) {
     share_mode: t.shareMode ?? "each",
     target_user: t.targetUser ?? null,
   };
+}
+
+export type ClosureRow = { service_date: string; team: string; total: number; done: number; missed: number; declined: number; handed: number; abandoned: number; missed_tasks: { id: string; title: string; time: string }[] | null; closed_at: string };
+export const closureKey = (serviceDate: string, team: string) => `${serviceDate}|${team}`;
+export function closuresFromRows(rows: ClosureRow[]): Record<string, Closure> {
+  const out: Record<string, Closure> = {};
+  for (const r of rows) {
+    const team = r.team === "jour" ? "jour" : "soir";
+    out[closureKey(r.service_date, team)] = { serviceDate: r.service_date, team, total: r.total, done: r.done, missed: r.missed, declined: r.declined, handed: r.handed, abandoned: r.abandoned, missedTasks: r.missed_tasks ?? [], closedAt: r.closed_at };
+  }
+  return out;
 }
 
 export const rowToProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, prenom: r.prenom, role: r.role === "responsable" ? "responsable" : ("caissier" satisfies Role) });

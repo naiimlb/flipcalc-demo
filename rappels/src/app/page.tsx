@@ -9,7 +9,9 @@ import { ServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
-import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, serviceDate, visiblePlan } from "@/lib/service";
+import { pendingTasks } from "@/lib/bilan";
+import { closureKey } from "@/lib/db-map";
+import { addDays, claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, myTeam, nextWorkDay, serviceDate, slotInstant, teamEndAt, teamRange, TEAM_LABEL, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
 import { isLockedForTick } from "@/lib/task-guard";
@@ -95,12 +97,89 @@ function MyTasks() {
   const doneCount = mine.filter((p) => state.done[p.key]).length;
   const lateCount = mine.filter((p) => !state.done[p.key] && p.at.getTime() < nowMs).length;
   const percent = mine.length ? Math.round((doneCount / mine.length) * 100) : 0;
-  const firstAfterMidnight = plan.findIndex((p) => p.afterMidnight);
+  const firstAfterMidnightOf = (items: typeof plan) => items.findIndex((p) => p.afterMidnight);
+
+  // Fin de MON service : le bilan s'enregistre tout seul et l'écran passe en mode repos jusqu'à mon prochain jour de travail.
+  //  - équipe Jour : après la relève ; - équipe Soir (fin à 2h, la journée bascule) : tant que mon prochain service n'a pas commencé.
+  const handover = state.settings.handover;
+  const team = myTeam(planning, sDate);
+  const prevDay = addDays(sDate, -1);
+  const prevTeam = myTeam(planning, prevDay);
+  const todayStart = team ? slotInstant(sDate, teamRange(team, handover)[0]).getTime() : Infinity;
+  const afterNight = prevTeam === "soir" && nowMs < todayStart;
+  const overToday = team !== null && nowMs >= teamEndAt(team, handover, sDate).getTime();
+  const over = overToday || afterNight;
+  const closedDay = afterNight ? prevDay : sDate;
+  const closedTeam = afterNight ? "soir" : team;
+  const next = nextWorkDay(planning, afterNight ? prevDay : sDate); // après la nuit : « aujourd'hui » compte si mon service n'a pas commencé
+  const nextText = next ? `${formatServiceDate(next.date)} · ${TEAM_LABEL[next.team === "jour" ? "jour" : "soir"]}` : null;
+  const closedPlan = closedDay === sDate ? plan : visiblePlan(state.tasks, closedDay, planning, transferIn);
+  const closure = closedTeam ? state.closures[closureKey(dateKey(closedDay), closedTeam)] : undefined;
+  const missedNow = closedTeam
+    ? pendingTasks({ tasks: state.tasks, uid, handover, transferIn, isDone: (k) => !!state.done[k], holder: (k) => state.claims[k]?.userId, outcome: (k) => state.outcomes[k]?.status }, closedDay, closedTeam)
+    : [];
+  const summary = closure
+    ? { done: closure.done, missed: closure.missed, other: closure.declined + closure.handed + closure.abandoned, missedTitles: closure.missedTasks.map((t) => t.title) }
+    : { done: closedPlan.filter((p) => state.done[p.key]).length, missed: missedNow.length, other: closedPlan.filter((p) => state.outcomes[p.key]).length, missedTitles: missedNow.map((p) => p.task.title) };
 
   const toggle = (p: (typeof plan)[number]) => {
     if (isLockedForTick(takenBy(p.key), state.outcomes[p.key])) return; // refusée / transmise / abandonnée : on la rouvre depuis sa page
     void setTaskDone(p.task, p.key.split("@")[1]!, !state.done[p.key]);
   };
+
+  const listOf = (items: typeof plan) => (
+    <ul className="space-y-3">
+      {items.map((p, i) => {
+        const late = live && !p.task.transferOnly ? nowMs - p.at.getTime() : 0;
+        return (
+          <Fragment key={p.key}>
+            {i === firstAfterMidnightOf(items) && (
+              <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
+                <span className="h-px flex-1 bg-line" />🌙 Après minuit
+                <span className="h-px flex-1 bg-line" />
+              </li>
+            )}
+            <TaskRow planned={p} done={!!state.done[p.key]} lateBy={late} onToggle={() => toggle(p)} takenBy={takenBy(p.key)} outcomeLabel={outcomeLabel(p.key)} />
+          </Fragment>
+        );
+      })}
+    </ul>
+  );
+
+  if (over && closedTeam) {
+    return (
+      <>
+        <section aria-label="Service terminé" className="rounded-3xl bg-white p-5 shadow-card">
+          <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
+          <h2 className="h-street mt-1 text-3xl">✅ Service terminé</h2>
+          <p className="mt-1 text-sm font-semibold text-mute">
+            {closure ? `Bilan enregistré à ${new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h")}` : "Bilan en cours d'enregistrement…"}
+          </p>
+          <p className="mt-3 text-lg font-extrabold">
+            <span className="text-pink">{summary.done}</span> faite{summary.done > 1 ? "s" : ""} · <span className={summary.missed ? "text-pink-deep" : ""}>{summary.missed}</span> non faite{summary.missed > 1 ? "s" : ""}
+            {summary.other > 0 && <span className="text-mute"> · {summary.other} refusée{summary.other > 1 ? "s" : ""}, transmise{summary.other > 1 ? "s" : ""} ou abandonnée{summary.other > 1 ? "s" : ""}</span>}
+          </p>
+          {summary.missedTitles.length > 0 && (
+            <p className="mt-1 text-[13px] font-medium text-mute">Non faites : {summary.missedTitles.slice(0, 3).join(" · ")}{summary.missedTitles.length > 3 ? ` · +${summary.missedTitles.length - 3}` : ""}</p>
+          )}
+          <Link href={`/bilan?j=${dateKey(closedDay)}&e=${closedTeam}`} className="mt-4 flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Voir le bilan</Link>
+        </section>
+        <section aria-label="Mode repos" className="mt-4 rounded-3xl bg-pink-soft p-5 text-center" role="status">
+          <p className="text-lg font-extrabold">😴 Mode repos</p>
+          <p className="mt-1 text-[15px] font-semibold text-ink/80">
+            {nextText ? <>Tes tâches reviennent à ton prochain jour de travail :<br /><span className="font-extrabold text-pink-deep first-letter:uppercase">{nextText}</span></> : "Remplis ton planning pour voir ton prochain jour de travail."}
+          </p>
+          <Link href="/planning" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">📅 Mon planning</Link>
+        </section>
+        {closedPlan.length > 0 && (
+          <details className="mt-4 rounded-3xl bg-white p-4 shadow-card">
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-extrabold uppercase tracking-wide">Revoir les tâches du service ({closedPlan.length})</summary>
+            <div className="mt-3">{listOf(closedPlan)}</div>
+          </details>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -155,25 +234,11 @@ function MyTasks() {
         <div className="rounded-3xl bg-white p-6 text-center shadow-card" role="status">
           {dp === "R" && <p className="text-lg font-extrabold">Tu es de repos aujourd&apos;hui 😴</p>}
           <p className={dp === "R" ? "mt-1 text-sm text-mute" : "text-lg font-extrabold leading-snug"}>Aucune tâche pour l&apos;instant. Repose-toi ou vérifie ton planning.</p>
+          {nextText && dp === "R" && <p className="mt-2 text-sm font-semibold text-ink/80">Prochain jour de travail : <span className="font-extrabold text-pink-deep">{nextText}</span></p>}
           <Link href="/planning" className="mt-4 inline-flex min-h-12 items-center rounded-full border-2 border-pink bg-white px-5 text-sm font-extrabold text-pink-deep">📅 Mon planning</Link>
         </div>
       ) : (
-        <ul className="space-y-3">
-          {plan.map((p, i) => {
-            const late = live && !p.task.transferOnly ? nowMs - p.at.getTime() : 0;
-            return (
-              <Fragment key={p.key}>
-                {i === firstAfterMidnight && (
-                  <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
-                    <span className="h-px flex-1 bg-line" />🌙 Après minuit
-                    <span className="h-px flex-1 bg-line" />
-                  </li>
-                )}
-                <TaskRow planned={p} done={!!state.done[p.key]} lateBy={late} onToggle={() => toggle(p)} takenBy={takenBy(p.key)} outcomeLabel={outcomeLabel(p.key)} />
-              </Fragment>
-            );
-          })}
-        </ul>
+        listOf(plan)
       )}
     </>
   );

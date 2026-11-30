@@ -238,6 +238,19 @@ export function myTeam(schedule: string | Planning | null, sDate: Date): Team | 
   return dp === "J" ? "jour" : dp === "S" ? "soir" : null;
 }
 
+/**
+ * Prochain jour de travail APRÈS `from` (exclu) d'après mon planning : exception du jour, sinon semaine type.
+ * null si rien n'est prévu dans les `maxDays` jours suivants (ou planning vide).
+ */
+export function nextWorkDay(planning: Planning, from: Date, maxDays = 28): { date: Date; team: Team } | null {
+  for (let i = 1; i <= maxDays; i++) {
+    const d = addDays(from, i);
+    const t = myTeam(planning, d);
+    if (t) return { date: d, team: t };
+  }
+  return null;
+}
+
 /** Instant de la fin de l'équipe pour la journée de service `sDate`. */
 export function teamEndAt(team: Team, handover: number, sDate: Date): Date {
   return slotInstant(sDate, teamEndExt(team, handover));

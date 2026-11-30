@@ -86,6 +86,9 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const r = await rpc<{ claims: NoticeRow[]; outbox?: NoticeRow[] }>("push_notices", {});
       return { claims: (r.claims ?? []).map(toNotice), outbox: (r.outbox ?? []).map(toNotice) };
     },
+    async closeService(serviceDate, team) {
+      return (await rpc<number>("push_close_services", { p_date: serviceDate, p_team: team })) ?? 0;
+    },
     async managerSummary(serviceDate, team) {
       const r = await rpc<{ total: number; lines: { prenom: string; count: number }[]; managers: { user_id: string; subs: SubJson[] }[] }>("push_manager_summary", { p_date: serviceDate, p_team: team });
       return { total: r?.total ?? 0, lines: r?.lines ?? [], managers: (r?.managers ?? []).map((m) => ({ userId: m.user_id, subs: (m.subs ?? []).map((s) => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key })) })) } satisfies ManagerSummary;

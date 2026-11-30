@@ -86,6 +86,8 @@ export type TickDb = {
   bilanReminders(): Promise<BilanReminder[]>;
   /** Résumé de fin d'équipe (tâches non faites) pour les responsables ; vide si rien à signaler ou déjà envoyé. */
   managerSummary?(serviceDate: string, team: "jour" | "soir"): Promise<ManagerSummary>;
+  /** Enregistre le BILAN de fin de service de chaque personne dont le planning indique cette équipe (une seule fois par personne, journée et équipe). */
+  closeService?(serviceDate: string, team: "jour" | "soir"): Promise<number>;
   /** Journal d'anomalies (échec d'envoi, abonnement expiré…). Facultatif : un échec d'écriture ne doit jamais bloquer le planificateur. */
   anomaly?(kind: string, userId: string | null, detail: string): Promise<void>;
 };
@@ -97,6 +99,8 @@ export type Sender = (sub: PushSub, payload: PushPayload) => Promise<SendResult>
 export const GRACE_MS = 5 * 60_000;
 /** Le résumé de fin d'équipe peut partir jusqu'à 15 min après la fin (le verrou en base garantit qu'il ne sort qu'une fois). */
 const SUMMARY_WINDOW_MS = 15 * 60_000;
+/** Le bilan de fin de service s'enregistre dans l'heure qui suit la fin de l'équipe (rejouable : jamais écrasé). */
+const CLOSE_WINDOW_MS = 60 * 60_000;
 
 export type TickResult = {
   checked: number;
@@ -114,6 +118,8 @@ export type TickResult = {
   bilanReminders: number;
   /** Résumés de fin d'équipe envoyés aux responsables. */
   summaries: number;
+  /** Bilans de fin de service enregistrés (une ligne par personne). */
+  closures: number;
   /** Notifications effectivement remises au service push, et échecs d'envoi. */
   delivered: number;
   failed: number;
@@ -124,7 +130,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   const today = serviceDate(now);
   const days = [addDays(today, -1), today];
   const targets = await db.loadTargets(days.map(dateKey));
-  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, summaries: 0, delivered: 0, failed: 0 };
+  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, summaries: 0, closures: 0, delivered: 0, failed: 0 };
 
   const deliver = async (subs: PushSub[], payload: PushPayload, userId: string | null = null) => {
     let ok = 0;
@@ -259,6 +265,18 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     if (remaining === 0) continue;
     const { title, body } = buildBilanNotification(remaining, true);
     result.bilanReminders += (await deliver(r.subs.length ? r.subs : t.subs, { title, body, tag: `bilan:${r.serviceDate}`, url: bilanUrl(r.serviceDate, r.team) }, t.userId)) > 0 ? 1 : 0;
+  }
+
+  // Fin de service : le BILAN de chaque personne s'enregistre tout seul à la fin de son équipe (puis l'app passe en « repos »).
+  if (db.closeService) {
+    const handover = targets[0]?.handover ?? 1110;
+    for (const sDate of days) {
+      for (const team of ["jour", "soir"] as Team[]) {
+        const late = now.getTime() - teamEndAt(team, handover, sDate).getTime();
+        if (late < 0 || late >= CLOSE_WINDOW_MS) continue;
+        result.closures += await db.closeService(dateKey(sDate), team);
+      }
+    }
   }
 
   // Responsable : à la fin de chaque équipe, les tâches NON FAITES par caissier (une seule fois par équipe et journée, rien s'il ne reste rien).

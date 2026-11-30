@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
+import { closuresFromRows, doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, type ClosureRow, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
 import { recordTechError } from "./error-journal";
 import { addDays, dateKey, serviceDate, type Planning } from "./service";
 import { getSupabase } from "./supabase";
@@ -43,11 +43,11 @@ function saveNotified(uid: string, map: Record<string, true>) {
 
 // ----- copie locale : l'app reste utilisable (en lecture) quand le réseau est coupé -----
 const snapshotKey = (uid: string) => `hb-snapshot:${uid}`;
-type Snapshot = { v: 1; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; testTasks?: AppState["testTasks"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"]; planDays?: AppState["planDays"]; archivedTasks?: AppState["archivedTasks"] };
+type Snapshot = { v: 1; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; testTasks?: AppState["testTasks"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"]; planDays?: AppState["planDays"]; archivedTasks?: AppState["archivedTasks"]; closures?: AppState["closures"] };
 
 function saveSnapshot(s: AppState) {
   try {
-    const snap: Snapshot = { v: 1, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, testTasks: s.testTasks, outcomes: s.outcomes, transfers: s.transfers, planDays: s.planDays, archivedTasks: s.archivedTasks };
+    const snap: Snapshot = { v: 1, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, testTasks: s.testTasks, outcomes: s.outcomes, transfers: s.transfers, planDays: s.planDays, archivedTasks: s.archivedTasks, closures: s.closures };
     localStorage.setItem(snapshotKey(s.profile.id), JSON.stringify(snap));
   } catch {
     /* stockage plein ou indisponible : sans gravité */
@@ -65,7 +65,7 @@ export function readSnapshot(uid: string): Snapshot | null {
 
 /** Affiche les dernières données connues (réseau coupé au lancement). */
 export function applySnapshot(snap: Snapshot) {
-  state = { profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: { ...snap.settings, managerNotify: snap.settings.managerNotify !== false }, claims: snap.claims ?? {}, testTasks: snap.testTasks ?? [], outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], planDays: snap.planDays ?? {}, archivedTasks: snap.archivedTasks ?? [], notified: loadNotified(snap.profile.id) };
+  state = { profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: { ...snap.settings, managerNotify: snap.settings.managerNotify !== false }, claims: snap.claims ?? {}, testTasks: snap.testTasks ?? [], outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], planDays: snap.planDays ?? {}, closures: snap.closures ?? {}, archivedTasks: snap.archivedTasks ?? [], notified: loadNotified(snap.profile.id) };
   emit();
 }
 
@@ -87,7 +87,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
   const today = serviceDate(new Date());
   const claimDates = [addDays(today, -1), today, addDays(today, 1)].map(dateKey);
   const planFrom = dateKey(addDays(today, -14));
-  const [tasks, done, settings, handover, planRows, claims, outcomes, transfers] = await Promise.all([
+  const [tasks, done, settings, handover, planRows, claims, outcomes, transfers, closures] = await Promise.all([
     sb.from("tasks").select("id,user_id,assigned_by,title,category,at_time,days,once_date,team,remind,repeat_every,end_time,until_done,paused,note,share_mode,target_user,archived,is_test,created_at").order("created_at"),
     sb.from("task_done").select("task_id,service_date").gte("service_date", since),
     sb.from("settings").select("default_remind,notify,handover_min,schedule,bilan_lead_min,manager_notify").eq("user_id", profile.id).maybeSingle(),
@@ -96,12 +96,14 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
     sb.rpc("claims_overview", { p_dates: claimDates }),
     sb.rpc("my_outcomes", { p_since: since }),
     sb.rpc("transfers_overview", { p_since: since }),
+    sb.rpc("my_closures", { p_since: since }),
   ]);
   if (tasks.error) throw tasks.error;
   if (done.error) throw done.error;
   if (settings.error) throw settings.error;
   if (handover.error) throw handover.error;
   if (planRows.error) throw planRows.error;
+  // Les bilans enregistrés sont un plus : si la fonction n'existe pas encore en base, on continue sans (déduction à l'écran).
   if (claims.error) throw claims.error;
   if (outcomes.error) throw outcomes.error;
   if (transfers.error) throw transfers.error;
@@ -111,6 +113,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
   return {
     profile,
     planDays,
+    closures: closuresFromRows(closures.error ? [] : ((closures.data as ClosureRow[]) ?? [])),
     outcomes: Object.fromEntries(
       ((outcomes.data as { task_id: string; service_date: string; status: string; reason: string | null }[]) ?? []).map((o) => [
         doneKey(o.task_id, o.service_date),

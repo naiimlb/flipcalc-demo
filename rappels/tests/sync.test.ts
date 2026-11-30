@@ -14,6 +14,7 @@ const state = (extra: Partial<AppState> = {}): AppState => ({
   outcomes: {},
   transfers: [],
   planDays: {},
+  closures: {},
   archivedTasks: [],
   settings: { defaultRemind: 5, notify: true, handover: 1110, schedule: null, bilanLead: 15, managerNotify: true },
   // Seul le RESPONSABLE écrit des tâches : c'est lui qui est testé dans la plupart des cas.

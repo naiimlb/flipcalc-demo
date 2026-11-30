@@ -13,6 +13,7 @@ function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Not
   const bilanCalls: { userId: string; date: string; team: string; remaining: number }[] = [];
   const removed: string[] = [];
   const summaryCalls: string[] = [];
+  const closeCalls: string[] = [];
   const db: TickDb = {
     loadTargets: async () => targets,
     claim: async (_u, taskId, day, slot) => {
@@ -24,6 +25,10 @@ function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Not
     removeSubscription: async (e) => void removed.push(e),
     followups: async () => extra.followups ?? { relances: [], postponed: [] },
     notices: async () => extra.notices ?? { claims: [], outbox: [] },
+    closeService: async (date, team) => {
+      closeCalls.push(`${date}|${team}`);
+      return 2;
+    },
     managerSummary: async (date, team) => {
       summaryCalls.push(`${date}|${team}`);
       return extra.summary?.(date, team) ?? { total: 0, lines: [], managers: [] };
@@ -37,7 +42,7 @@ function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Not
     },
     bilanReminders: async () => extra.reminders ?? [],
   };
-  return { db, claimed, removed, bilanCalls, summaryCalls };
+  return { db, claimed, removed, bilanCalls, summaryCalls, closeCalls };
 }
 const okSender = () => {
   const sent: { sub: string; payload: PushPayload }[] = [];
@@ -415,5 +420,25 @@ describe("planificateur de rappels (serveur)", () => {
     const r = await runTick(at("2026-11-23T17:31:00Z"), db, send);
     expect(r.summaries).toBe(0);
     expect(sent).toHaveLength(0);
+  });
+
+  // ------------------------------------------------ bilan de fin de service enregistré tout seul ---
+  it("à la fin de l'équipe Jour (relève 18h30), le bilan de chaque personne du Jour s'enregistre ; pas avant", async () => {
+    const { db, closeCalls } = fakeDb([]);
+    const { send } = okSender();
+    await runTick(at("2026-11-23T17:29:00Z"), db, send); // 18h29 : pas encore
+    expect(closeCalls.filter((c) => c.endsWith("|jour") && c.startsWith("2026-11-23"))).toHaveLength(0);
+    const r = await runTick(at("2026-11-23T17:31:00Z"), db, send); // 18h31
+    expect(closeCalls).toContain("2026-11-23|jour");
+    expect(r.closures).toBeGreaterThanOrEqual(2);
+  });
+
+  it("équipe Soir : fin à 02h00 (journée de la veille), rattrapée jusqu'à une heure après (un cron en retard ne perd rien)", async () => {
+    const { db, closeCalls } = fakeDb([]);
+    await runTick(at("2026-11-24T01:40:00Z"), db, okSender().send); // 02h40
+    expect(closeCalls).toContain("2026-11-23|soir");
+    closeCalls.length = 0;
+    await runTick(at("2026-11-24T03:10:00Z"), db, okSender().send); // 04h10 : trop tard pour cet appel (la base a déjà tout)
+    expect(closeCalls.filter((c) => c === "2026-11-23|soir")).toHaveLength(0);
   });
 });

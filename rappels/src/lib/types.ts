@@ -88,6 +88,20 @@ export type ShareMode = "each" | "one";
 /** Je peux la modifier : c'est la mienne (donc je suis le responsable qui l'a créée). */
 export const isMine = (t: Task, uid: string) => !t.ownerId || t.ownerId === uid;
 
+/** Bilan de fin de service ENREGISTRÉ à la fin de mon équipe (une ligne par journée et équipe). */
+export type Closure = {
+  serviceDate: string;
+  team: "jour" | "soir";
+  total: number;
+  done: number;
+  missed: number;
+  declined: number;
+  handed: number;
+  abandoned: number;
+  missedTasks: { id: string; title: string; time: string }[];
+  closedAt: string;
+};
+
 export type Claim = { userId: string; prenom: string };
 
 export type Role = "caissier" | "responsable";
@@ -125,6 +139,8 @@ export type AppState = {
   transfers: Transfer[];
   /** Exceptions de MON planning : « AAAA-MM-JJ » → J / S / R (les jours qui ne suivent pas ma semaine type). */
   planDays: Record<string, PlanLetter>;
+  /** Mes bilans de fin de service enregistrés : clé « AAAA-MM-JJ|jour » ou « …|soir ». */
+  closures: Record<string, Closure>;
   /** Responsable : les tâches archivées (créées autrefois par un caissier), séparées des tâches actives. */
   archivedTasks: Task[];
   settings: Settings;

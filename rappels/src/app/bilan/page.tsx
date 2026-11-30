@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
+import { closureKey } from "@/lib/db-map";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
 import { dateKey, formatServiceDate, formatTime, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, type PlannedTask, type Team } from "@/lib/service";
@@ -49,6 +50,7 @@ function Bilan() {
     outcome: (k) => state.outcomes[k]?.status,
   };
   const pending = pendingTasks(input, sDate, team);
+  const closure = state.closures[closureKey(date, team)]; // bilan enregistré à la fin de l'équipe
   const next = nextShift(team, sDate);
   const nextLabel = next.team === "soir" ? "l'équipe Soir" : "l'équipe Jour";
 
@@ -91,6 +93,13 @@ function Bilan() {
       <p className="-mt-3 mb-4 text-sm font-bold text-mute">
         {TEAM_LABEL[team]} · journée du {formatServiceDate(sDate)}
       </p>
+
+      {closure && (
+        <p role="status" className="mb-4 rounded-2xl bg-pink-soft p-3 text-[14px] font-bold text-pink-deep">
+          ✅ Bilan enregistré à {new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h")} : {closure.done} faite{closure.done > 1 ? "s" : ""} · {closure.missed} non faite{closure.missed > 1 ? "s" : ""}
+          {closure.declined + closure.handed + closure.abandoned > 0 ? ` · ${closure.declined + closure.handed + closure.abandoned} refusée(s), transmise(s) ou abandonnée(s)` : ""}
+        </p>
+      )}
 
       {pending.length === 0 ? (
         <div className="rounded-3xl bg-white p-6 text-center shadow-card">

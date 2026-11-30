@@ -10,6 +10,11 @@ SQL : `supabase/schema.sql` (section « RÔLES ET PLANNING ») et migration prê
 
 Le responsable **est aussi caissier** : il a **son propre planning** (Réglages → « Mon planning », ou onglet Équipe), reçoit les tâches de son équipe **comme un caissier** (rappels, Fait / Plus tard / Refuser, bilan de fin de service, historique) et apparaît dans le **Suivi du service** (« Naïm (toi) ») et dans le **Planning équipe**. Sur son accueil : **Mes tâches** (d'après son planning), puis **Suivi du service**. Planning vide ou repos : aucune tâche pour lui non plus. Il reste le seul à créer / modifier les tâches. SQL : `supabase/migrations/2026-12-03_responsable-travaille.sql`.
 
+## Fin de service : bilan enregistré, mode repos
+
+À la **fin de l'équipe** de chaque personne qui travaille (caissiers **et** responsable), le serveur **enregistre le bilan** tout seul (table `service_closures` : faites / non faites / refusées / transmises / abandonnées + liste des non faites), une seule fois par personne, journée et équipe (rattrapé jusqu'à 1 h après si le planificateur a eu du retard). Équipe Jour : à la relève (18h00/18h30) ; équipe Soir : à 2h00.
+Ensuite **Aujourd'hui** passe en **mode repos** : « ✅ Service terminé · Bilan enregistré à 18h31 · X faites · Y non faites », bouton **Voir le bilan**, et **« Tes tâches reviennent à ton prochain jour de travail : mardi 1 décembre · Équipe jour »** (d'après ton planning). La liste du service reste consultable (« Revoir les tâches »). Pour l'équipe Soir, le mode repos dure de 2h jusqu'au début de son prochain service. Jour de repos ou planning vide : même principe, avec le prochain jour de travail affiché. SQL : `supabase/migrations/2026-12-05_fin-de-service.sql`.
+
 ## Ce que fait chaque rôle
 
 | | Responsable | Caissier |
