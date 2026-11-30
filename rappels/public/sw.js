@@ -1,5 +1,7 @@
 /* Service worker HB Rappels : hors-ligne simple + notifications (locales et, plus tard, push). */
-const CACHE = "hb-rappels-v3";
+const CACHE = "hb-rappels-v4";
+// Vibration d'une notification (motif : 2 coups courts puis 1 long, répétés). Doit rester identique à src/lib/notify-options.ts.
+const VIBRATE = [300, 120, 300, 120, 600];
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(self.location.hostname);
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -43,7 +45,11 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "HB Rappels", {
       body: data.body || "",
       tag: data.tag,
-      renotify: !!data.tag, // une répétition remplace la précédente mais sonne quand même
+      renotify: !!data.tag, // une répétition remplace la précédente mais sonne et vibre quand même
+      vibrate: VIBRATE, // Android / Chrome : vibre. (iPhone : le motif est ignoré, c'est le réglage iOS de l'app qui décide.)
+      silent: false,
+      requireInteraction: true, // reste affichée jusqu'à ce qu'on la touche (là où c'est géré)
+      timestamp: Date.now(),
       icon: "/icons/icon-192.png",
       badge: "/icons/favicon-32.png",
       data: { url: data.url || "/" },
