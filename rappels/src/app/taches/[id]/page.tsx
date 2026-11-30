@@ -7,12 +7,12 @@ import { IntInput } from "@/components/NumInput";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
 import { doneKey } from "@/lib/db-map";
-import { claimedByOther, dateKey, formatServiceDate, formatTime, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL } from "@/lib/service";
+import { claimedByOther, dateKey, formatServiceDate, formatTime, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL, visiblePlan } from "@/lib/service";
 import { occAct } from "@/lib/sharing";
 import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask, declineTask, setTaskDone } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
-import { HISTORY_LABEL, myStatus, respondTransfer, taskHistory, type HistoryItem, type MyStatus } from "@/lib/transfers";
+import { acceptedTransferKeys, HISTORY_LABEL, myStatus, respondTransfer, taskHistory, type HistoryItem, type MyStatus } from "@/lib/transfers";
 import { CATEGORY_EMOJI, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
 import { describeTask } from "@/lib/describe";
 
@@ -44,9 +44,11 @@ function TaskDetail({ id }: { id: string }) {
   const task = state?.tasks.find((t) => t.id === id) ?? state?.testTasks.find((t) => t.id === id);
   const uid = state?.profile.id ?? "";
   const incoming = state?.transfers.find((t) => t.toUser === uid && t.taskId === id && t.targetDate === date);
-  // Le responsable (créateur) n'agit pas sur ses tâches : il les gère et suit les caissiers. Un caissier agit sur ce qu'il reçoit.
+  // Le responsable (créateur) gère ses tâches ET travaille aussi en salle : il agit dessus (Fait, Plus tard, Refuser…) quand
+  // elles tombent dans SON planning ce jour-là. Sinon il les consulte seulement (résumé, modifier, suivi). Un caissier agit sur ce qu'il reçoit.
   const own = !!task && isMine(task, uid);
-  const accepted = !!task && !own && (task.transferOnly ? incoming?.status === "accepted" : true);
+  const receivesToday = !!task && !!state && visiblePlan([task], parseDateKey(date), planningOf(state), acceptedTransferKeys(state.transfers, uid)).length > 0;
+  const accepted = !!task && (own ? receivesToday : task.transferOnly ? incoming?.status === "accepted" : true);
 
   const reload = () => {
     void myStatus(id, date).then(setMine, () => undefined);
@@ -199,7 +201,7 @@ function TaskDetail({ id }: { id: string }) {
         </p>
         <p className="mt-1 text-[13px] font-medium text-mute">
           Journée du {dayLabel} ·{" "}
-          {task.transferOnly ? `transmise par ${incoming?.fromPrenom ?? "un collègue"}` : "de la part du responsable"}
+          {task.transferOnly ? `transmise par ${incoming?.fromPrenom ?? "un collègue"}` : own ? "créée par toi" : "de la part du responsable"}
         </p>
         {accepted && (
           <p className={`mt-3 inline-block rounded-full px-3 py-1 text-sm font-extrabold ${status === "done" ? "bg-pink text-white" : status === "missed" ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`} data-status={status}>

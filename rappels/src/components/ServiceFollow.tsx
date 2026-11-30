@@ -138,7 +138,7 @@ export function ServiceFollow({ date }: { date: string }) {
                     const st = shown(p);
                     return (
                       <li key={p.userId} className="flex flex-wrap items-center justify-between gap-2 text-[15px]">
-                        <span className="font-bold">{p.prenom}</span>
+                        <span className="font-bold">{p.userId === app.profile.id ? `${p.prenom} (toi)` : p.prenom}</span>
                         <span className="flex items-center gap-2">
                           {p.lastAt && <span className="text-xs font-semibold text-mute">{hhmm(p.lastAt)}</span>}
                           <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${TONE[st]}`}>

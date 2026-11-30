@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
-import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { TeamBadge } from "@/components/TeamBadge";
 import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, formatTime, serviceDate, visiblePlan, weekdayIndex } from "@/lib/service";
@@ -89,8 +88,6 @@ function Week() {
 
 export default function WeekPage() {
   return (
-    <CashierOnly>
       <Week />
-    </CashierOnly>
   );
 }

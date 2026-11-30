@@ -9,7 +9,7 @@ import { ServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
-import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, planForService, serviceDate, visiblePlan } from "@/lib/service";
+import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, serviceDate, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
 import { isLockedForTick } from "@/lib/task-guard";
@@ -23,10 +23,6 @@ function ManagerHome() {
   if (!state || nowMs === null) return <Skeleton />;
   const sDate = serviceDate(new Date(nowMs));
   const outOfHours = state.tasks.filter((t) => isOutsideService(t.time));
-  // Le responsable peut cocher lui-même les tâches du jour (pour lui : les caissiers ne le voient pas).
-  const mine = planForService(state.tasks, sDate);
-  const mineDone = mine.filter((p) => state.done[p.key]).length;
-  const live = isServiceLive(new Date(nowMs));
   const btn = "flex min-h-14 flex-1 items-center justify-center rounded-full text-[15px] font-extrabold";
   return (
     <>
@@ -53,25 +49,13 @@ function ManagerHome() {
           </ul>
         </section>
       )}
-      {mine.length > 0 && (
-        <section aria-label="À cocher" className="mb-6">
-          <div className="mb-3 flex items-end justify-between gap-2">
-            <h2 className="h-street text-2xl">À cocher</h2>
-            <span className="text-sm font-extrabold text-pink-deep">{mineDone}/{mine.length} faites</span>
-          </div>
-          <ul className="space-y-3">
-            {mine.map((p) => (
-              <TaskRow
-                key={p.key}
-                planned={p}
-                done={!!state.done[p.key]}
-                lateBy={live ? nowMs - p.at.getTime() : 0}
-                onToggle={() => void setTaskDone(p.task, p.key.split("@")[1]!, !state.done[p.key])}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
+      <section aria-label="Mes tâches" className="mb-8">
+        <div className="mb-3 flex items-end justify-between gap-2">
+          <h2 className="h-street text-2xl">Mes tâches</h2>
+          <Link href="/planning" className="inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">Mon planning</Link>
+        </div>
+        <MyTasks />
+      </section>
       <div className="mb-3 flex items-end justify-between gap-2">
         <div>
           <h2 className="h-street text-2xl">Suivi du service</h2>
@@ -84,8 +68,11 @@ function ManagerHome() {
   );
 }
 
-/** Accueil du CAISSIER : les tâches qui lui arrivent d'après son planning. Il ne crée rien : il agit sur ce qu'il reçoit. */
-function CashierToday() {
+/**
+ * Les tâches de MA journée, d'après MON planning (caissier comme responsable : le responsable travaille aussi en salle) :
+ * progression, liste à cocher, bandeau « Remplis ton planning » si rien n'est rempli.
+ */
+function MyTasks() {
   const state = useAppState();
   const nowMs = useNowMs();
   if (!state || nowMs === null) return <Skeleton />;
@@ -117,10 +104,6 @@ function CashierToday() {
 
   return (
     <>
-      <Header title={`Salut ${state.profile.prenom} 👋`} />
-
-      <InstallHint dismissible />
-
       {planningEmpty && (
         <Link href="/planning" className="mb-4 block rounded-3xl bg-pink-soft p-4">
           <p className="text-[15px] font-extrabold text-pink-deep">📅 Remplis ton planning pour recevoir tes tâches</p>
@@ -192,6 +175,19 @@ function CashierToday() {
           })}
         </ul>
       )}
+    </>
+  );
+}
+
+/** Accueil du CAISSIER : les tâches qui lui arrivent d'après son planning. Il ne crée rien : il agit sur ce qu'il reçoit. */
+function CashierToday() {
+  const state = useAppState();
+  if (!state) return <Skeleton />;
+  return (
+    <>
+      <Header title={`Salut ${state.profile.prenom} 👋`} />
+      <InstallHint dismissible />
+      <MyTasks />
     </>
   );
 }

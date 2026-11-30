@@ -200,7 +200,7 @@ describe("planning : chacun le sien, jamais un jour passé", () => {
 
   it("le responsable lit le planning de toute l'équipe et le corrige ; un caissier ne le peut pas", async () => {
     const rows = (await as(ids.boss, () => q("select user_id, prenom, service_date::text as d, team from public.team_planning($1::date, 3)", [today]))).rows;
-    expect(new Set(rows.map((r) => r.prenom))).toEqual(new Set(["Léa", "Tom", "Zoé"]));
+    expect(new Set(rows.map((r) => r.prenom))).toEqual(new Set(["Léa", "Tom", "Zoé", "Sam"])); // le responsable travaille aussi : il a sa ligne
     expect(rows.filter((r) => r.prenom === "Zoé").every((r) => r.team === null)).toBe(true); // pas rempli → mis en évidence côté écran
     expect(await fails(() => as(ids.lea, () => q("select * from public.team_planning($1::date, 3)", [today])))).toBe(true);
     await as(ids.boss, () => q("select public.planning_set_day($1, $2::date, 'S')", [ids.zoe, today]));
@@ -342,3 +342,59 @@ describe("tâches « un seul s'en occupe » : le responsable voit tout, le caiss
     expect(tom).toMatchObject({ ok: false, taken_by: "Léa" }); // « Léa s'en occupe »
   });
 });
+
+describe("le responsable travaille aussi en salle : il a son planning et reçoit ses tâches", () => {
+  let t = "";
+  beforeAll(async () => {
+    await q("delete from public.tasks");
+    await q("delete from public.push_outbox");
+    await q("delete from public.planning_days where user_id = any($1::uuid[])", [[ids.boss, ids.lea]]);
+    await setWeek(ids.lea, "SSSSSSS");
+    await setWeek(ids.boss, "SSSSSSS");
+    await q("delete from public.planning_days where user_id = $1", [ids.boss]);
+    t = await mkTask("Compter le fond", "soir", { time: "21:00" });
+  });
+
+  it("planning rempli : il reçoit la tâche de son équipe ; planning vide ou repos : rien", async () => {
+    expect(await receives(ids.boss, t, today)).toBe(true);
+    await as(ids.boss, () => q("insert into public.planning_days (user_id, service_date, team) values ($1, $2, 'R')", [ids.boss, tomorrow]));
+    expect(await receives(ids.boss, t, tomorrow)).toBe(false);
+    await setWeek(ids.boss, null);
+    expect(await receives(ids.boss, t, today)).toBe(false); // planning pas rempli
+    await setWeek(ids.boss, "SSSSSSS");
+  });
+
+  it("il agit comme un caissier : Fait, Plus tard, Refuser ; statut « faite » enregistré", async () => {
+    expect((await as(ids.boss, () => q("select public.occ_act($1, $2::date, 'seen') as r", [t, today]))).rows[0]!.r).toMatchObject({ ok: true });
+    expect((await as(ids.boss, () => q("select public.occ_act($1, $2::date, 'postpone', 15) as r", [t, today]))).rows[0]!.r).toMatchObject({ ok: true });
+    await as(ids.boss, () => q("insert into public.task_done (task_id, service_date, user_id) values ($1, $2, $3) on conflict do nothing", [t, today, ids.boss]));
+    expect(((await as(ids.boss, () => q("select public.my_status($1, $2::date) as r", [t, today]))).rows[0]!.r as { status: string }).status).toBe("done");
+  });
+
+  it("il apparaît dans le suivi du service avec son propre statut, à côté de Léa", async () => {
+    const rows = (await as(ids.boss, () => q("select prenom, status from public.service_overview($1::date) where title = 'Compter le fond' order by prenom", [today]))).rows;
+    expect(rows).toEqual(expect.arrayContaining([{ prenom: "Léa", status: "todo" }, { prenom: "Sam", status: "done" }]));
+  });
+
+  it("le planificateur lui envoie ses tâches (comme aux caissiers) et il compte dans le résumé de fin d'équipe", async () => {
+    await q("insert into public.push_subscriptions (user_id, endpoint, p256dh, auth_key) values ($1, 'https://push/boss', 'k', 'a') on conflict do nothing", [ids.boss]);
+    const d = (await q("select public.push_tick_data($1, array[$2::date]) as r", [SECRET, today])).rows[0]!.r as { tasks: { for_user: string }[]; settings: { user_id: string; role: string }[] };
+    expect(d.tasks.some((x) => x.for_user === ids.boss)).toBe(true);
+    expect(d.settings.find((x) => x.user_id === ids.boss)?.role).toBe("responsable");
+    await q("delete from public.task_done where user_id = $1", [ids.boss]);
+    const sum = (await q("select public.missed_summary($1::date, 'soir') as r", [today])).rows[0]!.r as { lines: { prenom: string }[] };
+    expect(sum.lines.map((l) => l.prenom)).toContain("Sam");
+  });
+
+  it("il change son propre planning sans se notifier lui-même ; il peut aussi être choisi pour une transmission", async () => {
+    await q("delete from public.push_outbox");
+    await as(ids.boss, () => q("insert into public.planning_days (user_id, service_date, team) values ($1, $2, 'J') on conflict (user_id, service_date) do update set team = 'J'", [ids.boss, today]));
+    expect(await planningNotices(ids.boss)).toEqual([]);
+    await as(ids.boss, () => q("delete from public.planning_days where user_id = $1 and service_date = $2", [ids.boss, today]));
+    const mem = (await as(ids.lea, () => q("select prenom from public.next_team_members($1::date, 'soir')", [today]))).rows.map((r) => r.prenom);
+    expect(mem).toContain("Sam");
+    await as(ids.boss, () => q("select public.planning_set_day($1, $2::date, 'J')", [ids.boss, inTwoDays])); // il peut aussi corriger son planning ici
+    expect(await receives(ids.boss, await mkTask("Du jour", "jour"), inTwoDays)).toBe(true);
+  });
+});
+

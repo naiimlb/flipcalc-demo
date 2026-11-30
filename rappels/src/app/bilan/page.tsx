@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/Header";
-import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
@@ -161,10 +160,8 @@ function Bilan() {
 
 export default function BilanPage() {
   return (
-    <CashierOnly>
       <Suspense fallback={<Skeleton />}>
         <Bilan />
       </Suspense>
-    </CashierOnly>
   );
 }

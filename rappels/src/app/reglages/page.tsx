@@ -66,6 +66,7 @@ export default function SettingsPage() {
               <p className="mb-3 text-sm text-mute">Toi seul(e) crées les tâches. Elles arrivent aux caissiers selon leur planning.</p>
               <Link href="/taches" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">Les tâches</Link>
               <Link href="/equipe" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📅 Planning équipe</Link>
+              <Link href="/planning" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Mon planning (je travaille aussi)</Link>
               <Link href="/suivi" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
               <Link href="/test" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🧪 Mode test</Link>
             </section>
@@ -118,7 +119,7 @@ export default function SettingsPage() {
         )}
 
         <section className={card}>
-          <h2 className={h2}>{manager ? "Rappels" : "Mes rappels"}</h2>
+          <h2 className={h2}>Mes rappels</h2>
           {manager && (
             <>
               <p className="mb-2 text-sm font-semibold text-mute">Rappel par défaut des nouvelles tâches</p>
@@ -152,7 +153,6 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {!manager && (
         <section className={card}>
           <h2 className={h2}>Bilan de fin de service</h2>
           <p className="mb-2 text-sm font-semibold text-mute">Envoyer le bilan avant la fin de mon équipe</p>
@@ -174,7 +174,6 @@ export default function SettingsPage() {
           </p>
           <Link href="/historique" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Voir l&apos;historique</Link>
         </section>
-        )}
 
         <section className={card}>
           <h2 className={h2}>Notifications</h2>

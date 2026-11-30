@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { CashierOnly } from "@/components/RoleGate";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { addDays, dateKey, DAY_LONG, formatServiceDate, serviceDate, weekdayIndex, type DayPlan, type PlanLetter } from "@/lib/service";
@@ -123,8 +122,6 @@ function MyPlanning() {
 
 export default function PlanningPage() {
   return (
-    <CashierOnly>
       <MyPlanning />
-    </CashierOnly>
   );
 }

@@ -6,6 +6,7 @@ import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { correctPlanDay, fetchPlanningHistory, fetchTeamPlanning, type PlanHistoryItem, type TeamPlanCell } from "@/lib/manager-data";
 import { addDays, dateKey, DAY_SHORT, parseDateKey, serviceDate, weekdayIndex, type PlanLetter } from "@/lib/service";
+import { useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
 const LABEL: Record<PlanLetter, string> = { J: "☀️ Jour", S: "🌙 Soir", R: "😴 Repos" };
@@ -16,6 +17,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-di
 
 /** Planning de toute l'équipe (responsable) : qui est de Jour, de Soir ou de Repos, ce qui n'est pas rempli, corrections, historique. */
 function TeamPlanning() {
+  const me = useAppState()?.profile.id;
   const [start, setStart] = useState(() => {
     const t = serviceDate(new Date());
     return dateKey(addDays(t, -weekdayIndex(t))); // lundi de cette semaine
@@ -91,7 +93,7 @@ function TeamPlanning() {
             return (
               <li key={uid} className={`rounded-3xl p-3 shadow-card ${unfilled ? "bg-pink-soft" : "bg-white"}`}>
                 <p className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-lg font-extrabold">{prenom}</span>
+                  <span className="text-lg font-extrabold">{prenom}{uid === me ? " (toi)" : ""}</span>
                   {unfilled && <span className="rounded-full bg-pink px-2.5 py-0.5 text-[11px] font-extrabold text-white">Pas rempli</span>}
                 </p>
                 <div className="grid grid-cols-7 gap-1" role="group" aria-label={`Planning de ${prenom}`}>

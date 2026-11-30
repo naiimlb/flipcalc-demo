@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Header } from "@/components/Header";
-import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { historyStatus, shiftOver } from "@/lib/bilan";
 import { addDays, dateKey, formatServiceDate, formatTime, planForService, serviceDate, visiblePlan } from "@/lib/service";
@@ -92,8 +91,6 @@ function History() {
 
 export default function HistoryPage() {
   return (
-    <CashierOnly>
       <History />
-    </CashierOnly>
   );
 }

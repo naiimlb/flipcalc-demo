@@ -26,7 +26,7 @@ export function Reminders() {
   }, [uid]);
 
   useEffect(() => {
-    if (!state || nowMs === null || !state.settings.notify || pushOn || state.profile.role === "responsable") return; // le responsable ne reçoit pas de rappels de tâches
+    if (!state || nowMs === null || !state.settings.notify || pushOn) return; // le responsable travaille aussi : il reçoit les rappels de son équipe
     const today = serviceDate(new Date(nowMs));
     // Journée en cours + précédente (un rappel de 01h30 appartient à la journée de la veille).
     for (const sDate of [today, addDays(today, -1)]) {

@@ -1335,11 +1335,29 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
+-- Qui TRAVAILLE en salle : les caissiers ET le responsable (il est aussi caissier : il a son planning et reçoit ses tâches).
+create or replace function public.is_worker(uid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = uid and role in ('caissier', 'responsable'));
+$$;
+revoke all on function public.is_worker(uuid) from public, anon;
+grant execute on function public.is_worker(uuid) to authenticated;
+
+-- Collègues de la prochaine équipe : ceux dont le planning DU JOUR (exception, sinon semaine type) indique cette équipe.
+create or replace function public.next_team_members(p_date date, p_team text) returns table (id uuid, prenom text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.prenom
+    from public.profiles p
+   where auth.uid() is not null and p.role in ('caissier', 'responsable') and p.id <> auth.uid()
+     and public.plan_letter(p.id, p_date) = case p_team when 'jour' then 'J' when 'soir' then 'S' else '?' end
+   order by p.prenom;
+$$;
+
 -- Un caissier reçoit la tâche CE JOUR-LÀ si : elle tombe ce jour, elle le vise (ou vise son équipe d'après SON planning
 -- du jour), et ce n'est pas un repos. Planning non rempli = aucune tâche.
 create or replace function public.receives_task(p_user uuid, p_task uuid, p_date date) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select public.is_cashier(p_user) and public.task_applies_on(p_task, p_date)
+  select public.is_worker(p_user) and public.task_applies_on(p_task, p_date)
      and exists (
        select 1 from public.tasks t
         where t.id = p_task and not t.is_test and (t.target_user is null or t.target_user = p_user)
@@ -1535,7 +1553,7 @@ begin
     select t.id, t.title, t.at_time, t.team, t.share_mode, c.id, c.prenom, public.plan_letter(c.id, p_date),
            s.v ->> 'status', s.v ->> 'reason', s.v ->> 'handed_to', (s.v ->> 'postponed_until')::timestamptz, (s.v ->> 'last_at')::timestamptz
       from public.tasks t
-      join public.profiles c on c.role = 'caissier'
+      join public.profiles c on c.role in ('caissier', 'responsable')
       cross join lateral (select public.occ_status(c.id, t.id, p_date) as v) s
      where not t.archived and not t.is_test and public.receives_task(c.id, t.id, p_date)
      order by t.at_time, t.title, c.prenom;
@@ -1662,7 +1680,7 @@ begin
            (select s.schedule is not null from public.settings s where s.user_id = c.id)
       from public.profiles c
       cross join generate_series(p_from, p_from + least(greatest(p_days, 1), 42) - 1, interval '1 day') d
-     where c.role = 'caissier'
+     where c.role in ('caissier', 'responsable')
      order by c.prenom, d;
 end;
 $$;
@@ -1672,7 +1690,7 @@ create or replace function public.planning_set_day(p_user uuid, p_date date, p_t
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_manager() then raise exception 'réservé au responsable' using errcode = '42501'; end if;
-  if not public.is_cashier(p_user) then raise exception 'caissier invalide' using errcode = '22023'; end if;
+  if not public.is_worker(p_user) then raise exception 'caissier invalide' using errcode = '22023'; end if;
   if p_team is null then
     delete from public.planning_days where user_id = p_user and service_date = p_date;
   else
@@ -1686,7 +1704,7 @@ create or replace function public.planning_set_week(p_user uuid, p_schedule text
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_manager() then raise exception 'réservé au responsable' using errcode = '42501'; end if;
-  if not public.is_cashier(p_user) then raise exception 'caissier invalide' using errcode = '22023'; end if;
+  if not public.is_worker(p_user) then raise exception 'caissier invalide' using errcode = '22023'; end if;
   if p_schedule is not null and p_schedule !~ '^[JSR-]{7}$' then raise exception 'planning invalide' using errcode = '22023'; end if;
   update public.settings set schedule = nullif(p_schedule, '-------'), updated_at = now() where user_id = p_user;
 end;
@@ -1830,7 +1848,7 @@ begin
     if v_ids is null then raise exception 'personne dans la prochaine équipe' using errcode = 'P0001'; end if;
   else
     v_ids := array(select distinct x from unnest(p_to) x);
-    if cardinality(v_ids) > 20 or exists (select 1 from unnest(v_ids) x where x = me or not public.is_cashier(x)) then
+    if cardinality(v_ids) > 20 or exists (select 1 from unnest(v_ids) x where x = me or not public.is_worker(x)) then
       raise exception 'collègue invalide' using errcode = '22023';
     end if;
     if v_test and exists (select 1 from unnest(v_ids) x where x is distinct from public.test_user_id()) then
@@ -1875,7 +1893,7 @@ begin
     'tasks', coalesce((
       select jsonb_agg((to_jsonb(t) - 'created_at') || jsonb_build_object('for_user', u.uid, 'shared', false))
         from unnest(uids) as u(uid)
-        join public.profiles pr on pr.id = u.uid and pr.role = 'caissier'
+        join public.profiles pr on pr.id = u.uid and pr.role in ('caissier', 'responsable')
         join public.tasks t on not t.paused and not t.is_test and not t.archived and (t.target_user is null or t.target_user = u.uid)
     ), '[]'::jsonb),
     'done', coalesce((select jsonb_agg(jsonb_build_object('task_id', d.task_id, 'service_date', d.service_date, 'user_id', d.user_id)) from public.task_done d where d.user_id = any (uids) and d.service_date = any (p_dates)), '[]'::jsonb),
@@ -1914,7 +1932,7 @@ begin
     returning c.task_id, c.service_date, c.user_id
   ), parts as (
     select u.task_id, u.service_date, u.user_id as claimer, p.id as pid
-      from upd u join public.profiles p on p.role = 'caissier' and p.id <> u.user_id and public.receives_task(p.id, u.task_id, u.service_date)
+      from upd u join public.profiles p on p.role in ('caissier', 'responsable') and p.id <> u.user_id and public.receives_task(p.id, u.task_id, u.service_date)
     union
     select u.task_id, u.service_date, u.user_id, s.recipient_id from upd u join public.task_shares s on s.task_id = u.task_id and s.status = 'accepted' and s.recipient_id <> u.user_id
   )
@@ -1953,7 +1971,7 @@ begin
   for r in
     select c.prenom, count(*)::int as n
       from public.tasks t
-      join public.profiles c on c.role = 'caissier' and public.plan_letter(c.id, p_date) = v_letter
+      join public.profiles c on c.role in ('caissier', 'responsable') and public.plan_letter(c.id, p_date) = v_letter
       cross join lateral (select public.occ_status(c.id, t.id, p_date) ->> 'status' as st) s
      where not t.archived and not t.is_test and public.receives_task(c.id, t.id, p_date)
        and public.time_key(t.at_time) between v_from and v_to

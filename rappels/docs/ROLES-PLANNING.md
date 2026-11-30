@@ -6,16 +6,19 @@ SQL : `supabase/schema.sql` (section « RÔLES ET PLANNING ») et migration prê
 
 > ⚠️ **Avant de lancer la migration**, assure-toi que ton compte est bien « responsable » (`update public.profiles set role = 'responsable' where email = 'toi@exemple.fr';`). Sinon plus personne ne pourrait créer de tâche. La migration ne supprime rien.
 
+## Le responsable travaille aussi en salle
+
+Le responsable **est aussi caissier** : il a **son propre planning** (Réglages → « Mon planning », ou onglet Équipe), reçoit les tâches de son équipe **comme un caissier** (rappels, Fait / Plus tard / Refuser, bilan de fin de service, historique) et apparaît dans le **Suivi du service** (« Naïm (toi) ») et dans le **Planning équipe**. Sur son accueil : **Mes tâches** (d'après son planning), puis **Suivi du service**. Planning vide ou repos : aucune tâche pour lui non plus. Il reste le seul à créer / modifier les tâches. SQL : `supabase/migrations/2026-12-03_responsable-travaille.sql`.
+
 ## Ce que fait chaque rôle
 
 | | Responsable | Caissier |
 |---|---|---|
 | Créer / modifier / dupliquer / pause / supprimer une tâche | ✅ (écran **Tâches**) | ❌ (refusé aussi par la base, même par l'API) |
 | Fréquence des rappels (une fois, toutes les 15/30/45/60 min ou libre, début/fin, jusqu'à fait) | ✅ | ❌ |
-| Cocher les tâches du jour pour soi (liste « À cocher » de l'accueil, invisible des caissiers) | ✅ | – |
-| Agir sur une tâche reçue : Fait · Rappelle-moi plus tard · Refuser · Je m'en occupe | – | ✅ |
+| Agir sur une tâche reçue : Fait · Rappelle-moi plus tard · Refuser · Je m'en occupe | ✅ (d'après son planning) | ✅ |
 | Bilan : Transmettre au prochain caissier · Laisser tomber | – | ✅ |
-| Mon planning (semaine type + un jour qui change) | – | ✅ le sien, jamais un jour passé |
+| Mon planning (semaine type + un jour qui change) | ✅ le sien | ✅ le sien, jamais un jour passé |
 | Planning équipe (tous les caissiers, correction, historique) | ✅ | ❌ |
 | Suivi du service (statut de chaque caissier) | ✅ | ❌ (jamais les statuts des autres) |
 | Heure de relève 18h00 / 18h30 | ✅ réglage unique pour tous | lecture seule |
