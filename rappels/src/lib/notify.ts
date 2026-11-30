@@ -37,13 +37,9 @@ export async function sendLocalNotification({ title, body }: NotificationContent
   if (permission() !== "granted") return;
   try {
     const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification(title, {
-      body,
-      tag,
-      renotify: true,
-      ...NOTIFICATION_OPTIONS,
-      data: { url: "/" },
-    });
+    // « renotify », « vibrate » et « requireInteraction » existent dans les navigateurs mais pas dans les types DOM de TypeScript.
+    const options = { body, tag, renotify: true, ...NOTIFICATION_OPTIONS, data: { url: "/" } };
+    await reg.showNotification(title, options as NotificationOptions);
   } catch {
     /* le bandeau dans l'app a déjà été affiché */
   }
