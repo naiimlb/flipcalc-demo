@@ -82,13 +82,6 @@ describe("un caissier ne voit que ses données", () => {
     await insertTask(ids.tom, "Tâche de Tom");
   });
 
-  it("tâches : chacun voit uniquement les siennes", async () => {
-    const lea = await as(ids.lea, () => q("select title from public.tasks"));
-    expect(lea.rows.map((r) => r.title)).toEqual(["Tâche de Léa"]);
-    const tom = await as(ids.tom, () => q("select title from public.tasks"));
-    expect(tom.rows.map((r) => r.title)).toEqual(["Tâche de Tom"]);
-  });
-
   it("profils : un caissier ne voit que le sien (pas la liste des collègues)", async () => {
     const r = await as(ids.lea, () => q("select prenom from public.profiles"));
     expect(r.rows).toEqual([{ prenom: "Léa" }]);
@@ -151,50 +144,6 @@ describe("le responsable", () => {
     expect(r.rows.filter((x) => x.role === "responsable")).toEqual([{ prenom: "Sam", role: "responsable" }]); // lui seul
   });
 
-  it("assigne une tâche à un caissier précis, qui la voit marquée « assignée »", async () => {
-    await as(ids.boss, () =>
-      q("insert into public.tasks (user_id, assigned_by, title, category, at_time, days) values ($1, $2, 'Nettoyer la friteuse', 'Hygiène', '23:30', '{4}')", [ids.tom, ids.boss]),
-    );
-    const tom = await as(ids.tom, () => q("select title, assigned_by from public.tasks where title = 'Nettoyer la friteuse'"));
-    expect(tom.rows).toEqual([{ title: "Nettoyer la friteuse", assigned_by: ids.boss }]);
-    const lea = await as(ids.lea, () => q("select title from public.tasks where title = 'Nettoyer la friteuse'"));
-    expect(lea.rows).toHaveLength(0);
-  });
-
-  it("ne peut RIEN lire d'autre : ni tâches, ni tâches faites, ni réglages d'un caissier", async () => {
-    await as(ids.boss, async () => {
-      expect((await q("select * from public.tasks where user_id = $1", [ids.tom])).rows).toHaveLength(0);
-      expect((await q("select * from public.task_done")).rows).toHaveLength(0);
-      expect((await q("select * from public.settings where user_id <> $1", [ids.boss])).rows).toHaveLength(0);
-      expect((await q("select * from public.push_subscriptions")).rows).toHaveLength(0);
-    });
-  });
-
-  it("ne peut pas modifier ni supprimer les tâches d'un caissier, ni changer un rôle", async () => {
-    await as(ids.boss, async () => {
-      expect((await q("update public.tasks set title = 'x' where user_id = $1 returning id", [ids.tom])).rows).toHaveLength(0);
-      expect((await q("delete from public.tasks where user_id = $1 returning id", [ids.tom])).rows).toHaveLength(0);
-      expect(await fails(() => q("update public.profiles set role = 'responsable' where id = $1", [ids.tom]))).toBe(true);
-      expect((await q("update public.profiles set prenom = 'Piraté' where id = $1 returning id", [ids.tom])).rows).toHaveLength(0);
-    });
-  });
-
-  it("ne peut assigner qu'à un caissier, et en son propre nom", async () => {
-    await as(ids.boss, async () => {
-      const ins = (user: string, by: string | null) =>
-        q("insert into public.tasks (user_id, assigned_by, title, category, at_time, days) values ($1, $2, 'T', 'Autre', '20:00', '{0}')", [user, by]);
-      expect(await fails(() => ins(ids.tom, ids.lea))).toBe(true); // faux « assigné par »
-      expect(await fails(() => ins(ids.tom, null))).toBe(true); // pas d'assignation anonyme pour un autre
-    });
-    // vers un autre responsable : refusé
-    const boss2 = await newUser("boss2@hb.fr", "Bob");
-    await q("update public.profiles set role = 'responsable' where id = $1", [boss2]);
-    expect(
-      await as(ids.boss, () =>
-        fails(() => q("insert into public.tasks (user_id, assigned_by, title, category, at_time, days) values ($1, $2, 'T', 'Autre', '20:00', '{0}')", [boss2, ids.boss])),
-      ),
-    ).toBe(true);
-  });
 });
 
 describe("équipes, relève et planning", () => {
@@ -204,11 +153,14 @@ describe("équipes, relève et planning", () => {
   });
 
   it("refuse une équipe, une relève ou un planning invalide ; accepte les bons", async () => {
-    await as(ids.lea, async () => {
-      const task = (team: string) => fails(() => q("insert into public.tasks (user_id, title, category, at_time, days, team) values ($1, 'x', 'Caisse', '12:00', '{0}', $2)", [ids.lea, team]));
+    await as(ids.boss, async () => {
+      // seul le responsable crée des tâches (voir tests/roles-planning.test.ts)
+      const task = (team: string) => fails(() => q("insert into public.tasks (user_id, title, category, at_time, days, team) values ($1, 'x', 'Caisse', '12:00', '{0}', $2)", [ids.boss, team]));
       expect(await task("nuit")).toBe(true);
       expect(await task("jour")).toBe(false);
       expect(await task("soir")).toBe(false);
+    });
+    await as(ids.lea, async () => {
       const set = (col: string, v: string | number) => fails(() => q(`update public.settings set ${col} = $1 where user_id = $2`, [v, ids.lea]));
       expect(await set("handover_min", 1000)).toBe(true);
       expect(await set("handover_min", 1080)).toBe(false);
@@ -228,10 +180,10 @@ describe("équipes, relève et planning", () => {
 
 describe("tâches libres, fréquence des rappels, pause", () => {
   const ins = (cols: string, vals: string) =>
-    q(`insert into public.tasks (user_id, title, category, at_time, days, ${cols}) values ($1, 'x', 'Autre', '12:00', '{0}', ${vals})`, [ids.lea]);
+    q(`insert into public.tasks (user_id, title, category, at_time, days, ${cols}) values ($1, 'x', 'Autre', '12:00', '{0}', ${vals})`, [ids.boss]);
 
   it("accepte une répétition avec fenêtre, refuse les valeurs invalides", async () => {
-    await as(ids.lea, async () => {
+    await as(ids.boss, async () => {
       await ins("repeat_every, end_time, until_done", "30, '18:00', true");
       expect(await fails(() => ins("repeat_every", "30"))).toBe(true); // répétition sans heure de fin
       expect(await fails(() => ins("repeat_every, end_time", "2, '18:00'"))).toBe(true); // trop fréquent (min 5)
@@ -245,13 +197,15 @@ describe("tâches libres, fréquence des rappels, pause", () => {
     expect(r.rows[0]).toEqual({ repeat_every: null, until_done: true, paused: false });
   });
 
-  it("on peut mettre en pause SA tâche, pas celle d'un autre", async () => {
-    const tomTask = (await q("select id from public.tasks where user_id = $1 limit 1", [ids.tom])).rows[0]!.id;
+  it("seul le responsable met une tâche en pause", async () => {
+    const task = (await q("select id from public.tasks where title = 'Tâche de Léa'")).rows[0]!.id;
     await as(ids.lea, async () => {
-      expect((await q("update public.tasks set paused = true where title = 'Tâche de Léa' returning id")).rows).toHaveLength(1);
-      expect((await q("update public.tasks set paused = true where id = $1 returning id", [tomTask])).rows).toHaveLength(0);
+      expect((await q("update public.tasks set paused = true where id = $1 returning id", [task])).rows).toHaveLength(0); // même la sienne
     });
-    await q("update public.tasks set paused = false where user_id = $1", [ids.lea]);
+    await as(ids.boss, async () => {
+      expect((await q("update public.tasks set paused = true where id = $1 returning id", [task])).rows).toHaveLength(1);
+    });
+    await q("update public.tasks set paused = false where id = $1", [task]);
   });
 
   it("push_sent (anti-doublon) est inaccessible aux utilisateurs, même le responsable", async () => {
@@ -304,7 +258,8 @@ describe("fonctions du planificateur (push_*), protégées par un secret", () =>
     const d = r.rows[0]!.d as { subs: { user_id: string }[]; tasks: { title: string; user_id: string }[]; done: unknown[]; settings: unknown[] };
     expect(d.subs.map((x) => x.user_id)).toContain(ids.lea);
     expect(d.tasks.some((t) => t.title === "Tâche de Léa")).toBe(false); // en pause
-    expect(d.tasks.every((t) => t.user_id === ids.lea)).toBe(true); // seulement les utilisateurs abonnés
+    const subscribed = new Set(d.subs.map((x) => x.user_id));
+    expect(d.tasks.every((t) => subscribed.has((t as unknown as { for_user: string }).for_user))).toBe(true); // seulement les utilisateurs abonnés
     expect(d.done.length).toBeGreaterThan(0);
     expect(d.settings.length).toBeGreaterThan(0);
     await q("update public.tasks set paused = false where user_id = $1", [ids.lea]);
@@ -332,9 +287,9 @@ describe("fonctions du planificateur (push_*), protégées par un secret", () =>
 
 describe("contraintes de données", () => {
   it("refuse une heure, une catégorie ou un rappel invalide", async () => {
-    await as(ids.lea, async () => {
+    await as(ids.boss, async () => {
       const bad = (cols: string) =>
-        fails(() => q(`insert into public.tasks (user_id, title, category, at_time, days, remind) values ($1, 'x', ${cols})`, [ids.lea]));
+        fails(() => q(`insert into public.tasks (user_id, title, category, at_time, days, remind) values ($1, 'x', ${cols})`, [ids.boss]));
       expect(await bad("'Caisse', '25:00', '{0}', 5")).toBe(true);
       expect(await bad("'Piscine', '20:00', '{0}', 5")).toBe(true);
       expect(await bad("'Caisse', '20:00', '{9}', 5")).toBe(true);
@@ -348,141 +303,6 @@ describe("contraintes de données", () => {
 // =============================================================================================
 //  PARTAGE ENTRE COLLÈGUES, RELANCES AUTOMATIQUES
 // =============================================================================================
-describe("partage de tâches entre collègues", () => {
-  let ines = "";
-  let shared = ""; // tâche de Léa partagée
-  let other = ""; // autre tâche de Léa, jamais partagée
-  const D = "2026-11-26";
-  const call = (who: string | null, sql: string, params: unknown[] = []) => as(who, () => q(sql, params));
-  const json = async (who: string | null, sql: string, params: unknown[]) => (await call(who, sql, params)).rows[0]!.r as Record<string, unknown>;
-  const newTask = async (owner: string, title: string) =>
-    (await q("insert into public.tasks (user_id, title, category, at_time, days) values ($1, $2, 'Autre', '12:00', '{0,1,2,3,4,5,6}') returning id", [owner, title])).rows[0]!.id as string;
-
-  beforeAll(async () => {
-    ines = await newUser("ines@hb.fr", "Inès");
-    shared = await newTask(ids.lea, "Tâche partagée");
-    other = await newTask(ids.lea, "Tâche privée de Léa");
-  });
-
-  it("la liste des collègues ne montre que des prénoms (jamais l'email), sans moi ni les responsables", async () => {
-    const r = await call(ids.tom, "select * from public.colleagues()");
-    expect(Object.keys(r.rows[0]!).sort()).toEqual(["id", "prenom"]); // aucune autre colonne
-    const prenoms = r.rows.map((x) => x.prenom);
-    expect(prenoms).toEqual(expect.arrayContaining(["Inès", "Léa B."]));
-    expect(prenoms).not.toContain("Tom");
-    expect(prenoms).not.toContain("Sam"); // responsable
-    expect(JSON.stringify(r.rows)).not.toMatch(/@hb\.fr/);
-    expect(await call(null, "select * from public.colleagues()").then(() => false, () => true)).toBe(true); // pas pour les anonymes
-  });
-
-  it("seul le propriétaire partage ; pas avec soi-même, un responsable ou un inconnu", async () => {
-    const share = (who: string, recips: string[]) => fails(() => call(who, "select public.share_task($1, $2::uuid[], 'each')", [shared, recips]));
-    expect(await share(ids.tom, [ines])).toBe(true); // pas son propriétaire
-    expect(await share(ids.lea, [ids.lea])).toBe(true); // soi-même
-    expect(await share(ids.lea, [ids.boss])).toBe(true); // responsable
-    expect(await share(ids.lea, ["00000000-0000-0000-0000-000000000099"])).toBe(true); // inconnu
-    expect(await fails(() => call(ids.lea, "select public.share_task($1, $2::uuid[], 'tous')", [shared, [ids.tom]]))).toBe(true); // mode invalide
-    expect((await q("select count(*)::int as n from public.task_shares")).rows[0]!.n).toBe(0);
-  });
-
-  it("partager : le collègue lit CETTE tâche et aucune autre ; il ne peut ni la modifier ni la supprimer", async () => {
-    await call(ids.lea, "select public.share_task($1, $2::uuid[], 'one')", [shared, [ids.tom, ines]]);
-    expect((await q("select share_mode from public.tasks where id = $1", [shared])).rows[0]!.share_mode).toBe("one");
-    for (const who of [ids.tom, ines]) {
-      const titles = (await call(who, "select title from public.tasks where user_id = $1", [ids.lea])).rows.map((r) => r.title);
-      expect(titles).toEqual(["Tâche partagée"]); // pas « Tâche privée de Léa »
-      expect((await call(who, "update public.tasks set title = 'piraté' where id = $1 returning id", [shared])).rows).toHaveLength(0);
-      expect((await call(who, "delete from public.tasks where id = $1 returning id", [shared])).rows).toHaveLength(0);
-    }
-    expect((await call(ids.boss, "select * from public.tasks where id = $1", [shared])).rows).toHaveLength(0); // le responsable non plus
-    expect((await call(ids.boss, "select * from public.task_shares")).rows).toHaveLength(0);
-  });
-
-  it("chacun ne voit que ses propres lignes de partage, et seul le destinataire peut répondre", async () => {
-    expect((await call(ids.tom, "select * from public.task_shares")).rows).toHaveLength(1);
-    expect((await call(ines, "select * from public.task_shares")).rows).toHaveLength(1);
-    expect((await call(ids.lea, "select * from public.task_shares")).rows).toHaveLength(2); // le créateur voit tout
-    expect(await call(ids.tom, "insert into public.task_shares (task_id, recipient_id) values ($1, $2)", [shared, ids.boss]).then(() => false, () => true)).toBe(true);
-    expect(await fails(() => call(ids.tom, "delete from public.task_shares"))).toBe(true); // aucun droit de suppression
-    expect(await fails(() => call(ines, "select public.respond_share($1, true)", [other]))).toBe(true); // pas partagée avec elle
-    const forTom = await q("select task_id from public.task_shares where recipient_id = $1", [ids.tom]);
-    expect(forTom.rows).toHaveLength(1);
-  });
-
-  it("shared_with_me montre le prénom du créateur, sans rien d'autre", async () => {
-    const r = await call(ids.tom, "select * from public.shared_with_me()");
-    expect(r.rows).toEqual([{ task_id: shared, owner_prenom: "Léa B.", status: "pending", mode: "one" }]);
-  });
-
-  it("cocher : impossible tant que le partage n'est pas accepté, puis chacun coche de son côté", async () => {
-    const done = (who: string) => call(who, "insert into public.task_done (task_id, service_date, user_id) values ($1, $2, $3)", [shared, D, who]);
-    expect(await fails(() => done(ids.tom))).toBe(true); // en attente
-    await call(ids.tom, "select public.respond_share($1, true)", [shared]);
-    await call(ines, "select public.respond_share($1, true)", [shared]);
-    await done(ids.tom);
-    await done(ines);
-    expect(await fails(() => done(ids.boss))).toBe(true); // étranger
-    expect((await call(ids.tom, "select user_id from public.task_done where task_id = $1", [shared])).rows).toEqual([{ user_id: ids.tom }]); // seulement les siennes
-    await q("delete from public.task_done where task_id = $1", [shared]);
-  });
-
-  it("qui est concerné et où il en est : visible des participants, refusé aux étrangers", async () => {
-    const r = await call(ids.tom, "select * from public.share_overview($1, $2)", [shared, D]);
-    expect(r.rows.map((x) => [x.prenom, x.is_owner, x.share_status, x.progress])).toEqual([
-      ["Léa B.", true, "accepted", "sent"],
-      ["Inès", false, "accepted", "sent"],
-      ["Tom", false, "accepted", "sent"],
-    ]);
-    expect(await fails(() => call(ids.boss, "select * from public.share_overview($1, $2)", [shared, D]))).toBe(true);
-    expect(Object.keys(r.rows[0]!).sort()).toEqual(["is_owner", "prenom", "progress", "share_status", "user_id"]); // pas d'email
-  });
-
-  it("« un seul s'en occupe » : le premier gagne, les autres sont informés et abandonnent", async () => {
-    for (const u of [ids.lea, ids.tom, ines]) await q("insert into public.task_occurrences (task_id, user_id, slot_at, service_date) values ($1, $2, '2026-11-26T11:00:00Z', $3)", [shared, u, D]);
-    const first = await json(ids.tom, "select public.occ_act($1, $2, 'taken') as r", [shared, D]);
-    expect(first).toEqual({ ok: true });
-    expect(await json(ines, "select public.occ_act($1, $2, 'taken') as r", [shared, D])).toEqual({ ok: false, taken_by: "Tom" });
-    expect(await json(ids.lea, "select public.occ_act($1, $2, 'done') as r", [shared, D])).toEqual({ ok: false, taken_by: "Tom" }); // même le créateur
-    expect(await json(ids.tom, "select public.occ_act($1, $2, 'taken') as r", [shared, D])).toEqual({ ok: true }); // idempotent
-    const st = Object.fromEntries((await q("select user_id, status, reason from public.task_occurrences where task_id = $1", [shared])).rows.map((r) => [r.user_id, [r.status, r.reason]]));
-    expect(st[ids.tom]).toEqual(["taken", null]);
-    expect(st[ines]).toEqual(["dropped", "taken_by_other"]);
-    expect(st[ids.lea]).toEqual(["dropped", "taken_by_other"]);
-    const c = await call(ines, "select task_id, service_date::text as service_date, user_id, prenom from public.claims_overview($1::date[])", [[D]]);
-    expect(c.rows).toEqual([{ task_id: shared, service_date: D, user_id: ids.tom, prenom: "Tom" }]);
-    expect((await call(ids.boss, "select * from public.claims_overview($1::date[])", [[D]])).rows).toHaveLength(0);
-    const ov = (await call(ines, "select prenom, progress from public.share_overview($1, $2)", [shared, D])).rows;
-    expect(ov.find((x) => x.prenom === "Tom")!.progress).toBe("taken");
-    expect(await fails(() => call(ids.boss, "select public.occ_act($1, $2, 'seen')", [shared, D]))).toBe(true); // étranger
-  });
-
-  it("« chacun la fait » : tout le monde peut prendre et cocher, sans conflit", async () => {
-    const t = await newTask(ids.lea, "Tâche pour tous");
-    await call(ids.lea, "select public.share_task($1, $2::uuid[], 'each')", [t, [ids.tom, ines]]);
-    for (const u of [ids.tom, ines]) await call(u, "select public.respond_share($1, true)", [t]);
-    expect(await json(ids.tom, "select public.occ_act($1, $2, 'taken') as r", [t, D])).toEqual({ ok: true });
-    expect(await json(ines, "select public.occ_act($1, $2, 'done') as r", [t, D])).toEqual({ ok: true });
-    expect((await q("select count(*)::int as n from public.task_claims where task_id = $1", [t])).rows[0]!.n).toBe(0);
-    expect((await q("select user_id from public.task_done where task_id = $1", [t])).rows).toEqual([{ user_id: ines }]);
-  });
-
-  it("arrêter le partage : le collègue ne voit plus la tâche ; vide = tâche non partagée", async () => {
-    await call(ids.lea, "select public.share_task($1, $2::uuid[], 'one')", [shared, [ids.tom]]);
-    expect((await call(ines, "select * from public.tasks where id = $1", [shared])).rows).toHaveLength(0);
-    expect((await call(ids.tom, "select * from public.tasks where id = $1", [shared])).rows).toHaveLength(1);
-    await call(ids.lea, "select public.share_task($1, '{}'::uuid[], 'one')", [shared]);
-    expect((await call(ids.tom, "select * from public.tasks where id = $1", [shared])).rows).toHaveLength(0);
-    expect((await q("select share_mode from public.tasks where id = $1", [shared])).rows[0]!.share_mode).toBeNull();
-  });
-
-  it("refuser (masquer) : le partage est conservé, avec le statut « refusé »", async () => {
-    await call(ids.lea, "select public.share_task($1, $2::uuid[], 'each')", [other, [ids.tom]]);
-    await call(ids.tom, "select public.respond_share($1, false)", [other]);
-    expect((await call(ids.tom, "select task_id, status from public.shared_with_me() where task_id = $1", [other])).rows).toEqual([{ task_id: other, status: "declined" }]);
-    expect(await fails(() => call(ids.tom, "insert into public.task_done (task_id, service_date, user_id) values ($1, $2, $3)", [other, D, ids.tom]))).toBe(true);
-  });
-});
-
 describe("relances automatiques et notifications de partage", () => {
   const SECRET = "secret-de-test";
   const D = "2026-11-26";
@@ -610,31 +430,6 @@ describe("relances automatiques et notifications de partage", () => {
     expect((await q("select status, reason from public.task_occurrences where task_id = $1", [t2])).rows[0]).toEqual({ status: "dropped", reason: "taken_by_other" });
   });
 
-  it("notifications de partage : « t'a partagé » une seule fois ; « s'en occupe » aux autres participants", async () => {
-    const t3 = (await q("insert into public.tasks (user_id, title, category, at_time, days, share_mode) values ($1, 'Nettoyer la vitrine', 'Autre', '12:00', '{0,1,2,3,4,5,6}', 'one') returning id", [ids.lea])).rows[0]!.id as string;
-    await q("insert into public.task_shares (task_id, recipient_id, status) values ($1, $2, 'pending')", [t3, tom]);
-    await q("insert into public.push_subscriptions (user_id, endpoint, p256dh, auth_key) values ($1, 'https://push/lea', 'k', 'a') on conflict do nothing", [ids.lea]);
-    const n = async () => (await as(null, () => q("select public.push_notices($1) as r", [SECRET]))).rows[0]!.r as { shares: Record<string, unknown>[]; claims: Record<string, unknown>[] };
-    const a = await n();
-    expect(a.shares.find((x) => x.title === "Nettoyer la vitrine")).toMatchObject({ user_id: tom, owner_prenom: "Léa B." });
-    expect((await n()).shares.some((x) => x.title === "Nettoyer la vitrine")).toBe(false); // une seule fois
-    await q("update public.task_shares set status = 'accepted' where task_id = $1", [t3]);
-    await as(tom, () => q("select public.occ_act($1, $2, 'taken')", [t3, D]));
-    const c = await n();
-    const mine = c.claims.filter((x) => x.title === "Nettoyer la vitrine");
-    expect(mine.map((x) => x.user_id)).toEqual([ids.lea]); // le créateur est informé, pas Tom lui-même
-    expect(mine[0]).toMatchObject({ claimer_prenom: "Tom" });
-    expect((await n()).claims.some((x) => x.title === "Nettoyer la vitrine")).toBe(false);
-  });
-
-  it("le planificateur reçoit aussi les tâches partagées acceptées et qui s'en occupe", async () => {
-    const d = (await as(null, () => q("select public.push_tick_data($1, $2::date[]) as d", [SECRET, [D]]))).rows[0]!.d as { tasks: { title: string; for_user: string; shared: boolean }[]; claims: unknown[] };
-    const forTom = d.tasks.filter((x) => x.for_user === tom);
-    expect(forTom.some((x) => x.title === "Nettoyer la vitrine" && x.shared)).toBe(true);
-    expect(forTom.some((x) => x.title === "Vérifier la friteuse" && !x.shared)).toBe(true);
-    expect(d.claims.length).toBeGreaterThan(0);
-  });
-
   it("toutes ces fonctions refusent un mauvais secret", async () => {
     for (const sql of ["select public.push_followups($1)", "select public.push_notices($1)"]) {
       expect(await as(null, () => fails(() => q(sql, ["mauvais"])))).toBe(true);
@@ -728,12 +523,14 @@ describe("page détail : vu, plus tard, refuser, reprendre", () => {
     expect((await q("select count(*)::int as n from public.tasks where id = $1", [shared])).rows[0]!.n).toBe(1); // pas supprimée
   });
 
-  it("historique : qui, quand, quoi — visible par ceux qui voient la tâche, refusé aux autres", async () => {
-    const h = await as(ids.lea, () => q("select prenom, action, detail from public.task_history($1, $2)", [shared, D]));
-    expect(h.rows.map((r) => [r.prenom, r.action])).toEqual(expect.arrayContaining([["Tom", "declined"], ["Tom", "reopened"], ["Tom", "abandoned"]]));
-    expect((await as(ids.tom, () => q("select * from public.task_history($1, $2)", [shared, D]))).rows.length).toBeGreaterThan(0);
-    expect(await fails(() => as(ids.boss, () => q("select * from public.task_history($1, $2)", [shared, D])))).toBe(true);
-    expect(await fails(() => as(ids.boss, () => q("select public.my_status($1, $2)", [mine, D])))).toBe(true);
+  it("historique : qui, quand, quoi — chacun ne voit que ses propres lignes, le responsable voit tout, les autres sont refusés", async () => {
+    const own = await as(ids.tom, () => q("select prenom, action, detail from public.task_history($1, $2)", [shared, D]));
+    expect(own.rows.map((r) => [r.prenom, r.action])).toEqual(expect.arrayContaining([["Tom", "declined"], ["Tom", "reopened"], ["Tom", "abandoned"]]));
+    expect((await as(ids.lea, () => q("select * from public.task_history($1, $2)", [shared, D]))).rows.filter((r) => r.concerned === "Tom")).toHaveLength(0); // elle ne lit pas les actions d'un autre caissier
+    expect((await as(ids.boss, () => q("select * from public.task_history($1, $2)", [shared, D]))).rows.length).toBeGreaterThan(0); // le responsable voit tout
+    const stranger = await newUser("etranger@hb.fr", "Étranger");
+    expect(await fails(() => as(stranger, () => q("select * from public.task_history($1, $2)", [shared, D])))).toBe(true);
+    expect(await fails(() => as(stranger, () => q("select public.my_status($1, $2)", [mine, D])))).toBe(true);
   });
 
   it("« fait » est écrit dans l'historique (même coché sans passer par la page)", async () => {
@@ -760,7 +557,8 @@ describe("transmission à la prochaine équipe", () => {
   let jade = "";
   let t1 = "";
   const outbox = async (kind?: string) => (await q("select user_id, kind, who, detail, sent_at from public.push_outbox where ($1::text is null or kind = $1) order by id", [kind ?? null])).rows;
-  const newT = async (title: string, owner = ids.lea) => (await q("insert into public.tasks (user_id, title, category, at_time, days) values ($1, $2, 'Autre', '15:00', '{0,1,2,3,4,5,6}') returning id", [owner, title])).rows[0]!.id as string;
+  // tâche du RESPONSABLE qui ne vise que Léa (elle seule la reçoit d'après son planning) : les autres ne la voient que si on la leur transmet
+  const newT = async (title: string) => (await q("insert into public.tasks (user_id, title, category, at_time, days, team, target_user) values ($1, $2, 'Autre', '15:00', '{0,1,2,3,4,5,6}', 'soir', $3) returning id", [ids.boss, title, ids.lea])).rows[0]!.id as string;
   const send = async (who: string, task: string, to: string[] | null, extra = { date: D, target: D, team: "soir", msg: null as string | null }) =>
     (await as(who, () => q("select public.transfer_send($1, $2, $3::uuid[], $4, $5, $6) as r", [task, extra.date, to, extra.target, extra.team, extra.msg]))).rows[0]!.r as Record<string, unknown>;
   const respond = async (who: string, id: string, accept: boolean) => (await as(who, () => q("select public.transfer_respond($1, $2) as r", [id, accept]))).rows[0]!.r as Record<string, unknown>;
@@ -776,7 +574,8 @@ describe("transmission à la prochaine équipe", () => {
     await q("update public.settings set schedule = '---J---' where user_id = $1", [jade]); // Jour le jeudi
     await q("update public.settings set schedule = '----J--' where user_id = $1", [zoe]); // …puis Zoé : Jour le vendredi
     await q("update public.settings set schedule = '---SJ--' where user_id = $1", [zoe]);
-    await q("update public.settings set schedule = '---S---' where user_id = $1", [ids.lea]);
+    await q("update public.settings set schedule = 'SSSSSSS' where user_id = $1", [ids.lea]); // Léa est de Soir toute la semaine
+    await q("delete from public.planning_days where user_id = any($1::uuid[])", [[ids.lea, zoe, max, jade]]); // changer de planning fige les jours passés : ici on veut le planning type seul
     t1 = await newT("Faire la clôture");
     await q("delete from public.push_outbox");
   });

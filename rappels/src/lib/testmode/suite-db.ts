@@ -220,7 +220,7 @@ export async function testSharing(ctx: Ctx): Promise<Outcome> {
       checks.push(check(`${label} : mon rappel est abandonné (pris par un collègue)`, "dropped / taken_by_other", `${mineOf(info.occurrences, ctx.uid)[0]?.status} / ${mineOf(info.occurrences, ctx.uid)[0]?.reason}`));
       checks.push(check(`${label} : la prise en charge est enregistrée`, tu.id, ((info.claims as Json[])[0] ?? {}).user_id));
       const n2 = await rpc<{ claims: { user_id: string }[] }>(ctx, "test_notices");
-      checks.push(check(`${label} : notification « ${tu.prenom} s'en occupe » préparée pour moi`, 1, n2.claims.filter((c) => c.user_id === ctx.uid).length));
+      checks.push(check(`${label} : le responsable n'est pas dérangé (il le voit dans « Suivi du service »)`, 0, n2.claims.filter((c) => c.user_id === ctx.uid).length));
     }
   }
   // garde-fou : jamais un vrai collègue
