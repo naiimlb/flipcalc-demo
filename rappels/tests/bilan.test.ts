@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bilanAt, historyStatus, pendingTasks, shiftOver, type BilanInput } from "@/lib/bilan";
-import { applySharedMeta, rowToSettings, rowToTransfer, rowToTask, type TaskRow } from "@/lib/db-map";
+import { rowToSettings, rowToTransfer, rowToTask, type TaskRow } from "@/lib/db-map";
 import { nextShift, parseDateKey, planForService, teamEndAt, teamEndExt, teamStartExt, visiblePlan } from "@/lib/service";
 import { OCC_LABEL, type Task } from "@/lib/types";
 
@@ -26,15 +26,13 @@ describe("bilan : tâches non faites", () => {
     });
     expect(pendingTasks(c, MON, "jour").map((p) => p.task.id)).toEqual(["f"]);
   });
-  it("tâche partagée acceptée ou transmise acceptée : toujours comptée ; partagée en attente ou refusée : jamais", () => {
+  it("tâche transmise ET acceptée pour cette journée : toujours comptée ; non acceptée : jamais", () => {
     const ts = [
-      task("s", { shareStatus: "accepted", sharedBy: "Léa", team: "soir", time: "22:00" }),
-      task("p", { shareStatus: "pending", sharedBy: "Léa" }),
-      task("r", { shareStatus: "declined", sharedBy: "Léa" }),
       task("t", { transferOnly: true, ownerId: "x", time: "09:00" }),
       task("u", { transferOnly: true, ownerId: "x" }), // transmise mais pas acceptée pour cette journée
+      task("v", { team: "jour", time: "13:00" }),
     ];
-    expect(pendingTasks(input(ts, { transferIn: new Set(["t@2026-11-23"]) }), MON, "jour").map((p) => p.task.id).sort()).toEqual(["s", "t"]);
+    expect(pendingTasks(input(ts, { transferIn: new Set(["t@2026-11-23"]) }), MON, "jour").map((p) => p.task.id).sort()).toEqual(["t", "v"]);
   });
   it("une tâche en pause ou d'un autre jour n'est pas comptée", () => {
     const ts = [task("a", { paused: true }), task("b", { days: [1] }), task("c", { date: "2026-11-24" })];
@@ -52,13 +50,6 @@ describe("tâche transmise : visible seulement pour la journée acceptée", () =
   it("ignore le filtre d'équipe de mon planning", () => {
     const soir = task("m", { transferOnly: true, ownerId: "x", team: "jour" });
     expect(visiblePlan([soir], MON, "S------", new Set(["m@2026-11-23"])).map((p) => p.task.id)).toEqual(["m"]);
-  });
-  it("applySharedMeta : ni à moi ni partagée = transmise", () => {
-    const [a, b, c] = applySharedMeta([task("a", { ownerId: "me" }), task("b", { ownerId: "x" }), task("c", { ownerId: "x" })], [{ task_id: "c", owner_prenom: "Léa", status: "accepted" }], "me");
-    expect(a!.transferOnly).toBeUndefined();
-    expect(b!.transferOnly).toBe(true);
-    expect(c).toMatchObject({ shareStatus: "accepted" });
-    expect(c!.transferOnly).toBeUndefined();
   });
 });
 

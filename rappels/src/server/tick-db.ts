@@ -1,11 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { doneKey, rowToTask, type DoneRow, type TaskRow } from "@/lib/db-map";
-import type { BilanReminder, Notice, Target, TickDb } from "./push-tick";
+import type { PlanLetter } from "@/lib/service";
+import type { BilanReminder, ManagerSummary, Notice, Target, TickDb } from "./push-tick";
 
 type SubRow = { user_id: string; endpoint: string; p256dh: string; auth_key: string };
-type SettingRow = { user_id: string; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number };
-type TickTask = TaskRow & { for_user?: string; shared?: boolean };
+type SettingRow = { user_id: string; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number; role?: string; manager_notify?: boolean; plan_days?: Record<string, string> };
+type TickTask = TaskRow & { for_user?: string };
 type TickData = {
+  handover?: number;
   subs: SubRow[];
   settings: SettingRow[];
   tasks: TickTask[];
@@ -15,10 +17,10 @@ type TickData = {
   transfers_in?: (TaskRow & { for_user: string; target_date: string })[];
 };
 type SubJson = { endpoint: string; p256dh: string; auth_key: string };
-type NoticeRow = { user_id: string; task_id: string; service_date?: string; title: string; subs: SubJson[]; owner_prenom?: string; claimer_prenom?: string; who?: string | null; kind?: string; detail?: string | null; why?: string | null };
+type NoticeRow = { user_id: string; task_id: string | null; service_date?: string; title: string; subs: SubJson[]; owner_prenom?: string; claimer_prenom?: string; who?: string | null; kind?: string; detail?: string | null; why?: string | null };
 const toNotice = (r: NoticeRow): Notice => ({
   userId: r.user_id,
-  taskId: r.task_id,
+  taskId: r.task_id ?? "",
   serviceDate: r.service_date,
   title: r.title,
   who: r.owner_prenom ?? r.claimer_prenom ?? r.who ?? undefined,
@@ -44,20 +46,19 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const d = await rpc<TickData>("push_tick_data", { p_dates: serviceDates });
       const muted = new Set(d.settings.filter((s) => !s.notify).map((s) => s.user_id));
       const schedule = new Map(d.settings.map((s) => [s.user_id, s.schedule]));
-      const handover = new Map(d.settings.map((s) => [s.user_id, s.handover_min === 1080 ? 1080 : 1110]));
+      const globalHandover = d.handover === 1080 ? 1080 : 1110; // la relève est un réglage du responsable, le même pour tous
+      const planDays = new Map(d.settings.map((s) => [s.user_id, Object.fromEntries(Object.entries(s.plan_days ?? {}).filter(([, v]) => v === "J" || v === "S" || v === "R")) as Record<string, PlanLetter>]));
       const lead = new Map(d.settings.map((s) => [s.user_id, Number.isInteger(s.bilan_lead_min) ? (s.bilan_lead_min as number) : 15]));
       const byUser = new Map<string, Target>();
       for (const s of d.subs) {
         if (muted.has(s.user_id)) continue;
-        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, subs: [], tasks: [], done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? 1110, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
+        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], done: new Set(), claims: new Map(), outcomes: new Map(), handover: globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
         byUser.get(s.user_id)!.subs.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key });
       }
       for (const t of d.tasks) {
         const target = byUser.get(t.for_user ?? t.user_id);
         if (!target) continue;
-        const task = rowToTask(t);
-        // Tâche d'un collègue que j'ai acceptée : elle entre dans mon planning quelle que soit l'équipe.
-        target.tasks.push(t.shared ? { ...task, shareStatus: "accepted" } : task);
+        target.tasks.push(rowToTask(t));
       }
       for (const x of d.done) byUser.get(x.user_id)?.done.add(doneKey(x.task_id, x.service_date));
       for (const o of d.outcomes ?? []) byUser.get(o.user_id)?.outcomes.set(doneKey(o.task_id, o.service_date), o.status);
@@ -82,8 +83,12 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       return { relances: (r.relances ?? []).map(toNotice), postponed: (r.postponed ?? []).map(toNotice) };
     },
     async notices() {
-      const r = await rpc<{ shares: NoticeRow[]; claims: NoticeRow[]; outbox?: NoticeRow[] }>("push_notices", {});
-      return { shares: (r.shares ?? []).map(toNotice), claims: (r.claims ?? []).map(toNotice), outbox: (r.outbox ?? []).map(toNotice) };
+      const r = await rpc<{ claims: NoticeRow[]; outbox?: NoticeRow[] }>("push_notices", {});
+      return { claims: (r.claims ?? []).map(toNotice), outbox: (r.outbox ?? []).map(toNotice) };
+    },
+    async managerSummary(serviceDate, team) {
+      const r = await rpc<{ total: number; lines: { prenom: string; count: number }[]; managers: { user_id: string; subs: SubJson[] }[] }>("push_manager_summary", { p_date: serviceDate, p_team: team });
+      return { total: r?.total ?? 0, lines: r?.lines ?? [], managers: (r?.managers ?? []).map((m) => ({ userId: m.user_id, subs: (m.subs ?? []).map((s) => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key })) })) } satisfies ManagerSummary;
     },
     async anomaly(kind, userId, detail) {
       await rpc("push_log_anomaly", { p_kind: kind, p_user: userId, p_detail: detail });

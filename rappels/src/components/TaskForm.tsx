@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { IntInput } from "@/components/NumInput";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { describeTask } from "@/lib/describe";
 import {
   DAY_LETTERS,
   DAY_LONG,
   DEFAULT_HANDOVER,
   TEAM_LABEL,
   dateKey,
-  describeFrequency,
   formatMinutes,
   formatServiceDate,
   formatTime,
@@ -25,9 +25,9 @@ import {
   type TeamPref,
 } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
-import { assignTask } from "@/lib/team";
+import { listCashiers } from "@/lib/team";
 import { showToast } from "@/lib/toast";
-import { CATEGORIES, CATEGORY_EMOJI, type Category, type Task } from "@/lib/types";
+import { CATEGORIES, CATEGORY_EMOJI, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
 
 // Heures proposées : de 10h (ouverture de caisse) à 01h55, la journée de service finit à 2h.
 const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
@@ -65,10 +65,11 @@ function TimeSelect({ legend, value, onChange }: { legend: string; value: string
   );
 }
 
-type AssignTo = { id: string; prenom: string };
-
-/** Formulaire de tâche libre. Avec `assignTo`, le responsable crée la tâche pour un caissier précis. */
-export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: AssignTo }) {
+/**
+ * Formulaire de tâche — réservé au RESPONSABLE (la base refuse toute création / modification venant d'un caissier).
+ * Pour qui : équipe Jour, Soir ou les deux, ou un caissier précis ; « chacun la fait » ou « un seul s'en occupe ».
+ */
+export function TaskForm({ initial }: { initial?: Task }) {
   const router = useRouter();
   const app = useAppState();
   const editing = !!initial;
@@ -78,13 +79,24 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
   const [category, setCategory] = useState<Category>(initial?.category ?? "Autre");
   const [note, setNote] = useState(initial?.note ?? "");
   const [team, setTeam] = useState<TeamPref>(initial?.team ?? "both");
+  const [targetUser, setTargetUser] = useState<string>(initial?.targetUser ?? "");
+  const [shareMode, setShareMode] = useState<ShareMode>(initial?.shareMode ?? "each");
+  const [cashiers, setCashiers] = useState<Profile[]>([]);
+  useEffect(() => {
+    // Liste des caissiers pour « un caissier précis » (chargée une fois, sans bloquer le formulaire).
+    let alive = true;
+    listCashiers().then((list) => alive && setCashiers(list), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   // Programmation : une date précise, ou une répétition chaque semaine.
-  const [mode, setMode] = useState<"date" | "repeat">(initial ? (initial.date ? "date" : "repeat") : assignTo ? "date" : "repeat");
+  const [mode, setMode] = useState<"date" | "repeat">(initial ? (initial.date ? "date" : "repeat") : "repeat");
   const [date, setDate] = useState(initial?.date ?? today);
   const [days, setDays] = useState<number[]>(initial?.days ?? ALL_DAYS);
   const [time, setTime] = useState(initial?.time ?? "12:00");
   // Fréquence des rappels.
-  const [remind, setRemind] = useState(initial?.remind ?? (assignTo ? 5 : (app?.settings.defaultRemind ?? 5)));
+  const [remind, setRemind] = useState(initial?.remind ?? (app?.settings.defaultRemind ?? 5));
   const [repeating, setRepeating] = useState(!!initial?.repeatEvery);
   const [every, setEvery] = useState(initial?.repeatEvery ?? 30);
   const [custom, setCustom] = useState(!!initial?.repeatEvery && !EVERY.includes(initial.repeatEvery));
@@ -114,7 +126,10 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
     untilDone: repeating ? untilDone : true,
     paused: initial?.paused ?? false,
     ...(note.trim() ? { note: note.trim() } : {}),
+    shareMode: targetUser ? "each" : shareMode,
+    ...(targetUser ? { targetUser } : {}),
   };
+  const targetPrenom = cashiers.find((c) => c.id === targetUser)?.prenom;
   const freqError = validateFrequency(draft);
 
   const toggleDay = (d: number) => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
@@ -126,28 +141,23 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
     if (mode === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Choisis une date.");
     if (freqError) return setError(freqError);
     const task = draft.id === "nouvelle" ? { ...draft, id: crypto.randomUUID() } : draft;
-    if (assignTo && app) {
-      const ok = await assignTask(assignTo.id, app.profile.id, task);
-      if (!ok) return setError("La tâche n'a pas pu être envoyée. Réessaie.");
-      showToast("📌 Tâche envoyée", `${task.title} → ${assignTo.prenom}`);
-      return router.push("/equipe");
-    }
     void updateState((s) => ({
       ...s,
-      tasks: editing ? s.tasks.map((t) => (t.id === task.id ? { ...task, ...(t.assigned ? { assigned: true } : {}), ...(t.ownerId ? { ownerId: t.ownerId } : {}), ...(t.shareMode ? { shareMode: t.shareMode } : {}) } : t)) : [...s.tasks, task],
+      tasks: editing ? s.tasks.map((t) => (t.id === task.id ? { ...task, ...(t.ownerId ? { ownerId: t.ownerId } : {}) } : t)) : [...s.tasks, task],
     }));
-    router.push("/");
+    showToast(editing ? "✅ Tâche modifiée" : "✅ Tâche créée", "Elle arrive aux caissiers selon leur planning.");
+    router.push("/taches");
   }
 
   function remove() {
     if (!initial || !window.confirm(`Supprimer « ${initial.title} » ?`)) return;
     void updateState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== initial.id) }));
-    router.push("/");
+    router.push("/taches");
   }
 
   function duplicate() {
     if (!initial) return;
-    const copy: Task = { ...initial, id: crypto.randomUUID(), title: `${initial.title} (copie)`.slice(0, 60), assigned: undefined, shareMode: undefined };
+    const copy: Task = { ...initial, id: crypto.randomUUID(), title: `${initial.title} (copie)`.slice(0, 60) };
     void updateState((s) => ({ ...s, tasks: [...s.tasks, copy] }));
     showToast("📄 Tâche dupliquée", "Tu peux maintenant modifier la copie.");
     router.push(`/tache/${copy.id}`);
@@ -156,18 +166,18 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
   function togglePause() {
     if (!initial) return;
     void updateState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === initial.id ? { ...t, paused: !t.paused } : t)) }));
-    router.push("/");
+    router.push("/taches");
   }
 
   return (
     <form onSubmit={save} noValidate className="space-y-6 pb-8">
       <header className="flex items-center gap-3">
-        <Link href={assignTo ? "/equipe" : "/"} aria-label="Retour" className="flex size-12 items-center justify-center rounded-full bg-white shadow-card">
+        <Link href="/taches" aria-label="Retour" className="flex size-12 items-center justify-center rounded-full bg-white shadow-card">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </Link>
-        <h1 className="h-street text-3xl">{assignTo ? `Pour ${assignTo.prenom}` : editing ? "Modifier" : "Nouvelle tâche"}</h1>
+        <h1 className="h-street text-3xl">{editing ? "Modifier" : "Nouvelle tâche"}</h1>
       </header>
 
       {initial?.paused && (
@@ -176,7 +186,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
 
       <div>
         <label htmlFor="title" className={label}>Titre</label>
-        <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ce que tu veux : « Sortir les poubelles »…" maxLength={60} className={field} />
+        <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. : Compter le fond de caisse" maxLength={60} className={field} />
       </div>
 
       <fieldset>
@@ -203,10 +213,28 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
               className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${team === tm ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
             >
               {tm === "jour" ? "☀️ " : tm === "soir" ? "🌙 " : ""}
-              {TEAM_LABEL[tm]}
+              {tm === "both" ? "Les deux" : TEAM_LABEL[tm]}
             </button>
           ))}
         </div>
+        <p className="mt-2 text-xs font-medium text-mute">Chaque caissier reçoit la tâche les jours où son planning dit qu&apos;il est de cette équipe. Repos ou planning vide : il ne reçoit rien.</p>
+        <label htmlFor="target" className="mb-1 mt-4 block text-sm font-bold text-mute">Ou un caissier précis (facultatif)</label>
+        <select id="target" value={targetUser} onChange={(e) => setTargetUser(e.target.value)} className={field}>
+          <option value="">Toute l&apos;équipe choisie</option>
+          {cashiers.map((c) => (
+            <option key={c.id} value={c.id}>{c.prenom}</option>
+          ))}
+        </select>
+        {!targetUser && (
+          <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Qui la fait">
+            <button type="button" role="radio" aria-checked={shareMode === "each"} onClick={() => setShareMode("each")} className={`min-h-12 rounded-2xl border-2 px-2 text-sm font-bold leading-tight ${shareMode === "each" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+              👥 Chacun la fait
+            </button>
+            <button type="button" role="radio" aria-checked={shareMode === "one"} onClick={() => setShareMode("one")} className={`min-h-12 rounded-2xl border-2 px-2 text-sm font-bold leading-tight ${shareMode === "one" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+              🙋 Un seul s&apos;en occupe
+            </button>
+          </div>
+        )}
       </fieldset>
 
       <fieldset>
@@ -265,7 +293,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
       </fieldset>
 
       <section className="space-y-4 rounded-3xl bg-white p-4 shadow-card" aria-label="Notifications">
-        <h2 className="h-street text-xl">🔔 Notifications</h2>
+        <h2 className="h-street text-xl">🔔 Fréquence des rappels</h2>
 
         <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Fréquence">
           <button type="button" role="radio" aria-checked={!repeating} onClick={() => setRepeating(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!repeating ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
@@ -310,7 +338,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
 
             <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
               <input type="checkbox" checked={untilDone} onChange={(e) => setUntilDone(e.target.checked)} className="size-6 accent-[#ff1f6e]" />
-              Répéter jusqu&apos;à ce que je coche la tâche
+              Répéter jusqu&apos;à ce que ce soit fait
             </label>
           </div>
         )}
@@ -327,7 +355,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
         </div>
 
         <p role="status" className={`rounded-2xl p-3 text-[14px] font-semibold leading-snug ${freqError ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`}>
-          {freqError ?? describeFrequency(draft)}
+          {freqError ?? describeTask(draft, targetPrenom)}
         </p>
       </section>
 
@@ -340,14 +368,9 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
 
       <div className="space-y-3">
         <button type="submit" className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop active:scale-[0.98]">
-          {assignTo ? "Envoyer la tâche" : editing ? "Enregistrer" : "Ajouter la tâche"}
+          {editing ? "Enregistrer" : "Créer la tâche"}
         </button>
-        {editing && !assignTo && (
-          <Link href={`/partager/${initial?.id}`} className="inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">
-            👥 {initial?.shareMode ? "Gérer le partage" : "Partager avec des collègues"}
-          </Link>
-        )}
-        {editing && !assignTo && (
+        {editing && (
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={duplicate} className="min-h-12 rounded-full border-2 border-ink/15 bg-white text-base font-bold">📄 Dupliquer</button>
             <button type="button" onClick={togglePause} className="min-h-12 rounded-full border-2 border-ink/15 bg-white text-base font-bold">
@@ -355,7 +378,7 @@ export function TaskForm({ initial, assignTo }: { initial?: Task; assignTo?: Ass
             </button>
           </div>
         )}
-        {editing && !assignTo && (
+        {editing && (
           <button type="button" onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep">
             Supprimer cette tâche
           </button>

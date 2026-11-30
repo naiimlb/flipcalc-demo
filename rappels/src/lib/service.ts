@@ -19,6 +19,14 @@ export type Team = "jour" | "soir";
 export type TeamPref = Team | "both";
 /** Planning d'une journée : J = équipe Jour, S = équipe Soir, R = repos, - = pas indiqué. */
 export type DayPlan = "J" | "S" | "R" | "-";
+/** Équipe d'un jour précis dans le planning d'un caissier : Jour, Soir ou Repos. */
+export type PlanLetter = "J" | "S" | "R";
+/**
+ * Planning d'un caissier : une semaine type (7 lettres lundi → dimanche) + des exceptions pour des jours précis
+ * (clé « AAAA-MM-JJ »). L'exception du jour passe avant la semaine type.
+ */
+export type Planning = { week: string | null; days: Record<string, PlanLetter> };
+export const isPlanLetter = (c: unknown): c is PlanLetter => c === "J" || c === "S" || c === "R";
 export const TEAM_LABEL: Record<TeamPref, string> = { jour: "Équipe jour", soir: "Équipe soir", both: "Les deux" };
 
 export const DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -138,10 +146,20 @@ export function occurrenceAt(task: Pick<Task, "time">, sDate: Date): Date {
 
 // ----- équipes -----
 /** Équipe de travail ce jour-là d'après le planning (null si non indiqué). */
-export function dayPlanFor(schedule: string | null, sDate: Date): DayPlan | null {
-  if (!schedule || schedule.length !== 7) return null;
-  const c = schedule[weekdayIndex(sDate)];
-  return c === "J" || c === "S" || c === "R" ? c : null;
+export function dayPlanFor(schedule: string | Planning | null, sDate: Date): DayPlan | null {
+  const planning = schedule !== null && typeof schedule === "object" ? schedule : null;
+  const exception = planning?.days[dateKey(sDate)];
+  if (isPlanLetter(exception)) return exception;
+  const week = planning ? planning.week : (schedule as string | null);
+  if (!week || week.length !== 7) return null;
+  const c = week[weekdayIndex(sDate)];
+  return isPlanLetter(c) ? c : null;
+}
+
+/** Cette équipe travaille-t-elle quelque part dans mon planning ? (sert à savoir si une tâche d'équipe me concerne un jour) */
+export function worksInTeam(planning: Planning, team: TeamPref): boolean {
+  const letters = new Set<string>([...(planning.week ?? "").split(""), ...Object.values(planning.days)]);
+  return team === "both" ? letters.has("J") || letters.has("S") : letters.has(team === "jour" ? "J" : "S");
 }
 
 /** Plage horaire (en clés de tri, bornes incluses) d'une équipe. */
@@ -181,11 +199,12 @@ export function planForService(tasks: Task[], sDate: Date, transferIn?: Readonly
   const key = dateKey(sDate);
   return tasks
     .filter((t) => {
-      if (t.paused) return false;
-      // Tâche transmise : elle n'existe pour moi QUE pour la journée acceptée (pas ses jours habituels).
-      if (t.transferOnly) return transferIn?.has(`${t.id}@${key}`) === true;
-      // Une tâche partagée n'entre dans mon planning qu'une fois acceptée (en attente ou refusée : pas de rappel).
-      return (t.shareStatus === undefined || t.shareStatus === "accepted") && (t.date ? t.date === key : t.days.includes(dow));
+      if (t.paused || t.archived) return false;
+      // Tâche transmise et acceptée pour CETTE journée : elle existe pour moi ce jour-là, quelle que soit mon équipe.
+      if (transferIn?.has(`${t.id}@${key}`)) return true;
+      // Visible seulement parce qu'on me l'a transmise : pas ses jours habituels.
+      if (t.transferOnly) return false;
+      return t.date ? t.date === key : t.days.includes(dow);
     })
     .map((task) => ({
       task,
@@ -197,17 +216,14 @@ export function planForService(tasks: Task[], sDate: Date, transferIn?: Readonly
 }
 
 /**
- * Tâches à afficher (et à rappeler) pour ce caissier ce jour-là : celles de SON équipe d'après son planning.
- * Planning non indiqué : toutes les tâches. Jour de repos : aucune.
+ * Tâches qu'un caissier reçoit ce jour-là : celles de SON équipe d'après SON planning (exception du jour, sinon semaine type).
+ * Planning non rempli : AUCUNE tâche. Jour de repos : aucune (sauf une tâche qu'un collègue lui a transmise et qu'il a acceptée).
  */
-export function visiblePlan(tasks: Task[], sDate: Date, schedule: string | null, transferIn?: ReadonlySet<string>): PlannedTask[] {
+export function visiblePlan(tasks: Task[], sDate: Date, schedule: string | Planning | null, transferIn?: ReadonlySet<string>): PlannedTask[] {
   const plan = planForService(tasks, sDate, transferIn);
   const dp = dayPlanFor(schedule, sDate);
-  if (dp === null) return plan;
-  if (dp === "R") return [];
-  const team: Team = dp === "J" ? "jour" : "soir";
-  // Une tâche qu'un collègue m'a partagée est pour moi, quelle que soit son équipe.
-  return plan.filter((p) => p.task.shareStatus !== undefined || p.task.transferOnly === true || p.task.team === "both" || p.task.team === team);
+  const team: Team | null = dp === "J" ? "jour" : dp === "S" ? "soir" : null;
+  return plan.filter((p) => transferIn?.has(p.key) === true || (team !== null && (p.task.team === "both" || p.task.team === team)));
 }
 
 // ----- fin d'équipe, prochaine équipe -----
@@ -217,7 +233,7 @@ export function teamEndExt(team: Team, handover: number): number {
 }
 
 /** Équipe de ce jour d'après mon planning (null : repos ou pas indiqué). */
-export function myTeam(schedule: string | null, sDate: Date): Team | null {
+export function myTeam(schedule: string | Planning | null, sDate: Date): Team | null {
   const dp = dayPlanFor(schedule, sDate);
   return dp === "J" ? "jour" : dp === "S" ? "soir" : null;
 }

@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { IntInput } from "@/components/NumInput";
-import { ShareBadge } from "@/components/ShareBadge";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
 import { doneKey } from "@/lib/db-map";
 import { claimedByOther, dateKey, formatServiceDate, formatTime, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL } from "@/lib/service";
-import { occAct, PROGRESS_LABEL, respondShare, shareOverview, type Participant } from "@/lib/sharing";
-import { refreshStore, useAppState } from "@/lib/store";
+import { occAct } from "@/lib/sharing";
+import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask, declineTask, setTaskDone } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { HISTORY_LABEL, myStatus, respondTransfer, taskHistory, type HistoryItem, type MyStatus } from "@/lib/transfers";
-import { CATEGORY_EMOJI, isMine, isSharedWithMe, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { CATEGORY_EMOJI, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { describeTask } from "@/lib/describe";
 
 const LATER = [10, 15, 30, 60];
 const big = "min-h-16 w-full rounded-3xl px-4 text-lg font-extrabold active:scale-[0.98] disabled:opacity-50";
@@ -28,7 +28,6 @@ function TaskDetail({ id }: { id: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const asked = params.get("j");
-  const [people, setPeople] = useState<Participant[] | null>(null);
   const [mine, setMine] = useState<MyStatus | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,11 +44,12 @@ function TaskDetail({ id }: { id: string }) {
   const task = state?.tasks.find((t) => t.id === id) ?? state?.testTasks.find((t) => t.id === id);
   const uid = state?.profile.id ?? "";
   const incoming = state?.transfers.find((t) => t.toUser === uid && t.taskId === id && t.targetDate === date);
-  const accepted = !!task && (task.transferOnly ? incoming?.status === "accepted" : !isSharedWithMe(task) || task.shareStatus === "accepted");
+  // Le responsable (créateur) n'agit pas sur ses tâches : il les gère et suit les caissiers. Un caissier agit sur ce qu'il reçoit.
+  const own = !!task && isMine(task, uid);
+  const accepted = !!task && !own && (task.transferOnly ? incoming?.status === "accepted" : true);
 
   const reload = () => {
     void myStatus(id, date).then(setMine, () => undefined);
-    void shareOverview(id, date).then(setPeople, () => undefined);
     void taskHistory(id, date).then(setHistory, () => undefined);
   };
 
@@ -59,18 +59,11 @@ function TaskDetail({ id }: { id: string }) {
     seenFor.current = `${id}@${date}`;
     void occAct(id, date, "seen").then(() => {
       void myStatus(id, date).then(setMine, () => undefined);
-      void shareOverview(id, date).then(setPeople, () => undefined);
       void taskHistory(id, date).then(setHistory, () => undefined);
     });
   }, [task, accepted, id, date]);
 
-  useEffect(() => {
-    if (!task || !accepted) return;
-    const t = setInterval(() => void shareOverview(id, date).then(setPeople, () => undefined), 20_000);
-    return () => clearInterval(t);
-  }, [task, accepted, id, date]);
-
-  // Page ouverte depuis une invitation de transmission (pas encore acceptée) : on charge quand même l'historique.
+  // Page ouverte depuis une invitation de transmission (pas encore acceptée), ou par le responsable : on charge l'historique.
   useEffect(() => {
     if (task && !accepted) void taskHistory(id, date).then(setHistory, () => undefined);
   }, [task, accepted, id, date]);
@@ -80,7 +73,7 @@ function TaskDetail({ id }: { id: string }) {
     return (
       <div className="pt-6 text-center">
         <p className="text-xl font-extrabold">Tâche introuvable 🤷</p>
-        <p className="mt-2 text-sm text-mute">Elle a peut-être été supprimée, ou n&apos;est plus partagée avec toi.</p>
+        <p className="mt-2 text-sm text-mute">Elle a peut-être été supprimée, ou ne te concerne plus d&apos;après ton planning.</p>
         <Link href="/" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour</Link>
       </div>
     );
@@ -89,13 +82,12 @@ function TaskDetail({ id }: { id: string }) {
   const key = doneKey(task.id, date);
   const done = !!state.done[key];
   const holder = claimedByOther(state.claims, key, uid);
-  const own = isMine(task, uid);
-  const over = shiftOver(new Date(), parseDateKey(date), state.settings.schedule, state.settings.handover);
+  const over = shiftOver(new Date(), parseDateKey(date), planningOf(state), state.settings.handover);
   const outcome = state.outcomes[key]?.status;
   const base: Exclude<OccStatus, "missed"> = outcome ?? mine?.status ?? "todo";
   const status: OccStatus = done ? "done" : base === "todo" && over ? "missed" : base;
   const closed = status === "declined" || status === "abandoned" || status === "handed";
-  const sender = incoming?.fromPrenom ?? task.sharedBy ?? null;
+  const sender = incoming?.fromPrenom ?? null;
 
   async function later() {
     setBusy(true);
@@ -114,7 +106,7 @@ function TaskDetail({ id }: { id: string }) {
     if (!ok) return;
     setPanel(null);
     setReason("");
-    setInfo(sender && !own ? `🚫 Refusée. ${sender} est prévenu.` : "🚫 Refusée. Plus de rappel pour aujourd'hui.");
+    setInfo(`🚫 Refusée. ${sender ?? "Le responsable"} est prévenu.`);
     reload();
   }
 
@@ -163,18 +155,6 @@ function TaskDetail({ id }: { id: string }) {
     }
   }
 
-  async function answerShare(accept: boolean) {
-    setBusy(true);
-    try {
-      await respondShare(id, accept);
-      await refreshStore(true);
-      if (!accept) router.push("/");
-    } catch {
-      showToast("⚠️ Pas enregistré", "Vérifie ta connexion et réessaie.");
-    }
-    setBusy(false);
-  }
-
   async function answerTransfer(accept: boolean) {
     if (!incoming) return;
     setBusy(true);
@@ -209,9 +189,8 @@ function TaskDetail({ id }: { id: string }) {
       <div className="rounded-3xl bg-white p-5 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-3xl font-extrabold tabular-nums text-pink-deep">{formatTime(task.time)}</span>
-          <ShareBadge task={task} />
+          {task.isTest && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🧪 Test</span>}
           {task.transferOnly && incoming && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise par {incoming.fromPrenom}</span>}
-          {task.assigned && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📌 Assignée</span>}
         </div>
         <h1 className="mt-1 text-2xl font-extrabold leading-tight">{task.title}</h1>
         {task.note && <p className="mt-2 text-[15px] leading-snug text-ink/80">{task.note}</p>}
@@ -220,7 +199,7 @@ function TaskDetail({ id }: { id: string }) {
         </p>
         <p className="mt-1 text-[13px] font-medium text-mute">
           Journée du {dayLabel} ·{" "}
-          {task.transferOnly ? `transmise par ${incoming?.fromPrenom ?? "un collègue"}` : own ? (task.assigned ? "assignée par un responsable" : "créée par toi") : `partagée par ${task.sharedBy ?? "un collègue"}`}
+          {task.transferOnly ? `transmise par ${incoming?.fromPrenom ?? "un collègue"}` : "de la part du responsable"}
         </p>
         {accepted && (
           <p className={`mt-3 inline-block rounded-full px-3 py-1 text-sm font-extrabold ${status === "done" ? "bg-pink text-white" : status === "missed" ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`} data-status={status}>
@@ -245,18 +224,14 @@ function TaskDetail({ id }: { id: string }) {
         </p>
       )}
 
-      {isSharedWithMe(task) && task.shareStatus !== "accepted" && (
-        <div role="status" className="mt-4 rounded-3xl border-2 border-pink bg-white p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">
-            {task.shareStatus === "declined" ? `Tu as masqué cette tâche de ${task.sharedBy}.` : `👥 ${task.sharedBy} t'a partagé cette tâche.`}
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <button type="button" disabled={busy} onClick={() => answerShare(true)} className="min-h-12 rounded-full bg-pink font-extrabold text-white shadow-pop">{task.shareStatus === "declined" ? "La reprendre" : "Accepter"}</button>
-            {task.shareStatus !== "declined" && (
-              <button type="button" disabled={busy} onClick={() => answerShare(false)} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Refuser</button>
-            )}
+      {own && (
+        <section aria-label="Résumé" className="mt-4 space-y-3">
+          <p role="status" className="rounded-2xl bg-pink-soft p-3 text-[14px] font-semibold leading-snug text-pink-deep">{describeTask(task, undefined)}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Link href={`/tache/${task.id}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-ink/15 bg-white text-base font-bold">✏️ Modifier</Link>
+            <Link href={`/suivi?j=${date}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
           </div>
-        </div>
+        </section>
       )}
 
       {accepted && (
@@ -308,7 +283,7 @@ function TaskDetail({ id }: { id: string }) {
               {panel === "decline" && (
                 <div className="rounded-3xl bg-white p-4 shadow-card">
                   <p className="text-[15px] font-extrabold">Tu ne feras pas cette tâche ?</p>
-                  <p className="mt-0.5 text-[13px] text-mute">{sender && !own ? `${sender} sera prévenu.` : "Elle est annulée pour aujourd'hui, personne n'est prévenu."}</p>
+                  <p className="mt-0.5 text-[13px] text-mute">{sender ?? "Le responsable"} sera prévenu.</p>
                   <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={140} placeholder="Pourquoi ? (facultatif)" aria-label="Motif du refus" className="mt-3 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <button type="button" disabled={busy} onClick={decline} className="min-h-12 rounded-full bg-ink font-extrabold text-white">Oui, refuser</button>
@@ -328,37 +303,7 @@ function TaskDetail({ id }: { id: string }) {
             </div>
           )}
 
-          {task.shareMode && (
-            <section aria-label="Personnes concernées" className="mt-6 rounded-3xl bg-white p-4 shadow-card">
-              <p className="text-sm font-extrabold uppercase tracking-wide">Concernés</p>
-              <p className="mt-0.5 text-[13px] text-mute">{task.shareMode === "one" ? "Un seul s'en occupe : le premier qui appuie sur « Je m'en occupe »." : "Chacun la fait de son côté."}</p>
-              {people === null ? (
-                <p className="mt-3 text-sm text-mute">Chargement…</p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {people.map((p) => (
-                    <li key={p.userId} className="flex items-center justify-between gap-3 text-[15px]">
-                      <span className="font-bold">
-                        {p.userId === uid ? "Toi" : p.prenom}
-                        {p.isOwner && <span className="ml-2 text-[11px] font-semibold text-mute">créateur</span>}
-                      </span>
-                      <span className="text-sm font-semibold text-mute">
-                        {p.shareStatus === "pending" ? "⏳ Pas encore répondu" : p.shareStatus === "declined" ? "🙈 Refusée" : PROGRESS_LABEL[p.progress]}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-          {own && (
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <Link href={`/tache/${task.id}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-ink/15 bg-white text-base font-bold">✏️ Modifier</Link>
-              <Link href={`/partager/${task.id}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">👥 Partager</Link>
-            </div>
-          )}
-          {!own && !task.transferOnly && <p className="mt-6 text-center text-[13px] text-mute">Seul {task.sharedBy} peut modifier cette tâche.</p>}
+          {task.shareMode === "one" && <p className="mt-6 text-center text-[13px] text-mute">Un seul s&apos;en occupe : le premier qui appuie sur « Je m&apos;en occupe » la prend pour tous.</p>}
         </>
       )}
 

@@ -1,4 +1,4 @@
-import { dateKey, myTeam, planForService, sortKey, teamEndAt, teamEndExt, teamRange, type PlannedTask, type Team } from "./service";
+import { dateKey, myTeam, planForService, sortKey, teamEndAt, teamEndExt, teamRange, type PlannedTask, type Planning, type Team } from "./service";
 import type { OccStatus, Outcome, Task } from "./types";
 
 // Bilan de fin de service : quelles tâches restent à faire à la fin de mon équipe ? Même calcul côté serveur
@@ -19,7 +19,7 @@ export type BilanInput = {
 /**
  * Tâches non faites de la journée `sDate` pour l'équipe `team` : ni faites, ni refusées, ni transmises, ni abandonnées,
  * ni prises par un collègue. Une tâche d'équipe « les deux » ne compte que si son heure tombe pendant MON équipe ;
- * une tâche partagée ou transmise compte toujours.
+ * une tâche transmise compte toujours.
  */
 export function pendingTasks(c: BilanInput, sDate: Date, team: Team): PlannedTask[] {
   const [from, to] = teamRange(team, c.handover);
@@ -27,7 +27,7 @@ export function pendingTasks(c: BilanInput, sDate: Date, team: Team): PlannedTas
     if (c.isDone(p.key) || c.outcome(p.key)) return false;
     const h = c.holder(p.key);
     if (h && h !== c.uid) return false;
-    if (p.task.shareStatus !== undefined || p.task.transferOnly) return true;
+    if (c.transferIn.has(p.key) || p.task.transferOnly) return true;
     if (p.task.team !== "both" && p.task.team !== team) return false;
     const k = sortKey(p.task.time);
     return k >= from && k <= to;
@@ -40,7 +40,7 @@ export function bilanAt(team: Team, handover: number, sDate: Date, leadMin: numb
 }
 
 /** La journée de service est-elle finie pour moi ? (équipe Jour : relève ; Soir ou planning absent : 2h.) */
-export function shiftOver(now: Date, sDate: Date, schedule: string | null, handover: number): boolean {
+export function shiftOver(now: Date, sDate: Date, schedule: string | Planning | null, handover: number): boolean {
   const team = myTeam(schedule, sDate) ?? "soir";
   return now.getTime() >= teamEndAt(team, handover, sDate).getTime();
 }

@@ -1,57 +1,88 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState } from "react";
-import { Header } from "@/components/Header";
+import { Fragment } from "react";
 import { EmptyTasks } from "@/components/EmptyTasks";
-import { ImportLocalCard } from "@/components/ImportLocalCard";
-import { ShareInvites } from "@/components/ShareInvites";
+import { Header } from "@/components/Header";
 import { InstallHint } from "@/components/InstallHint";
+import { ServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
-import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, planForService, serviceDate, visiblePlan } from "@/lib/service";
+import { claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, serviceDate, visiblePlan } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
-import { acceptedTransferKeys } from "@/lib/transfers";
 import { setTaskDone } from "@/lib/task-actions";
-import { isMine, OCC_LABEL } from "@/lib/types";
+import { acceptedTransferKeys } from "@/lib/transfers";
+import { OCC_LABEL } from "@/lib/types";
 
-export default function TodayPage() {
+/** Accueil du RESPONSABLE : le suivi du service en cours (qui en est où), et les raccourcis pour gérer tâches et planning. */
+function ManagerHome() {
   const state = useAppState();
   const nowMs = useNowMs();
-  const [showAll, setShowAll] = useState(false); // jour de repos : voir quand même les tâches
   if (!state || nowMs === null) return <Skeleton />;
+  const sDate = serviceDate(new Date(nowMs));
+  const outOfHours = state.tasks.filter((t) => isOutsideService(t.time));
+  const btn = "flex min-h-14 flex-1 items-center justify-center rounded-full text-[15px] font-extrabold";
+  return (
+    <>
+      <Header title={`Salut ${state.profile.prenom} 👋`} />
+      <InstallHint dismissible />
+      <div className="mb-5 flex gap-3">
+        <Link href="/tache/nouvelle" className={`${btn} bg-pink text-white shadow-pop active:scale-[0.98]`}>+ Nouvelle tâche</Link>
+        <Link href="/equipe" className={`${btn} border-2 border-pink bg-white text-pink-deep`}>📅 Planning équipe</Link>
+      </div>
+      {outOfHours.length > 0 && (
+        <section role="status" className="mb-5 rounded-3xl bg-pink-soft p-4">
+          <p className="text-[15px] font-extrabold text-pink-deep">
+            ⚠️ {outOfHours.length} tâche{outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre 02h et 10h30)
+          </p>
+          <p className="mt-1 text-sm text-ink/80">Les horaires sont 11h → 2h. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
+          <ul className="mt-2 space-y-1">
+            {outOfHours.slice(0, 4).map((t) => (
+              <li key={t.id}>
+                <Link href={`/tache/${t.id}`} className="inline-flex min-h-11 items-center text-[15px] font-bold text-pink-deep underline">
+                  {formatTime(t.time)} · {t.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="mb-3 flex items-end justify-between gap-2">
+        <div>
+          <h2 className="h-street text-2xl">Suivi du service</h2>
+          <p className="text-[13px] font-semibold text-mute">Journée du {formatServiceDate(sDate)}</p>
+        </div>
+        <Link href={`/suivi?j=${dateKey(sDate)}`} className="inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">Autres jours</Link>
+      </div>
+      {state.tasks.length === 0 ? <EmptyTasks fab={false} /> : <ServiceFollow date={dateKey(sDate)} />}
+    </>
+  );
+}
 
-  // Aucune tâche (compte neuf) : un message simple et un gros bouton, rien de pré-rempli.
-  if (state.tasks.length === 0) {
-    return (
-      <>
-        <Header title={`Salut ${state.profile.prenom} 👋`} />
-        <InstallHint dismissible />
-        <ImportLocalCard userId={state.profile.id} />
-        <EmptyTasks />
-      </>
-    );
-  }
+/** Accueil du CAISSIER : les tâches qui lui arrivent d'après son planning. Il ne crée rien : il agit sur ce qu'il reçoit. */
+function CashierToday() {
+  const state = useAppState();
+  const nowMs = useNowMs();
+  if (!state || nowMs === null) return <Skeleton />;
 
   const now = new Date(nowMs);
   const sDate = serviceDate(now);
-  const dp = dayPlanFor(state.settings.schedule, sDate);
-  const resting = dp === "R" && !showAll;
-  // Uniquement les tâches de mon équipe ce jour-là (planning non indiqué : toutes).
-  const transferIn = acceptedTransferKeys(state.transfers, state.profile.id);
-  const plan = dp === "R" ? (showAll ? planForService(state.tasks, sDate, transferIn) : []) : visiblePlan(state.tasks, sDate, state.settings.schedule, transferIn);
+  const uid = state.profile.id;
+  const planning = { week: state.settings.schedule, days: state.planDays };
+  const dp = dayPlanFor(planning, sDate);
+  const planningEmpty = !state.settings.schedule && Object.keys(state.planDays).length === 0;
+  // Uniquement les tâches de MON équipe ce jour-là d'après MON planning (vide ou repos : rien).
+  const transferIn = acceptedTransferKeys(state.transfers, uid);
+  const plan = visiblePlan(state.tasks, sDate, planning, transferIn);
   const live = isServiceLive(now);
   // Mode « un seul s'en occupe » : une tâche prise par un collègue est grisée et ne compte plus pour moi.
-  const uid = state.profile.id;
   const takenBy = (key: string) => claimedByOther(state.claims, key, uid)?.prenom;
   const outcomeLabel = (key: string) => (state.outcomes[key] ? OCC_LABEL[state.outcomes[key]!.status] : undefined);
   // Refusées, transmises ou abandonnées : grisées, elles ne comptent ni dans la progression ni dans les retards.
   const mine = plan.filter((p) => !takenBy(p.key) && !state.outcomes[p.key]);
   const doneCount = mine.filter((p) => state.done[p.key]).length;
   const lateCount = mine.filter((p) => !state.done[p.key] && p.at.getTime() < nowMs).length;
-  // Anciennes tâches dont l'heure tombe entre 02h et 10h30 : hors des horaires du restaurant.
-  const outOfHours = state.tasks.filter((t) => isMine(t, uid) && isOutsideService(t.time));
   const percent = mine.length ? Math.round((doneCount / mine.length) * 100) : 0;
   const firstAfterMidnight = plan.findIndex((p) => p.afterMidnight);
 
@@ -63,9 +94,12 @@ export default function TodayPage() {
 
       <InstallHint dismissible />
 
-      <ImportLocalCard userId={state.profile.id} />
-
-      <ShareInvites />
+      {planningEmpty && (
+        <Link href="/planning" className="mb-4 block rounded-3xl bg-pink-soft p-4">
+          <p className="text-[15px] font-extrabold text-pink-deep">📅 Remplis ton planning pour recevoir tes tâches</p>
+          <p className="mt-0.5 text-[13px] text-ink/80">Sans planning, aucune tâche ne t&apos;arrive. Touche pour le remplir.</p>
+        </Link>
+      )}
 
       <section aria-label="Progression" className="mb-5 rounded-3xl bg-white p-4 shadow-card">
         <div className="flex items-start justify-between gap-2">
@@ -107,36 +141,11 @@ export default function TodayPage() {
         )}
       </section>
 
-      {outOfHours.length > 0 && (
-        <section role="status" className="mb-5 rounded-3xl bg-pink-soft p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">
-            ⚠️ {outOfHours.length} tâche{outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre 02h et 10h30)
-          </p>
-          <p className="mt-1 text-sm text-ink/80">Les horaires sont maintenant 11h → 2h. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
-          <ul className="mt-2 space-y-1">
-            {outOfHours.slice(0, 4).map((t) => (
-              <li key={t.id}>
-                <Link href={`/tache/${t.id}`} className="inline-flex min-h-11 items-center text-[15px] font-bold text-pink-deep underline">
-                  {formatTime(t.time)} · {t.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {resting ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Tu es de repos aujourd&apos;hui 😴</p>
-          <p className="mt-1 text-sm text-mute">Aucune tâche pour toi. Profites-en !</p>
-          <button type="button" onClick={() => setShowAll(true)} className="mt-4 min-h-12 rounded-full border-2 border-pink bg-white px-5 text-sm font-extrabold text-pink-deep">
-            Voir quand même les tâches
-          </button>
-        </div>
-      ) : plan.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Rien de prévu aujourd&apos;hui 😎</p>
-          <p className="mt-1 text-sm text-mute">Appuie sur + pour créer une tâche.</p>
+      {plan.length === 0 ? (
+        <div className="rounded-3xl bg-white p-6 text-center shadow-card" role="status">
+          {dp === "R" && <p className="text-lg font-extrabold">Tu es de repos aujourd&apos;hui 😴</p>}
+          <p className={dp === "R" ? "mt-1 text-sm text-mute" : "text-lg font-extrabold leading-snug"}>Aucune tâche pour l&apos;instant. Repose-toi ou vérifie ton planning.</p>
+          <Link href="/planning" className="mt-4 inline-flex min-h-12 items-center rounded-full border-2 border-pink bg-white px-5 text-sm font-extrabold text-pink-deep">📅 Mon planning</Link>
         </div>
       ) : (
         <ul className="space-y-3">
@@ -156,22 +165,12 @@ export default function TodayPage() {
           })}
         </ul>
       )}
-
-      <Link
-        href="/taches"
-        className="mt-4 flex min-h-12 items-center justify-center rounded-full text-sm font-bold text-pink-deep underline underline-offset-4"
-      >
-        Gérer toutes mes tâches ({state.tasks.length})
-      </Link>
-
-      <Link
-        href="/tache/nouvelle"
-        aria-label="Ajouter une tâche"
-        className="fixed bottom-24 right-4 z-20 flex size-14 items-center justify-center rounded-full bg-pink text-white shadow-pop active:scale-95"
-        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
-      >
-        <span aria-hidden className="text-4xl font-light leading-none">+</span>
-      </Link>
     </>
   );
+}
+
+export default function TodayPage() {
+  const state = useAppState();
+  if (!state) return <Skeleton />;
+  return state.profile.role === "responsable" ? <ManagerHome /> : <CashierToday />;
 }

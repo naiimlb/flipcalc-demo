@@ -2,19 +2,19 @@
 
 import { doneKey } from "./db-map";
 import { occAct } from "./sharing";
-import { refreshStore, updateState } from "./store";
+import { getState, refreshStore, updateState } from "./store";
 import { showToast } from "./toast";
 import type { Task } from "./types";
 
 /**
- * Coche ou décoche une tâche pour une journée de service. Une tâche partagée passe d'abord par la base (qui garantit
+ * Coche ou décoche une tâche pour une journée de service. Une tâche reçue passe d'abord par la base (qui garantit
  * qu'une seule personne la prend en mode « un seul s'en occupe ») et arrête aussi les relances.
  * Renvoie false si un collègue s'en occupe déjà.
  */
 export async function setTaskDone(task: Task, date: string, makeDone: boolean): Promise<boolean> {
   const key = doneKey(task.id, date);
-  const shared = task.shareMode !== undefined || task.shareStatus !== undefined || task.transferOnly === true;
-  if (makeDone && shared) {
+  // Un caissier passe TOUJOURS par la base pour cocher (historique, « un seul s'en occupe », arrêt des relances).
+  if (makeDone && task.ownerId !== undefined && task.ownerId !== getState()?.profile.id) {
     const r = await occAct(task.id, date, "done");
     if (!r.ok) {
       if ("takenBy" in r) showToast(`🙌 ${r.takenBy} s'en occupe déjà`, "Tu n'as plus rien à faire pour cette tâche.");

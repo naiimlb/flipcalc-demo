@@ -1,4 +1,4 @@
-import type { Handover, TeamPref } from "./service";
+import type { Handover, PlanLetter, TeamPref } from "./service";
 
 export const CATEGORIES = ["Caisse", "Salle", "Stock", "Hygiène", "Autre"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -29,7 +29,11 @@ export type Task = {
   /** Tâche en pause : ni affichée, ni rappelée. */
   paused: boolean;
   note?: string;
-  /** Tâche assignée par un responsable. */
+  /** Tâche visant UN caissier précis (sinon : toute l'équipe choisie). */
+  targetUser?: string;
+  /** Tâche archivée (créée autrefois par un caissier) : invisible dans les écrans normaux, jamais rappelée. */
+  archived?: boolean;
+  /** Tâche assignée par un responsable (ancien modèle). */
   assigned?: boolean;
   /** Tâche créée par le mode test : jamais affichée dans les écrans normaux de son créateur. */
   isTest?: boolean;
@@ -37,11 +41,8 @@ export type Task = {
   createdAt?: string;
   /** Créateur de la tâche (absent = une tâche que je viens de créer sur cet appareil). */
   ownerId?: string;
-  /** Partage : « each » = chacun la fait, « one » = le premier qui s'en occupe la prend pour tous. */
+  /** « each » = chacun la fait, « one » = le premier qui s'en occupe la prend pour tous. */
   shareMode?: ShareMode;
-  /** Présent seulement si la tâche m'a été partagée (par un collègue) : prénom du créateur et ma réponse. */
-  sharedBy?: string;
-  shareStatus?: ShareStatus;
   /** Visible seulement parce qu'un collègue me l'a TRANSMISE pour une journée précise (pas une tâche récurrente à moi). */
   transferOnly?: boolean;
 };
@@ -83,11 +84,8 @@ export type Transfer = {
 };
 
 export type ShareMode = "each" | "one";
-export type ShareStatus = "pending" | "accepted" | "declined";
 
-/** Cette tâche vient d'un collègue (partagée avec moi) ? */
-export const isSharedWithMe = (t: Task) => t.shareStatus !== undefined;
-/** Je peux la modifier : c'est la mienne (jamais celles des collègues). */
+/** Je peux la modifier : c'est la mienne (donc je suis le responsable qui l'a créée). */
 export const isMine = (t: Task, uid: string) => !t.ownerId || t.ownerId === uid;
 
 export type Claim = { userId: string; prenom: string };
@@ -101,8 +99,10 @@ export type Settings = {
   defaultRemind: Reminder;
   /** Recevoir les rappels (dans l'app, et en notification si autorisée). */
   notify: boolean;
-  /** Heure de relève entre l'équipe jour et l'équipe soir, en minutes depuis minuit (18h00 ou 18h30). */
+  /** Heure de relève entre l'équipe jour et l'équipe soir, en minutes depuis minuit (18h00 ou 18h30) : réglage du responsable, le même pour tous. */
   handover: Handover;
+  /** Responsable : être prévenu d'un changement de planning, d'un refus, et du résumé de fin d'équipe. */
+  managerNotify: boolean;
   /** Mon planning : 7 lettres lundi → dimanche (J = jour, S = soir, R = repos, - = pas indiqué), ou null. */
   schedule: string | null;
   /** Envoyer le bilan de fin de service X minutes avant la fin de mon équipe. */
@@ -123,6 +123,10 @@ export type AppState = {
   outcomes: Record<string, Outcome>;
   /** Transmissions envoyées et reçues (récentes). */
   transfers: Transfer[];
+  /** Exceptions de MON planning : « AAAA-MM-JJ » → J / S / R (les jours qui ne suivent pas ma semaine type). */
+  planDays: Record<string, PlanLetter>;
+  /** Responsable : les tâches archivées (créées autrefois par un caissier), séparées des tâches actives. */
+  archivedTasks: Task[];
   settings: Settings;
   profile: Profile;
 };

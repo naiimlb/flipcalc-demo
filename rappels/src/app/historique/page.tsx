@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { Header } from "@/components/Header";
+import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { historyStatus, shiftOver } from "@/lib/bilan";
 import { addDays, dateKey, formatServiceDate, formatTime, planForService, serviceDate, visiblePlan } from "@/lib/service";
-import { useAppState, useNowMs } from "@/lib/store";
+import { planningOf, useAppState, useNowMs } from "@/lib/store";
 import { acceptedTransferKeys } from "@/lib/transfers";
-import { isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
 const DAYS = 14;
 const TONE: Record<OccStatus, string> = {
@@ -22,7 +23,7 @@ const TONE: Record<OccStatus, string> = {
 };
 
 /** Historique des 14 derniers jours de service : faite, refusée, transmise, abandonnée ou non faite. */
-export default function HistoryPage() {
+function History() {
   const state = useAppState();
   const nowMs = useNowMs();
   if (!state || nowMs === null) return <Skeleton />;
@@ -31,14 +32,14 @@ export default function HistoryPage() {
   const transferIn = acceptedTransferKeys(state.transfers, state.profile.id);
 
   const days = Array.from({ length: DAYS }, (_, i) => addDays(today, -i)).map((d) => {
-    const plan = visiblePlan(state.tasks, d, state.settings.schedule, transferIn);
+    const plan = visiblePlan(state.tasks, d, planningOf(state), transferIn);
     // Un jour de repos n'a pas de tâches, mais une tâche refusée ou abandonnée y reste visible.
     const key = dateKey(d);
-    // Pas d'historique avant la création de la tâche ; pour une tâche d'un collègue : seulement les jours où j'ai agi.
+    // Pas d'historique avant la création de la tâche ; pour une tâche qu'on m'a transmise : seulement les jours où j'ai agi.
     const known = (p: (typeof plan)[number]) =>
-      !!state.outcomes[p.key] || !!state.done[p.key] || (isMine(p.task, state.profile.id) && !p.task.transferOnly && (!p.task.createdAt || key >= dateKey(serviceDate(new Date(p.task.createdAt)))));
+      !!state.outcomes[p.key] || !!state.done[p.key] || (!p.task.transferOnly && (!p.task.createdAt || key >= dateKey(serviceDate(new Date(p.task.createdAt)))));
     const all = (plan.length ? plan : planForService(state.tasks, d, transferIn)).filter(known);
-    const over = shiftOver(now, d, state.settings.schedule, state.settings.handover);
+    const over = shiftOver(now, d, planningOf(state), state.settings.handover);
     return {
       d,
       rows: all.map((p) => ({ p, status: historyStatus({ done: !!state.done[p.key], outcome: state.outcomes[p.key], over }) })),
@@ -86,5 +87,13 @@ export default function HistoryPage() {
         </div>
       )}
     </>
+  );
+}
+
+export default function HistoryPage() {
+  return (
+    <CashierOnly>
+      <History />
+    </CashierOnly>
   );
 }

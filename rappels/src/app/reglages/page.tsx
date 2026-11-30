@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Header } from "@/components/Header";
-import { ImportLocalCard } from "@/components/ImportLocalCard";
 import { NotifSettings } from "@/components/NotifSettings";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
@@ -31,13 +30,12 @@ export default function SettingsPage() {
   const cleaned = cleanPrenom(draft);
   const canSave = isPrenom(cleaned) && cleaned !== profile.prenom;
   const sample = state.tasks[0];
+  const manager = profile.role === "responsable";
 
   return (
     <>
       <Header title="Réglages" />
       <div className="space-y-4">
-        <ImportLocalCard userId={profile.id} always />
-
         <section className={card}>
           <h2 className={h2}>Mon compte</h2>
           <label htmlFor="prenom" className="mb-2 block text-sm font-semibold text-mute">Prénom</label>
@@ -61,60 +59,85 @@ export default function SettingsPage() {
           </span>
         </section>
 
-        {profile.role === "responsable" && (
+        {manager ? (
+          <>
+            <section className={card}>
+              <h2 className={h2}>Gérer le service</h2>
+              <p className="mb-3 text-sm text-mute">Toi seul(e) crées les tâches. Elles arrivent aux caissiers selon leur planning.</p>
+              <Link href="/taches" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">Les tâches</Link>
+              <Link href="/equipe" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📅 Planning équipe</Link>
+              <Link href="/suivi" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
+              <Link href="/test" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🧪 Mode test</Link>
+            </section>
+
+            <section className={card}>
+              <h2 className={h2}>Relève entre les équipes</h2>
+              <p className="mb-2 text-sm font-semibold text-mute">Fin de l&apos;équipe Jour, début de l&apos;équipe Soir (la même pour tous)</p>
+              <div className="grid grid-cols-2 gap-2">
+                {HANDOVER_CHOICES.map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    aria-pressed={settings.handover === h}
+                    onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }))}
+                    className={`min-h-12 rounded-2xl border-2 px-1 text-base font-bold ${settings.handover === h ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
+                  >
+                    {formatMinutes(h)}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className={card}>
+              <h2 className={h2}>Me prévenir</h2>
+              <p className="mb-3 text-sm text-mute">Un caissier refuse une tâche · il change son planning pour aujourd&apos;hui ou demain · résumé des tâches non faites à la fin de chaque équipe.</p>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[15px] font-semibold">Notifications du responsable</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.managerNotify}
+                  aria-label="Notifications du responsable"
+                  onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, managerNotify: !s.settings.managerNotify } }))}
+                  className={`relative h-9 w-16 shrink-0 rounded-full transition-colors ${settings.managerNotify ? "bg-pink" : "bg-line"}`}
+                >
+                  <span className={`absolute top-1 size-7 rounded-full bg-white shadow transition-all ${settings.managerNotify ? "left-8" : "left-1"}`} />
+                </button>
+              </div>
+            </section>
+          </>
+        ) : (
           <section className={card}>
-            <h2 className={h2}>Mon équipe</h2>
-            <p className="mb-3 text-sm text-mute">Vois les caissiers et assigne-leur une tâche.</p>
-            <Link href="/equipe" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">
-              Ouvrir mon équipe
+            <h2 className={h2}>Mon planning</h2>
+            <p className="mb-3 text-sm text-mute">Tes tâches arrivent d&apos;après ton planning : Jour, Soir ou Repos.</p>
+            <Link href="/planning" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">
+              Mon planning (Jour / Soir / Repos)
             </Link>
-            <Link href="/test" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">
-              🧪 Mode test
-            </Link>
+            <p className="mt-3 text-xs text-mute">Relève entre les équipes : {formatMinutes(settings.handover)} (choisie par le responsable).</p>
           </section>
         )}
 
         <section className={card}>
-          <h2 className={h2}>Mes horaires</h2>
-          <Link href="/planning" className="mb-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">
-            Mon planning (Jour / Soir / Repos)
-          </Link>
-          <Link href="/taches" className="mb-4 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">
-            Mes tâches (modifier, dupliquer, pause)
-          </Link>
-          <p className="mb-2 text-sm font-semibold text-mute">Heure de relève entre l&apos;équipe jour et l&apos;équipe soir</p>
-          <div className="grid grid-cols-2 gap-2">
-            {HANDOVER_CHOICES.map((h) => (
-              <button
-                key={h}
-                type="button"
-                aria-pressed={settings.handover === h}
-                onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }))}
-                className={`min-h-12 rounded-2xl border-2 px-1 text-base font-bold ${settings.handover === h ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-              >
-                {formatMinutes(h)}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className={card}>
-          <h2 className={h2}>Mes rappels</h2>
-          <p className="mb-2 text-sm font-semibold text-mute">Rappel par défaut des nouvelles tâches</p>
-          <div className="grid grid-cols-3 gap-2">
-            {REMINDERS.map((r: Reminder) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={settings.defaultRemind === r}
-                onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, defaultRemind: r } }))}
-                className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${settings.defaultRemind === r ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-              >
-                {reminderLabel(r)}
-              </button>
-            ))}
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
+          <h2 className={h2}>{manager ? "Rappels" : "Mes rappels"}</h2>
+          {manager && (
+            <>
+              <p className="mb-2 text-sm font-semibold text-mute">Rappel par défaut des nouvelles tâches</p>
+              <div className="grid grid-cols-3 gap-2">
+                {REMINDERS.map((r: Reminder) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={settings.defaultRemind === r}
+                    onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, defaultRemind: r } }))}
+                    className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${settings.defaultRemind === r ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
+                  >
+                    {reminderLabel(r)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <div className={`${manager ? "mt-4 " : ""}flex items-center justify-between gap-3`}>
             <span className="text-[15px] font-semibold">Recevoir les rappels</span>
             <button
               type="button"
@@ -129,6 +152,7 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        {!manager && (
         <section className={card}>
           <h2 className={h2}>Bilan de fin de service</h2>
           <p className="mb-2 text-sm font-semibold text-mute">Envoyer le bilan avant la fin de mon équipe</p>
@@ -150,6 +174,7 @@ export default function SettingsPage() {
           </p>
           <Link href="/historique" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Voir l&apos;historique</Link>
         </section>
+        )}
 
         <section className={card}>
           <h2 className={h2}>Notifications</h2>

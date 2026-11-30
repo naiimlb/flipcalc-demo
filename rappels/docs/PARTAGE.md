@@ -1,3 +1,5 @@
+> ⚠️ **Le partage libre entre collègues n'existe plus** (depuis `2026-12-01_roles-planning.sql`) : seul le responsable crée les tâches et choisit pour qui (voir [ROLES-PLANNING.md](ROLES-PLANNING.md)). Restent valables : lien profond, relances à 5 min, mode « un seul s'en occupe », transmission à la prochaine équipe.
+
 # Partage de tâches, ouverture depuis la notification, relances
 
 Trois fonctions qui marchent ensemble. Tout le code SQL est dans `supabase/schema.sql` (section « PARTAGE ENTRE COLLÈGUES, LIEN PROFOND ET RELANCES ») et dans la migration prête à coller : `supabase/migrations/2026-11-27_partage-et-relances.sql`.

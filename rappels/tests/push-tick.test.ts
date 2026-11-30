@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { buildSlotNotification } from "@/lib/notification-text";
-import { runTick, type BilanReminder, type Followups, type Notice, type Notices, type PushPayload, type Sender, type Target, type TickDb } from "@/server/push-tick";
+import { runTick, type BilanReminder, type Followups, type ManagerSummary, type Notice, type Notices, type PushPayload, type Sender, type Target, type TickDb } from "@/server/push-tick";
 import type { Task } from "@/lib/types";
 
 const task = (extra: Partial<Task>): Task => ({ id: "t1", title: "Sortir les poubelles", category: "Hygiène", time: "12:00", days: [0, 1, 2, 3, 4, 5, 6], team: "both", remind: 0, untilDone: true, paused: false, ...extra });
 const sub = (n: number) => ({ endpoint: `https://push.example/${n}`, p256dh: "k", auth: "a" });
 
 /** Fausse base : mémorise les créneaux réservés comme le ferait la clé primaire de push_sent. */
-function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Notices; reminders?: BilanReminder[] } = {}) {
+function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Notices; reminders?: BilanReminder[]; summary?: (date: string, team: string) => ManagerSummary } = {}) {
   const claimed = new Set<string>();
   const bilans = new Set<string>();
   const bilanCalls: { userId: string; date: string; team: string; remaining: number }[] = [];
   const removed: string[] = [];
+  const summaryCalls: string[] = [];
   const db: TickDb = {
     loadTargets: async () => targets,
     claim: async (_u, taskId, day, slot) => {
@@ -22,7 +23,11 @@ function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Not
     },
     removeSubscription: async (e) => void removed.push(e),
     followups: async () => extra.followups ?? { relances: [], postponed: [] },
-    notices: async () => extra.notices ?? { shares: [], claims: [], outbox: [] },
+    notices: async () => extra.notices ?? { claims: [], outbox: [] },
+    managerSummary: async (date, team) => {
+      summaryCalls.push(`${date}|${team}`);
+      return extra.summary?.(date, team) ?? { total: 0, lines: [], managers: [] };
+    },
     bilanClaim: async (userId, date, team, remaining) => {
       const k = `${userId}|${date}|${team}`;
       if (bilans.has(k)) return false;
@@ -32,14 +37,14 @@ function fakeDb(targets: Target[], extra: { followups?: Followups; notices?: Not
     },
     bilanReminders: async () => extra.reminders ?? [],
   };
-  return { db, claimed, removed, bilanCalls };
+  return { db, claimed, removed, bilanCalls, summaryCalls };
 }
 const okSender = () => {
   const sent: { sub: string; payload: PushPayload }[] = [];
   const send: Sender = async (s, payload) => (sent.push({ sub: s.endpoint, payload }), "ok");
   return { send, sent };
 };
-const target = (tasks: Task[], extra: Partial<Target> = {}): Target => ({ userId: "u1", schedule: null, subs: [sub(1)], tasks, done: new Set(), claims: new Map(), outcomes: new Map(), handover: 1110, bilanLead: 15, transferTasks: [], transferIn: new Set(), ...extra });
+const target = (tasks: Task[], extra: Partial<Target> = {}): Target => ({ userId: "u1", schedule: "SSSSSSS", subs: [sub(1)], tasks, done: new Set(), claims: new Map(), outcomes: new Map(), handover: 1110, bilanLead: 15, transferTasks: [], transferIn: new Set(), ...extra });
 
 // 2026-11-23 (lundi), heure de Paris = UTC + 1 l'hiver.
 const at = (iso: string) => new Date(iso);
@@ -155,7 +160,7 @@ describe("planificateur de rappels (serveur)", () => {
   const notice = (extra: Partial<Notice> = {}): Notice => ({ userId: "u1", subs: [sub(1)], taskId: "t1", serviceDate: "2026-11-23", title: "Sortir les poubelles", ...extra });
 
   it("mode « un seul » : si un collègue a pris la tâche, je ne reçois pas le rappel", async () => {
-    const t = task({ time: "12:00", shareMode: "one", shareStatus: "accepted", sharedBy: "Léa" });
+    const t = task({ time: "12:00", shareMode: "one" });
     const { send, sent } = okSender();
     const r1 = await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([t], { claims: new Map([["t1@2026-11-23", "u2"]]) })]).db, send);
     expect(sent).toHaveLength(0);
@@ -165,16 +170,24 @@ describe("planificateur de rappels (serveur)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("une tâche partagée acceptée sonne même si elle est d'une autre équipe que la mienne", async () => {
-    const soir = task({ id: "s", team: "soir", shareStatus: "accepted", sharedBy: "Léa" });
+  it("une tâche d'une AUTRE équipe que la mienne ne sonne pas (le planning décide)", async () => {
+    const soir = task({ id: "s", team: "soir" });
     const { send, sent } = okSender();
     await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([soir], { schedule: "J------" })]).db, send);
-    expect(sent.map((x) => x.payload.tag)).toEqual(["s@2026-11-23"]);
+    expect(sent).toHaveLength(0);
   });
 
-  it("une tâche partagée en attente ou refusée ne sonne pas", async () => {
+  it("planning PAS REMPLI : aucun rappel ; l'exception d'un jour précis passe avant la semaine type", async () => {
     const { send, sent } = okSender();
-    for (const shareStatus of ["pending", "declined"] as const) await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([task({ shareStatus, sharedBy: "Léa" })])]).db, send);
+    const jour = task({ id: "j", team: "jour" });
+    await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([jour], { schedule: null })]).db, send);
+    expect(sent).toHaveLength(0);
+    // semaine type « Soir » le lundi, mais exception « Jour » ce lundi-là : la tâche du jour sonne
+    await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([jour], { schedule: "S------", planDays: { "2026-11-23": "J" } })]).db, send);
+    expect(sent.map((x) => x.payload.tag)).toEqual(["j@2026-11-23"]);
+    // semaine type « Jour », mais exception « Repos » ce lundi-là : rien
+    sent.length = 0;
+    await runTick(at("2026-11-23T11:00:10Z"), fakeDb([target([jour], { schedule: "J------", planDays: { "2026-11-23": "R" } })]).db, send);
     expect(sent).toHaveLength(0);
   });
 
@@ -195,16 +208,8 @@ describe("planificateur de rappels (serveur)", () => {
     expect(sent[0]!.payload.title).toBe("⏱️ C'est reparti : Sortir les poubelles");
   });
 
-  it("partage : « Prénom t'a partagé une tâche : titre » ouvre la tâche", async () => {
-    const { db } = fakeDb([], { notices: { shares: [notice({ who: "Léa", serviceDate: undefined })], claims: [], outbox: [] } });
-    const { send, sent } = okSender();
-    const r = await runTick(at("2026-11-23T11:05:10Z"), db, send);
-    expect(r.shares).toBe(1);
-    expect(sent[0]!.payload).toMatchObject({ title: "Léa t'a partagé une tâche : Sortir les poubelles", url: "/taches/t1?j=2026-11-23", tag: "share:t1" });
-  });
-
   it("un collègue s'en occupe : « Prénom s'en occupe : titre », même étiquette que le rappel (il le remplace)", async () => {
-    const { db } = fakeDb([], { notices: { shares: [], claims: [notice({ who: "Tom" })], outbox: [] } });
+    const { db } = fakeDb([], { notices: { claims: [notice({ who: "Tom" })], outbox: [] } });
     const { send, sent } = okSender();
     const r = await runTick(at("2026-11-23T11:05:10Z"), db, send);
     expect(r.claims).toBe(1);
@@ -233,18 +238,20 @@ describe("planificateur de rappels (serveur)", () => {
       notice({ kind: "transfer_declined", who: "Zoé" }),
       notice({ kind: "transfer_declined", who: undefined }),
       notice({ kind: "transfer_expired", who: "Zoé" }),
+      notice({ kind: "planning", who: "Léa", taskId: "", serviceDate: "2026-11-24", detail: "Demain (24/11) : Soir → Repos" }),
     ];
-    const { db } = fakeDb([], { notices: { shares: [], claims: [], outbox: out }, followups: { relances: [], postponed: [notice({ why: "transfer", who: "Léa" })] } });
+    const { db } = fakeDb([], { notices: { claims: [], outbox: out }, followups: { relances: [], postponed: [notice({ why: "transfer", who: "Léa" })] } });
     const { send, sent } = okSender();
     const r = await runTick(at("2026-11-23T11:05:10Z"), db, send);
-    expect(r.outbox).toBe(5);
+    expect(r.outbox).toBe(6);
     expect(sent.map((x) => [x.payload.title, x.payload.body, x.payload.url])).toEqual([
       ["📥 À toi : Sortir les poubelles", "Transmise par Léa.", "/taches/t1?j=2026-11-23"],
-      ["Tom a refusé : Sortir les poubelles", "en panne", "/taches/t1?j=2026-11-23"],
+      ["Tom a refusé : Sortir les poubelles", "en panne", "/suivi?j=2026-11-23"], // le refus d'un caissier va au RESPONSABLE : il ouvre le suivi
       ["Léa t'a transmis : Sortir les poubelles", "Il manque 20 €", "/taches/t1?j=2026-11-24"],
       ["Zoé a refusé : Sortir les poubelles", "Touche pour voir.", "/bilan?j=2026-11-23"],
       ["La prochaine équipe a refusé : Sortir les poubelles", "Touche pour voir.", "/bilan?j=2026-11-23"],
       ["Pas de réponse : Sortir les poubelles", "Zoé n'a pas répondu. La tâche te revient.", "/bilan?j=2026-11-23"],
+      ["📅 Léa a changé son planning", "Demain (24/11) : Soir → Repos", "/equipe"],
     ]);
   });
 
@@ -314,7 +321,7 @@ describe("planificateur de rappels (serveur)", () => {
       day({ id: "b", title: "B refusée" }),
       day({ id: "c", title: "C transmise" }),
       day({ id: "d", title: "D abandonnée" }),
-      day({ id: "e", title: "E prise", shareStatus: "accepted", sharedBy: "Léa", shareMode: "one" }),
+      day({ id: "e", title: "E prise", shareMode: "one" }),
       day({ id: "f", title: "F équipe soir", team: "soir", time: "20:00" }),
       day({ id: "g", title: "G les deux le soir", team: "both", time: "21:00" }),
       day({ id: "h", title: "H les deux l'après-midi", team: "both", time: "15:00" }),
@@ -329,10 +336,10 @@ describe("planificateur de rappels (serveur)", () => {
     expect(bilanCalls[0]!.remaining).toBe(1); // seulement « H »
   });
 
-  it("compte une tâche partagée acceptée et une tâche transmise acceptée", async () => {
-    const shared = day({ id: "s", title: "Partagée", shareStatus: "accepted", sharedBy: "Léa", time: "22:00", team: "soir" });
-    const moved = day({ id: "m", title: "Transmise", transferOnly: true, time: "10:00", team: "jour", ownerId: "u2" });
-    const { db, bilanCalls } = fakeDb([bilanTarget([shared], { transferTasks: [moved], transferIn: new Set(["m@2026-11-23"]) })]);
+  it("compte une tâche transmise acceptée (même hors des heures de mon équipe)", async () => {
+    const own = day({ id: "s", title: "À moi", time: "15:00", team: "jour" });
+    const moved = day({ id: "m", title: "Transmise", transferOnly: true, time: "10:00", team: "soir", ownerId: "u2" });
+    const { db, bilanCalls } = fakeDb([bilanTarget([own], { transferTasks: [moved], transferIn: new Set(["m@2026-11-23"]) })]);
     await runTick(at("2026-11-23T17:15:10Z"), db, okSender().send);
     expect(bilanCalls[0]!.remaining).toBe(2);
   });
@@ -371,5 +378,42 @@ describe("planificateur de rappels (serveur)", () => {
     const db: TickDb = { ...base.db, anomaly: async () => { throw new Error("base indisponible"); } };
     const r = await runTick(at("2026-11-23T11:00:10Z"), db, async () => "error");
     expect(r.failed).toBe(1);
+  });
+
+  // ------------------------------------------------ résumé de fin d'équipe pour le responsable ---
+  // Relève 18h30 = 17h30 UTC (équipe Jour) ; fin du soir = 02h00 le lendemain = 01h00 UTC.
+  const manager = { userId: "boss", subs: [sub(9)] };
+  const summary = (): ManagerSummary => ({ total: 3, lines: [{ prenom: "Léa", count: 2 }, { prenom: "Tom", count: 1 }], managers: [manager] });
+
+  it("à la fin de l'équipe Jour, le responsable reçoit « N tâches non faites » avec le détail par caissier", async () => {
+    const { db, summaryCalls } = fakeDb([], { summary });
+    const { send, sent } = okSender();
+    const r = await runTick(at("2026-11-23T17:31:00Z"), db, send); // 18h31 Paris
+    expect(summaryCalls).toContain("2026-11-23|jour");
+    expect(r.summaries).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.sub).toBe("https://push.example/9");
+    expect(sent[0]!.payload).toEqual({ title: "📋 Fin de l'équipe Jour : 3 tâches non faites", body: "Léa : 2 · Tom : 1", tag: "resume:2026-11-23:jour", url: "/suivi?j=2026-11-23" });
+  });
+
+  it("équipe Soir : fin à 02h00 (journée de la veille) ; rien avant la fin, ni plus de 15 min après", async () => {
+    const { db, summaryCalls } = fakeDb([], { summary });
+    const { send, sent } = okSender();
+    await runTick(at("2026-11-24T00:59:00Z"), db, send); // 01h59 : pas encore
+    expect(summaryCalls.filter((c) => c.endsWith("|soir") && c.startsWith("2026-11-23"))).toHaveLength(0);
+    await runTick(at("2026-11-24T01:01:00Z"), db, send); // 02h01
+    expect(summaryCalls).toContain("2026-11-23|soir");
+    expect(sent.some((x) => x.payload.tag === "resume:2026-11-23:soir")).toBe(true);
+    sent.length = 0;
+    await runTick(at("2026-11-24T01:20:00Z"), db, send); // 02h20 : trop tard, plus d'envoi
+    expect(sent.filter((x) => x.payload.tag.startsWith("resume:2026-11-23:soir"))).toHaveLength(0);
+  });
+
+  it("rien à signaler = aucune notification", async () => {
+    const { db } = fakeDb([]);
+    const { send, sent } = okSender();
+    const r = await runTick(at("2026-11-23T17:31:00Z"), db, send);
+    expect(r.summaries).toBe(0);
+    expect(sent).toHaveLength(0);
   });
 });

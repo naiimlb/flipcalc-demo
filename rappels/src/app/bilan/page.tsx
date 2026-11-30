@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/Header";
+import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
 import { dateKey, formatServiceDate, formatTime, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, type PlannedTask, type Team } from "@/lib/service";
-import { refreshStore, useAppState } from "@/lib/store";
+import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { acceptedTransferKeys, openBilan } from "@/lib/transfers";
@@ -37,7 +38,7 @@ function Bilan() {
   const uid = state.profile.id;
   const sDate = parseDateKey(date);
   const e = params.get("e");
-  const team: Team = e === "jour" || e === "soir" ? e : (myTeam(state.settings.schedule, sDate) ?? "soir");
+  const team: Team = e === "jour" || e === "soir" ? e : (myTeam(planningOf(state), sDate) ?? "soir");
 
   const input: BilanInput = {
     tasks: state.tasks,
@@ -116,7 +117,6 @@ function Bilan() {
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="text-lg font-extrabold tabular-nums text-pink-deep">{formatTime(p.task.time)}</span>
                     {p.afterMidnight && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-white">🌙 nuit</span>}
-                    {p.task.sharedBy && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">👥 de {p.task.sharedBy}</span>}
                     {p.task.transferOnly && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise</span>}
                   </p>
                   <p className="text-[17px] font-bold leading-snug">{p.task.title}</p>
@@ -161,8 +161,10 @@ function Bilan() {
 
 export default function BilanPage() {
   return (
-    <Suspense fallback={<Skeleton />}>
-      <Bilan />
-    </Suspense>
+    <CashierOnly>
+      <Suspense fallback={<Skeleton />}>
+        <Bilan />
+      </Suspense>
+    </CashierOnly>
   );
 }

@@ -1,4 +1,4 @@
-import type { Handover, TeamPref } from "./service";
+import { isPlanLetter, worksInTeam, type Handover, type PlanLetter, type Planning, type TeamPref } from "./service";
 import type { Category, Profile, Reminder, Role, Settings, Task, Transfer, TransferStatus } from "./types";
 
 // Correspondance entre l'app (Task…) et les lignes de la base (supabase/schema.sql).
@@ -19,10 +19,12 @@ export type TaskRow = {
   paused: boolean;
   note: string | null;
   share_mode?: string | null;
+  target_user?: string | null;
+  archived?: boolean;
   is_test?: boolean;
   created_at?: string;
 };
-export type SettingsRow = { default_remind: number; notify: boolean; handover_min: number; schedule: string | null; bilan_lead_min?: number };
+export type SettingsRow = { default_remind: number; notify: boolean; handover_min: number; schedule: string | null; bilan_lead_min?: number; manager_notify?: boolean };
 export type ProfileRow = { id: string; email: string; prenom: string; role: string };
 export type DoneRow = { task_id: string; service_date: string };
 
@@ -45,19 +47,28 @@ export function rowToTask(r: TaskRow): Task {
     ...(r.created_at ? { createdAt: r.created_at } : {}),
     ownerId: r.user_id,
     ...(r.share_mode === "each" || r.share_mode === "one" ? { shareMode: r.share_mode } : {}),
+    ...(r.target_user ? { targetUser: r.target_user } : {}),
+    ...(r.archived ? { archived: true } : {}),
   };
 }
 
-export type SharedMeta = { task_id: string; owner_prenom: string; status: string };
-/** Ajoute aux tâches reçues d'un collègue son prénom et ma réponse (en attente, acceptée, refusée). */
-export function applySharedMeta(tasks: Task[], meta: SharedMeta[], uid: string): Task[] {
-  const byTask = new Map(meta.map((m) => [m.task_id, m]));
+/**
+ * Marque les tâches que je ne reçois PAS d'après mon planning (ni ciblées sur moi, ni de mon équipe) : si je les vois quand même,
+ * c'est qu'un collègue me les a transmises pour une journée précise.
+ */
+export function markTransferOnly(tasks: Task[], uid: string, planning: Planning): Task[] {
   return tasks.map((t) => {
-    const m = byTask.get(t.id);
-    if (t.ownerId === uid) return t;
-    if (!m) return t.ownerId ? { ...t, transferOnly: true } : t; // ni à moi ni partagée : un collègue me l'a transmise
-    return { ...t, sharedBy: m.owner_prenom, shareStatus: (m.status === "accepted" || m.status === "declined" ? m.status : "pending") as Task["shareStatus"] };
+    if (!t.ownerId || t.ownerId === uid) return t; // les miennes (responsable)
+    const byPlan = t.targetUser === uid || (!t.targetUser && worksInTeam(planning, t.team));
+    return byPlan ? t : { ...t, transferOnly: true };
   });
+}
+
+/** Exceptions de planning (lignes de `planning_days`) → « AAAA-MM-JJ » → lettre. */
+export function planDaysFromRows(rows: { service_date: string; team: string }[]): Record<string, PlanLetter> {
+  const out: Record<string, PlanLetter> = {};
+  for (const r of rows) if (isPlanLetter(r.team)) out[r.service_date] = r.team;
+  return out;
 }
 
 /** Colonnes modifiables d'une tâche (jamais user_id ni assigned_by). */
@@ -75,6 +86,8 @@ export function taskToFields(t: Task) {
     until_done: t.untilDone,
     paused: t.paused,
     note: t.note ?? null,
+    share_mode: t.shareMode ?? "each",
+    target_user: t.targetUser ?? null,
   };
 }
 
@@ -85,6 +98,7 @@ export const rowToSettings = (r: SettingsRow | null): Settings => ({
   notify: r?.notify ?? true,
   handover: (r?.handover_min === 1080 ? 1080 : 1110) as Handover,
   schedule: r?.schedule && /^[JSR-]{7}$/.test(r.schedule) ? r.schedule : null,
+  managerNotify: r?.manager_notify !== false,
   bilanLead: Number.isInteger(r?.bilan_lead_min) && (r?.bilan_lead_min ?? 15) >= 0 && (r?.bilan_lead_min ?? 15) <= 120 ? (r?.bilan_lead_min ?? 15) : 15,
 });
 
@@ -126,10 +140,11 @@ export const rowToTransfer = (r: TransferRow): Transfer => ({
 });
 
 /**
- * Sépare mes tâches de test (créées par le mode test) des vraies tâches : les premières ne vont que dans « Test ».
- * Une tâche de test qu'un autre (le responsable) a partagée avec le compte de test reste visible chez lui, comme une invitation.
+ * Sépare les tâches de test (mode test : visibles seulement dans « Test ») et les tâches archivées (créées autrefois par un
+ * caissier : le responsable les retrouve dans « Tâches archivées »). Il reste les vraies tâches actives.
  */
-export function splitTestTasks(tasks: Task[], uid: string): { tasks: Task[]; testTasks: Task[] } {
+export function splitTestTasks(tasks: Task[], uid: string): { tasks: Task[]; testTasks: Task[]; archivedTasks: Task[] } {
   const mineTest = (t: Task) => t.isTest === true && (!t.ownerId || t.ownerId === uid);
-  return { tasks: tasks.filter((t) => !mineTest(t)), testTasks: tasks.filter(mineTest) };
+  const archived = (t: Task) => t.archived === true && !t.isTest;
+  return { tasks: tasks.filter((t) => !mineTest(t) && !archived(t)), testTasks: tasks.filter(mineTest), archivedTasks: tasks.filter(archived) };
 }

@@ -6,6 +6,7 @@ import { sendLocalNotification } from "@/lib/notify";
 import { addDays, claimedByOther, notificationSlots, serviceDate, visiblePlan } from "@/lib/service";
 import { reconcilePush, usePushOn } from "@/lib/push";
 import { updateState, useAppState, useNowMs } from "@/lib/store";
+import { acceptedTransferKeys } from "@/lib/transfers";
 
 const GRACE_MS = 5 * 60_000; // on ne rattrape pas un rappel vieux de plus de 5 min
 
@@ -25,11 +26,11 @@ export function Reminders() {
   }, [uid]);
 
   useEffect(() => {
-    if (!state || nowMs === null || !state.settings.notify || pushOn) return;
+    if (!state || nowMs === null || !state.settings.notify || pushOn || state.profile.role === "responsable") return; // le responsable ne reçoit pas de rappels de tâches
     const today = serviceDate(new Date(nowMs));
     // Journée en cours + précédente (un rappel de 01h30 appartient à la journée de la veille).
     for (const sDate of [today, addDays(today, -1)]) {
-      for (const p of visiblePlan(state.tasks, sDate, state.settings.schedule)) {
+      for (const p of visiblePlan(state.tasks, sDate, { week: state.settings.schedule, days: state.planDays }, acceptedTransferKeys(state.transfers, state.profile.id))) {
         if (state.done[p.key] && p.task.untilDone) continue;
         if (claimedByOther(state.claims, p.key, state.profile.id)) continue; // un collègue s'en occupe
         if (state.outcomes[p.key]) continue; // refusée, transmise ou abandonnée

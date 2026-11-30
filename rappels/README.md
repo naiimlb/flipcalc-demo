@@ -51,7 +51,7 @@ Tout est dans [`src/lib/service.ts`](src/lib/service.ts) (testé dans `tests/ser
 - Chaque tâche est pour l'**équipe jour, l'équipe soir ou les deux**. Si l'heure sort de la plage de l'équipe (jour : 10h30 → relève, soir : relève → 2h), le formulaire affiche un avertissement mais n'empêche pas d'enregistrer.
 - **Fuseau Europe/Paris**, quel que soit le fuseau du téléphone, avec passage heure d'été / heure d'hiver : un rappel à 01h30 part bien à 01h30 heure de Paris, y compris la nuit du changement d'heure.
 - Le suivi (fait / rappel envoyé) est clé par `tâche@date-de-la-journée`, donc pas de confusion à minuit.
-- **Aucune tâche toute faite** : un compte neuf démarre à zéro (message « Aucune tâche pour l'instant » et gros bouton « + Créer une tâche »). Seules apparaissent tes tâches et celles qu'un collègue te partage ou te transmet. Nettoyage d'une base ancienne : [docs/EXEMPLES.md](docs/EXEMPLES.md).
+- **Aucune tâche toute faite** : un compte neuf démarre à zéro (message « Aucune tâche pour l'instant » et gros bouton « + Créer une tâche »). Seules apparaissent les tâches que le responsable crée pour ton équipe (d'après ton planning) ou qu'un collègue te transmet. Nettoyage d'une base ancienne : [docs/EXEMPLES.md](docs/EXEMPLES.md).
 - **Anciennes tâches** : elles restent visibles pour les deux équipes. Celles dont l'heure tombe entre 02h et 10h30 (hors des nouveaux horaires) sont signalées sur l'écran Aujourd'hui pour être corrigées ; rien n'est supprimé.
 
 ## Logo
@@ -70,7 +70,8 @@ Dépose ton fichier dans `public/logo.png` : il remplace automatiquement le plac
 - **Fréquence des rappels, par tâche** : une seule fois à l'heure, ou **toutes les 15 / 30 / 45 / 60 min** (ou durée personnalisée) dans une fenêtre jusqu'à une heure de fin, avec l'option **« jusqu'à ce que je coche la tâche »** et un premier rappel **X min avant**. Les répétitions peuvent passer minuit. Le formulaire affiche un aperçu : « Tu seras notifié toutes les 30 min, de 11h00 à 18h00… ».
 - **Page détail, bilan de fin de service, transmission** à la prochaine équipe, statuts et historique : **[docs/BILAN.md](docs/BILAN.md)**.
 - **Mode test** (responsable) : diagnostic, 13 tests, rapport, journal d'anomalies : **[docs/MODE-TEST.md](docs/MODE-TEST.md)**.
-- **Partage de tâches entre collègues**, **ouverture de la tâche depuis la notification** (lien profond, connexion puis retour) et **relance automatique** après 5 min sans réaction (délai et maximum réglables en base) : **[docs/PARTAGE.md](docs/PARTAGE.md)**.
+- **Rôles et planning** : seul le **responsable** crée/modifie les tâches ; chaque caissier remplit **son planning** (Jour / Soir / Repos, semaine type + exceptions) et reçoit les tâches d'après lui ; suivi du service, planning de l'équipe, historique : **[docs/ROLES-PLANNING.md](docs/ROLES-PLANNING.md)**.
+- **Ouverture de la tâche depuis la notification** (lien profond, connexion puis retour) et **relance automatique** après 5 min sans réaction (délai et maximum réglables en base) : **[docs/PARTAGE.md](docs/PARTAGE.md)** (le partage libre entre collègues est remplacé par le modèle ci-dessus).
 - **Vraies notifications push**, même app fermée : un planificateur (Supabase `pg_cron`, chaque minute) appelle `/api/push/tick`, qui envoie les rappels dus par Web Push (VAPID), sans doublon. Mise en place, iPhone et dépannage : **[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)**.
 - Sans push serveur, l'app ouverte déclenche quand même les rappels (planificateur local) ; « Tester la notification » reste disponible dans Réglages.
 

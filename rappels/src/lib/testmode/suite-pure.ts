@@ -23,7 +23,7 @@ import { check, verdict, type Check, type Ctx, type Outcome } from "./types";
 const iso = (d: Date) => d.toISOString();
 const baseTask = (extra: Partial<Task>): Task => ({ id: "sim-1", title: "Tâche simulée", category: "Autre", time: "12:00", days: [0, 1, 2, 3, 4, 5, 6], team: "both", remind: 0, untilDone: true, paused: false, ...extra });
 const target = (tasks: Task[], extra: Partial<Target> = {}): Target => ({
-  userId: "sim-user", schedule: null, subs: [fakeSub()], tasks, done: new Set(), claims: new Map(), outcomes: new Map(), handover: 1110, bilanLead: 15, transferTasks: [], transferIn: new Set(), ...extra,
+  userId: "sim-user", schedule: "SSSSSSS", subs: [fakeSub()], tasks, done: new Set(), claims: new Map(), outcomes: new Map(), handover: 1110, bilanLead: 15, transferTasks: [], transferIn: new Set(), ...extra,
 });
 
 /** 10. Calculette de caisse : quantités connues, résultats attendus calculés en centimes. */

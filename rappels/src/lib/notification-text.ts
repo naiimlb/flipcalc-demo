@@ -30,11 +30,6 @@ export function buildPostponedNotification(title: string): NotificationContent {
   return { title: `⏱️ C'est reparti : ${title}`, body: "Tu avais reporté cette tâche. Touche pour l'ouvrir." };
 }
 
-/** Un collègue t'a partagé une tâche. */
-export function buildShareNotification(ownerPrenom: string, title: string): NotificationContent {
-  return { title: `${ownerPrenom} t'a partagé une tâche : ${title}`, body: "Touche pour accepter ou refuser." };
-}
-
 /** Un collègue s'occupe de la tâche : plus besoin de t'en occuper. */
 export function buildClaimNotification(claimerPrenom: string, title: string): NotificationContent {
   return { title: `🙌 ${claimerPrenom} s'en occupe : ${title}`, body: "Tu n'as plus rien à faire pour celle-ci." };
@@ -53,7 +48,7 @@ export function buildBilanNotification(remaining: number, reminder = false): Not
     : { title: `📋 Il te reste ${n}`, body: "Touche pour faire le bilan du service." };
 }
 
-/** Quelqu'un a refusé ma tâche (partagée, assignée ou transmise). */
+/** Quelqu'un a refusé une tâche (un caissier prévient le responsable) ou ma transmission. */
 export function buildDeclinedNotification(who: string | null, title: string, reason?: string | null): NotificationContent {
   return { title: `${who ?? "La prochaine équipe"} a refusé : ${title}`, body: reason || "Touche pour voir." };
 }
@@ -71,4 +66,21 @@ export function buildTransferExpiredNotification(who: string | null, title: stri
 /** La tâche transmise et acceptée : c'est le début de mon équipe. */
 export function buildTransferStartNotification(who: string | null, title: string): NotificationContent {
   return { title: `📥 À toi : ${title}`, body: who ? `Transmise par ${who}.` : "Tâche transmise." };
+}
+
+/** Le responsable : un caissier a changé son planning pour aujourd'hui ou demain (`detail` = « Demain (28/11) : Soir → Repos »). */
+export function buildPlanningNotification(who: string, detail?: string | null): NotificationContent {
+  return { title: `📅 ${who} a changé son planning`, body: detail || "Touche pour voir le planning de l'équipe." };
+}
+
+/** Adresse du suivi du service (responsable) pour une journée. */
+export const suiviUrl = (serviceDate?: string) => (serviceDate ? `/suivi?j=${serviceDate}` : "/suivi");
+
+/** Le responsable : résumé de fin d'équipe — tâches non faites par caissier (« Léa : 2 · Tom : 1 »). */
+export function buildManagerSummaryNotification(team: "jour" | "soir", total: number, lines: { prenom: string; count: number }[]): NotificationContent {
+  const label = team === "jour" ? "équipe Jour" : "équipe Soir";
+  return {
+    title: `📋 Fin de l'${label} : ${total} ${plural(total, "tâche")} non ${plural(total, "faite")}`,
+    body: lines.map((l) => `${l.prenom} : ${l.count}`).join(" · ") || "Touche pour ouvrir le suivi.",
+  };
 }

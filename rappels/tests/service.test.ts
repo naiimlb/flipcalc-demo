@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   dateKey,
   dayPlanFor,
   describeFrequency,
@@ -17,6 +18,7 @@ import {
   validateFrequency,
   visiblePlan,
   weekdayIndex,
+  worksInTeam,
 } from "@/lib/service";
 import type { Task } from "@/lib/types";
 
@@ -113,10 +115,29 @@ describe("équipes Jour / Soir et planning", () => {
     expect(visiblePlan(tasks, monday, "S------").map((p) => p.task.id)).toEqual(["b", "s"]);
   });
 
-  it("jour de repos : aucune tâche ; planning non indiqué : toutes", () => {
+  it("jour de repos : aucune tâche ; planning NON REMPLI : aucune tâche non plus", () => {
     expect(visiblePlan(tasks, monday, "R------")).toHaveLength(0);
-    expect(visiblePlan(tasks, monday, null)).toHaveLength(3);
-    expect(visiblePlan(tasks, monday, "-------")).toHaveLength(3);
+    expect(visiblePlan(tasks, monday, null)).toHaveLength(0);
+    expect(visiblePlan(tasks, monday, "-------")).toHaveLength(0);
+    expect(visiblePlan(tasks, monday, { week: null, days: {} })).toHaveLength(0);
+  });
+
+  it("l'exception d'un jour précis passe avant la semaine type (et change l'équipe de CE jour seulement)", () => {
+    const tuesday = addDays(monday, 1);
+    const planning = { week: "SSSSSSS", days: { "2026-11-23": "J" as const, "2026-11-24": "R" as const } };
+    expect(visiblePlan(tasks, monday, planning).map((p) => p.task.id)).toEqual(visiblePlan(tasks, monday, "J------").map((p) => p.task.id));
+    expect(visiblePlan(tasks, tuesday, planning)).toHaveLength(0); // exception « Repos »
+    expect(visiblePlan(tasks, addDays(monday, 2), planning).map((p) => p.task.id)).toEqual(visiblePlan(tasks, addDays(monday, 2), "SSSSSSS").map((p) => p.task.id)); // mercredi : semaine type
+    expect(dayPlanFor(planning, monday)).toBe("J");
+    expect(dayPlanFor({ week: null, days: { "2026-11-23": "S" } }, monday)).toBe("S"); // exception sans semaine type
+  });
+
+  it("worksInTeam : une équipe me concerne si elle apparaît dans ma semaine type OU dans une exception", () => {
+    expect(worksInTeam({ week: "S------", days: {} }, "soir")).toBe(true);
+    expect(worksInTeam({ week: "S------", days: {} }, "jour")).toBe(false);
+    expect(worksInTeam({ week: "S------", days: { "2026-11-26": "J" } }, "jour")).toBe(true);
+    expect(worksInTeam({ week: "R------", days: {} }, "both")).toBe(false);
+    expect(worksInTeam({ week: null, days: {} }, "both")).toBe(false);
   });
 
   it("avertit quand l'heure sort de la plage de l'équipe (relève 18h30)", () => {

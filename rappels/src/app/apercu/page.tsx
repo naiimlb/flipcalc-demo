@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { TestNotification } from "@/components/TestNotification";
 import { buildNotification } from "@/lib/notify";
 import { formatServiceDate, formatTime, reminderAt, serviceDate, visiblePlan } from "@/lib/service";
-import { useAppState, useNowMs } from "@/lib/store";
+import { planningOf, useAppState, useNowMs } from "@/lib/store";
 
 export default function PreviewPage() {
   const state = useAppState();
@@ -26,7 +26,7 @@ export default function PreviewPage() {
   }
 
   const sDate = serviceDate(new Date(nowMs));
-  const plan = visiblePlan(state.tasks, sDate, state.settings.schedule);
+  const plan = visiblePlan(state.tasks, sDate, planningOf(state));
   // Par défaut : la prochaine tâche à venir, sinon la première du service.
   const next = plan.find((p) => reminderAt(p).getTime() >= nowMs) ?? plan[0];
   const task = state.tasks.find((t) => t.id === chosen) ?? next?.task ?? state.tasks[0];

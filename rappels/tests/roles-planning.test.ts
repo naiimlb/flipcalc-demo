@@ -114,7 +114,6 @@ describe("les tâches arrivent d'après le planning du caissier", () => {
   let soir = "";
   let jour = "";
   let both = "";
-  let forZoe = "";
   beforeAll(async () => {
     await q("delete from public.tasks");
     await setWeek(ids.lea, "SSSSSSS");
@@ -123,7 +122,7 @@ describe("les tâches arrivent d'après le planning du caissier", () => {
     soir = await mkTask("Équipe Soir seulement", "soir");
     jour = await mkTask("Équipe Jour seulement", "jour");
     both = await mkTask("Les deux équipes", "both");
-    forZoe = await mkTask("Rien que pour Léa", "both", { target: ids.lea });
+    await mkTask("Rien que pour Léa", "both", { target: ids.lea });
   });
 
   it("chacun voit les tâches de son équipe, et celles qui le visent", async () => {

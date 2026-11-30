@@ -1,5 +1,6 @@
 // Planificateur des rappels (côté serveur) : appelé chaque minute, envoie les rappels dus par Web Push,
-// les relances quand personne n'a réagi, les tâches reportées et les notifications de partage.
+// les relances quand personne n'a réagi, les tâches reportées, les refus, transmissions et changements de planning,
+// et le résumé de fin d'équipe du responsable.
 // Pur et testable : la base et l'envoi sont injectés (voir tests/push-tick.test.ts).
 import { bilanAt, pendingTasks } from "@/lib/bilan";
 import {
@@ -9,22 +10,27 @@ import {
   buildDeclinedNotification,
   buildPostponedNotification,
   buildRelanceNotification,
-  buildShareNotification,
+  buildManagerSummaryNotification,
+  buildPlanningNotification,
+  suiviUrl,
   buildSlotNotification,
   buildTransferExpiredNotification,
   buildTransferNotification,
   buildTransferStartNotification,
   taskUrl,
 } from "@/lib/notification-text";
-import { addDays, dateKey, myTeam, notificationSlots, parseDateKey, serviceDate, teamEndAt, visiblePlan } from "@/lib/service";
+import { addDays, dateKey, myTeam, notificationSlots, parseDateKey, serviceDate, teamEndAt, visiblePlan, type PlanLetter, type Planning, type Team } from "@/lib/service";
 import type { Task } from "@/lib/types";
 
 export type PushSub = { endpoint: string; p256dh: string; auth: string };
 export type Target = {
   userId: string;
+  /** Semaine type (7 lettres) ; sans elle ni exception, la personne ne reçoit AUCUNE tâche. */
   schedule: string | null;
+  /** Exceptions de planning : « AAAA-MM-JJ » → J / S / R. */
+  planDays?: Record<string, PlanLetter>;
   subs: PushSub[];
-  /** Mes tâches + celles qu'on m'a partagées et que j'ai acceptées. */
+  /** Les tâches du responsable qui me visent (mon équipe ou moi) : le planning décide ensuite jour par jour. */
   tasks: Task[];
   /** Clés « tâche@journée » déjà cochées. */
   done: Set<string>;
@@ -46,7 +52,7 @@ export type Notice = {
   userId: string;
   subs: PushSub[];
   taskId: string;
-  /** Journée de service concernée (absente pour une invitation de partage). */
+  /** Journée de service concernée. */
   serviceDate?: string;
   /** Pourquoi une tâche reportée revient : « transfer » = le début de mon équipe, pour une tâche transmise. */
   why?: string | null;
@@ -56,11 +62,13 @@ export type Notice = {
   detail?: string | null;
   /** Titre de la tâche. */
   title: string;
-  /** Prénom de l'autre personne (qui partage, ou qui s'en occupe). */
+  /** Prénom de l'autre personne (qui s'en occupe, qui a refusé ou changé son planning). */
   who?: string;
 };
 export type Followups = { relances: Notice[]; postponed: Notice[] };
-export type Notices = { shares: Notice[]; claims: Notice[]; outbox: Notice[] };
+export type Notices = { claims: Notice[]; outbox: Notice[] };
+/** Résumé de fin d'équipe pour le responsable (le verrou « une seule fois par équipe et journée » est en base). */
+export type ManagerSummary = { total: number; lines: { prenom: string; count: number }[]; managers: { userId: string; subs: PushSub[] }[] };
 /** Bilan de fin de service à relancer (le premier n'a pas été ouvert). */
 export type BilanReminder = { userId: string; serviceDate: string; team: "jour" | "soir"; subs: PushSub[] };
 export type TickDb = {
@@ -70,12 +78,14 @@ export type TickDb = {
   removeSubscription(endpoint: string): Promise<void>;
   /** Relances à envoyer maintenant (déjà « réservées » en base : chacune ne sort qu'une fois) et tâches reportées qui reviennent. */
   followups(): Promise<Followups>;
-  /** Notifications de partage, « un collègue s'en occupe », refus et transmissions (chacune ne sort qu'une fois). */
+  /** « Un collègue s'en occupe », refus, transmissions et changements de planning (chacune ne sort qu'une fois). */
   notices(): Promise<Notices>;
   /** Réserve le bilan d'une personne (journée + équipe) : true la première fois seulement. */
   bilanClaim(userId: string, serviceDate: string, team: "jour" | "soir", remaining: number): Promise<boolean>;
   /** Seconds rappels du bilan à envoyer (10 min après le premier, bilan non ouvert) ; chacun ne sort qu'une fois. */
   bilanReminders(): Promise<BilanReminder[]>;
+  /** Résumé de fin d'équipe (tâches non faites) pour les responsables ; vide si rien à signaler ou déjà envoyé. */
+  managerSummary?(serviceDate: string, team: "jour" | "soir"): Promise<ManagerSummary>;
   /** Journal d'anomalies (échec d'envoi, abonnement expiré…). Facultatif : un échec d'écriture ne doit jamais bloquer le planificateur. */
   anomaly?(kind: string, userId: string | null, detail: string): Promise<void>;
 };
@@ -85,6 +95,8 @@ export type Sender = (sub: PushSub, payload: PushPayload) => Promise<SendResult>
 
 /** Un rappel en retard de plus de 5 minutes n'est plus envoyé (le cron a pu sauter une minute, pas plus). */
 export const GRACE_MS = 5 * 60_000;
+/** Le résumé de fin d'équipe peut partir jusqu'à 15 min après la fin (le verrou en base garantit qu'il ne sort qu'une fois). */
+const SUMMARY_WINDOW_MS = 15 * 60_000;
 
 export type TickResult = {
   checked: number;
@@ -96,11 +108,12 @@ export type TickResult = {
   removedSubs: number;
   relances: number;
   postponed: number;
-  shares: number;
   claims: number;
   outbox: number;
   bilans: number;
   bilanReminders: number;
+  /** Résumés de fin d'équipe envoyés aux responsables. */
+  summaries: number;
   /** Notifications effectivement remises au service push, et échecs d'envoi. */
   delivered: number;
   failed: number;
@@ -111,7 +124,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   const today = serviceDate(now);
   const days = [addDays(today, -1), today];
   const targets = await db.loadTargets(days.map(dateKey));
-  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, shares: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, delivered: 0, failed: 0 };
+  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, summaries: 0, delivered: 0, failed: 0 };
 
   const deliver = async (subs: PushSub[], payload: PushPayload, userId: string | null = null) => {
     let ok = 0;
@@ -132,10 +145,11 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     return ok;
   };
 
+  const planningOf = (t: Target): Planning => ({ week: t.schedule, days: t.planDays ?? {} });
   for (const t of targets) {
     if (t.subs.length === 0) continue;
     for (const sDate of days) {
-      for (const p of visiblePlan(t.tasks, sDate, t.schedule)) {
+      for (const p of visiblePlan(t.tasks, sDate, planningOf(t))) {
         const done = t.done.has(p.key);
         const holder = t.claims.get(p.key);
         for (const slot of notificationSlots(p.task, sDate)) {
@@ -179,12 +193,8 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     result.postponed += (await deliver(n.subs, { title, body, tag: `${n.taskId}@${dayOf(n)}`, url: taskUrl(n.taskId, dayOf(n)) }, n.userId)) > 0 ? 1 : 0;
   }
 
-  // Partages et « untel s'en occupe » (même étiquette que le rappel : la notification précédente est remplacée).
+  // « Untel s'en occupe » (même étiquette que le rappel : la notification précédente est remplacée).
   const notices = await db.notices();
-  for (const n of notices.shares) {
-    const { title, body } = buildShareNotification(n.who ?? "Un collègue", n.title);
-    result.shares += (await deliver(n.subs, { title, body, tag: `share:${n.taskId}`, url: taskUrl(n.taskId, dayOf(n)) }, n.userId)) > 0 ? 1 : 0;
-  }
   for (const n of notices.claims) {
     const { title, body } = buildClaimNotification(n.who ?? "Un collègue", n.title);
     result.claims += (await deliver(n.subs, { title, body, tag: `${n.taskId}@${dayOf(n)}`, url: taskUrl(n.taskId, dayOf(n)) }, n.userId)) > 0 ? 1 : 0;
@@ -205,8 +215,14 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
         text = buildTransferExpiredNotification(n.who ?? null, n.title);
         url = bilanUrl(day);
         break;
+      case "planning":
+        text = buildPlanningNotification(n.who ?? "Un caissier", n.detail);
+        url = "/equipe";
+        break;
       default:
+        // refus d'un caissier : le responsable est prévenu, et retrouve le détail dans « Suivi du service »
         text = buildDeclinedNotification(n.who ?? "Un collègue", n.title, n.detail);
+        url = suiviUrl(n.serviceDate);
     }
     result.outbox += (await deliver(n.subs, { ...text, tag: `evt:${n.taskId}:${n.kind}`, url }, n.userId)) > 0 ? 1 : 0;
   }
@@ -224,7 +240,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   for (const t of targets) {
     if (t.subs.length === 0) continue;
     for (const sDate of days) {
-      const team = myTeam(t.schedule, sDate);
+      const team = myTeam(planningOf(t), sDate);
       if (!team) continue; // repos ou planning non indiqué : pas de bilan
       const nowMs = now.getTime();
       if (nowMs < bilanAt(team, t.handover, sDate, t.bilanLead).getTime() || nowMs >= teamEndAt(team, t.handover, sDate).getTime() + GRACE_MS) continue;
@@ -243,6 +259,21 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     if (remaining === 0) continue;
     const { title, body } = buildBilanNotification(remaining, true);
     result.bilanReminders += (await deliver(r.subs.length ? r.subs : t.subs, { title, body, tag: `bilan:${r.serviceDate}`, url: bilanUrl(r.serviceDate, r.team) }, t.userId)) > 0 ? 1 : 0;
+  }
+
+  // Responsable : à la fin de chaque équipe, les tâches NON FAITES par caissier (une seule fois par équipe et journée, rien s'il ne reste rien).
+  if (db.managerSummary) {
+    const handover = targets[0]?.handover ?? 1110;
+    for (const sDate of days) {
+      for (const team of ["jour", "soir"] as Team[]) {
+        const late = now.getTime() - teamEndAt(team, handover, sDate).getTime();
+        if (late < 0 || late >= SUMMARY_WINDOW_MS) continue;
+        const sum = await db.managerSummary(dateKey(sDate), team);
+        if (sum.total === 0) continue;
+        const { title, body } = buildManagerSummaryNotification(team, sum.total, sum.lines);
+        for (const m of sum.managers) result.summaries += (await deliver(m.subs, { title, body, tag: `resume:${dateKey(sDate)}:${team}`, url: suiviUrl(dateKey(sDate)) }, m.userId)) > 0 ? 1 : 0;
+      }
+    }
   }
   return result;
 }

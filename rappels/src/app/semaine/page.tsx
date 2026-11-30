@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
+import { CashierOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { TeamBadge } from "@/components/TeamBadge";
 import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, formatTime, serviceDate, visiblePlan, weekdayIndex } from "@/lib/service";
-import { useAppState, useNowMs } from "@/lib/store";
+import { planningOf, useAppState, useNowMs } from "@/lib/store";
 import { CATEGORY_EMOJI } from "@/lib/types";
 
-export default function WeekPage() {
+function Week() {
   const state = useAppState();
   const nowMs = useNowMs();
   if (!state || nowMs === null) return <Skeleton />;
@@ -36,8 +37,8 @@ export default function WeekPage() {
       <div className="space-y-4">
         {days.map((d) => {
           const isToday = d.getTime() === current.getTime();
-          const plan = visiblePlan(state.tasks, d, state.settings.schedule);
-          const dp = dayPlanFor(state.settings.schedule, d);
+          const plan = visiblePlan(state.tasks, d, planningOf(state));
+          const dp = dayPlanFor(planningOf(state), d);
           return (
             <section
               key={d.getTime()}
@@ -83,5 +84,13 @@ export default function WeekPage() {
         })}
       </div>
     </>
+  );
+}
+
+export default function WeekPage() {
+  return (
+    <CashierOnly>
+      <Week />
+    </CashierOnly>
   );
 }
