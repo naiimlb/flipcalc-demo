@@ -17,14 +17,14 @@ import {
   paidMinutes,
   parseEuroInput,
   planningTimes,
-  shiftInstants,
-  validateShift,
+  rangesInstants,
+  validateRanges,
   type Advance,
   type DayRow,
   type PayRates,
   type Shift,
 } from "@/lib/pay";
-import { deleteAdvance, deleteShift, insertAdvance, insertShift, PayError, updateAdvance, updateShift } from "@/lib/pay-data";
+import { deleteAdvance, deleteShift, insertAdvance, insertShifts, PayError, updateAdvance, updateShift } from "@/lib/pay-data";
 import { parisParts, type Planning } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 
@@ -40,7 +40,10 @@ const clockOf = (iso: string) => {
 };
 const msg = (e: unknown) => (e instanceof PayError ? e.message : "Impossible d'enregistrer. Réessaie.");
 
-// ------------------------------------------------------------------ une journée (saisie d'heures)
+// ------------------------------------------------------------------ une journée (saisie d'heures, une ou plusieurs plages)
+type RangeForm = { key: number; start: string; end: string; deliveries: number };
+const MAX_RANGES = 6;
+
 export function ShiftSheet({
   uid, shift, date, rates, shifts, planning, handover, onSaved, onClose,
 }: {
@@ -59,50 +62,78 @@ export function ShiftSheet({
   const closeRef = useRef<(() => void) | null>(null);
   const [workDate, setWorkDate] = useState(shift?.workDate ?? date);
   const initial = shift ? { start: clockOf(shift.startAt), end: clockOf(shift.endAt) } : (planningTimes(planning, date, handover) ?? { start: "", end: "" });
-  const [start, setStart] = useState(initial.start);
-  const [end, setEnd] = useState(initial.end);
-  const [breakMin, setBreakMin] = useState(shift?.breakMin ?? 0);
+  // Une saisie = une plage. La première est celle qu'on modifie ; les suivantes sont de nouvelles saisies du même jour.
+  const [ranges, setRanges] = useState<RangeForm[]>([{ key: 0, start: initial.start, end: initial.end, deliveries: shift?.deliveries ?? 0 }]);
+  const [nextKey, setNextKey] = useState(1);
+  const [breakMin, setBreakMin] = useState(shift?.breakMin ?? 0); // la pause (facultative) s'applique à la 1re plage
   const [showBreak, setShowBreak] = useState((shift?.breakMin ?? 0) > 0);
-  const [deliveries, setDeliveries] = useState(shift?.deliveries ?? 0);
   const [note, setNote] = useState(shift?.note ?? "");
   const [useCurrent, setUseCurrent] = useState(false);
   const [touched, setTouched] = useState(!!shift); // heures modifiées à la main : on ne les remplace plus
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // Taux appliqué : celui de la saisie (jamais recalculé), sauf si je choisis d'utiliser mon taux actuel.
+  // Taux appliqué : celui de la saisie (jamais recalculé), sauf si je choisis d'utiliser mon taux actuel. Les nouvelles plages prennent le taux actuel.
   const rate = shift && !useCurrent ? shift.rateCents : rates.hourlyCents;
   const bonus = shift && !useCurrent ? shift.bonusCents : rates.deliveryCents;
   const differs = !!shift && (shift.rateCents !== rates.hourlyCents || shift.bonusCents !== rates.deliveryCents);
+  const rateOf = (i: number) => (i === 0 ? rate : rates.hourlyCents);
+  const bonusOf = (i: number) => (i === 0 ? bonus : rates.deliveryCents);
 
-  const input = { workDate, start, end, breakMin, deliveries };
-  const problem = validateShift(input);
-  const t = problem ? null : shiftInstants(workDate, start, end);
-  const minutes = t ? paidMinutes(t.startMs, t.endMs, breakMin) : 0;
-  const hours = gainCents(minutes, rate);
-  const prime = bonusTotalCents(deliveries, bonus);
-  const overlap = t ? findOverlap(t.startMs, t.endMs, shifts, shift?.id) : null;
-  const nextDay = !!t && end < start;
+  const dayRanges = ranges.map((r, i) => ({ start: r.start, end: r.end, deliveries: r.deliveries, breakMin: i === 0 ? breakMin : 0 }));
+  const problem = validateRanges(workDate, dayRanges);
+  const inst = problem ? [] : rangesInstants(workDate, dayRanges);
+  const calc = inst.map((t, i) => {
+    const mins = paidMinutes(t!.startMs, t!.endMs, dayRanges[i]!.breakMin);
+    return { mins, hours: gainCents(mins, rateOf(i)), prime: bonusTotalCents(dayRanges[i]!.deliveries, bonusOf(i)) };
+  });
+  const minutes = calc.reduce((a, c) => a + c.mins, 0);
+  const hours = calc.reduce((a, c) => a + c.hours, 0);
+  const prime = calc.reduce((a, c) => a + c.prime, 0);
+  const deliveries = ranges.reduce((a, r) => a + r.deliveries, 0);
+  const overlap = problem ? null : (inst.map((t) => findOverlap(t!.startMs, t!.endMs, shifts, shift?.id)).find(Boolean) ?? null);
+  const nextDay = (i: number) => {
+    const r = ranges[i]!;
+    if (!r.start || !r.end) return false;
+    return r.end < r.start || (i > 0 && r.start < ranges[i - 1]!.start);
+  };
+
+  const patch = (key: number, p: Partial<RangeForm>) => setRanges((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const addRange = () => {
+    setRanges((rs) => [...rs, { key: nextKey, start: "", end: "", deliveries: 0 }]);
+    setNextKey((k) => k + 1);
+  };
+  const removeRange = (key: number) => setRanges((rs) => rs.filter((r) => r.key !== key));
 
   const pickDate = (d: string) => {
     setWorkDate(d);
     if (!shift && !touched) {
       const p = planningTimes(planning, d, handover); // heures proposées d'après MON planning de ce jour
-      if (p) {
-        setStart(p.start);
-        setEnd(p.end);
-      }
+      if (p) setRanges((rs) => rs.map((r, i) => (i === 0 ? { ...r, start: p.start, end: p.end } : r)));
     }
   };
 
   async function save() {
-    if (problem || !t) return setError(problem ?? "Vérifie les heures.");
+    if (problem) return setError(problem);
     setBusy(true);
     setError("");
-    const draft = { workDate, startAt: new Date(t.startMs).toISOString(), endAt: new Date(t.endMs).toISOString(), breakMin, deliveries, ...(note.trim() ? { note: note.trim() } : {}), rateCents: rate, bonusCents: bonus };
+    const drafts = inst.map((t, i) => ({
+      workDate,
+      startAt: new Date(t!.startMs).toISOString(),
+      endAt: new Date(t!.endMs).toISOString(),
+      breakMin: dayRanges[i]!.breakMin,
+      deliveries: dayRanges[i]!.deliveries,
+      ...(i === 0 && note.trim() ? { note: note.trim() } : {}),
+      rateCents: rateOf(i),
+      bonusCents: bonusOf(i),
+    }));
     try {
-      if (shift) await updateShift(uid, shift.id, draft);
-      else await insertShift(uid, draft);
+      if (shift) {
+        await updateShift(uid, shift.id, drafts[0]!);
+        await insertShifts(uid, drafts.slice(1));
+      } else {
+        await insertShifts(uid, drafts); // une seule requête : tout ou rien
+      }
       showToast("✅ Journée enregistrée", `${formatHM(minutes)} · ${formatEuro(hours + prime)}`);
       onSaved();
       closeRef.current?.();
@@ -126,6 +157,7 @@ export function ShiftSheet({
     }
   }
 
+  const many = ranges.length > 1;
   return (
     <Sheet label={shift ? "Modifier la journée" : "Ajouter une journée"} onClose={onClose} closeRef={closeRef}>
       <p className="h-street text-2xl">{shift ? "Modifier la journée" : "Ajouter une journée"}</p>
@@ -134,30 +166,49 @@ export function ShiftSheet({
           <label htmlFor="pay-date" className={label}>Date</label>
           <input id="pay-date" type="date" value={workDate} onChange={(e) => pickDate(e.target.value)} className={field} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="min-w-0">
-            <label htmlFor="pay-start" className={label}>Début</label>
-            <input id="pay-start" type="time" value={start} onChange={(e) => (setTouched(true), setStart(e.target.value))} className={field} />
+
+        {ranges.map((r, i) => (
+          <div key={r.key} className={many ? "space-y-3 rounded-3xl border-2 border-line p-3" : "space-y-4"} data-testid="pay-range">
+            {many && (
+              <div className="flex min-h-11 items-center justify-between">
+                <p className="text-sm font-extrabold uppercase tracking-wide">Plage {i + 1}</p>
+                {i > 0 && (
+                  <button type="button" onClick={() => removeRange(r.key)} aria-label={`Retirer la plage ${i + 1}`} className="min-h-11 px-2 text-sm font-bold text-pink-deep underline">Retirer</button>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label htmlFor={`pay-start-${i}`} className={label}>Début</label>
+                <input id={`pay-start-${i}`} type="time" value={r.start} onChange={(e) => { setTouched(true); patch(r.key, { start: e.target.value }); }} className={field} />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor={`pay-end-${i}`} className={label}>Fin</label>
+                <input id={`pay-end-${i}`} type="time" value={r.end} onChange={(e) => { setTouched(true); patch(r.key, { end: e.target.value }); }} className={field} />
+              </div>
+            </div>
+            {nextDay(i) && <p className="-mt-1 text-[13px] font-semibold text-pink-deep">🌙 Après minuit : la journée reste celle du début.</p>}
+            <div>
+              <label htmlFor={`pay-deliv-${i}`} className={label}>Livraisons{many ? ` (plage ${i + 1})` : ""}</label>
+              <IntInput id={`pay-deliv-${i}`} value={r.deliveries} max={999} onChange={(n) => patch(r.key, { deliveries: n })} placeholder="0" className={`${field} text-center`} />
+            </div>
+            {i === 0 && (showBreak ? (
+              <div>
+                <label htmlFor="pay-break" className={label}>Pause non payée (min)</label>
+                <IntInput id="pay-break" value={breakMin} max={600} onChange={setBreakMin} placeholder="0" className={`${field} text-center`} />
+                <button type="button" onClick={() => { setBreakMin(0); setShowBreak(false); }} className="mt-1 min-h-11 text-sm font-bold text-pink-deep underline">Pas de pause</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setShowBreak(true)} className="-mt-1 min-h-11 text-sm font-bold text-pink-deep underline">+ Ajouter une pause non payée</button>
+            ))}
           </div>
-          <div className="min-w-0">
-            <label htmlFor="pay-end" className={label}>Fin</label>
-            <input id="pay-end" type="time" value={end} onChange={(e) => (setTouched(true), setEnd(e.target.value))} className={field} />
-          </div>
-        </div>
-        {nextDay && <p className="-mt-2 text-[13px] font-semibold text-pink-deep">🌙 La fin est le lendemain : la journée reste celle du début.</p>}
-        <div>
-          <label htmlFor="pay-deliv" className={label}>Livraisons</label>
-          <IntInput id="pay-deliv" value={deliveries} max={999} onChange={setDeliveries} placeholder="0" className={`${field} text-center`} />
-        </div>
-        {showBreak ? (
-          <div>
-            <label htmlFor="pay-break" className={label}>Pause non payée (min)</label>
-            <IntInput id="pay-break" value={breakMin} max={600} onChange={setBreakMin} placeholder="0" className={`${field} text-center`} />
-            <button type="button" onClick={() => { setBreakMin(0); setShowBreak(false); }} className="mt-1 min-h-11 text-sm font-bold text-pink-deep underline">Pas de pause</button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setShowBreak(true)} className="-mt-1 min-h-11 text-sm font-bold text-pink-deep underline">+ Ajouter une pause non payée</button>
+        ))}
+
+        {ranges.length < MAX_RANGES && (
+          <button type="button" onClick={addRange} className={`${ghost} w-full`}>+ Ajouter une plage horaire</button>
         )}
+        {many === false && <p className="-mt-2 text-xs text-mute">Exemple : 8h–12h puis 20h–22h = deux plages.</p>}
+
         <div>
           <label htmlFor="pay-note" className={label}>Note <span className="font-medium normal-case text-mute">(facultatif)</span></label>
           <input id="pay-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} />
@@ -167,9 +218,12 @@ export function ShiftSheet({
       {/* Calcul en direct */}
       <div role="status" aria-live="polite" className="mt-4 rounded-2xl bg-pink-soft p-3 text-[15px]">
         {problem ? (
-          <p className="font-bold text-pink-deep">{start && end ? problem : "Indique l'heure de début et de fin."}</p>
+          <p className="font-bold text-pink-deep">{problem}</p>
         ) : (
           <>
+            {many && calc.map((c, i) => (
+              <p key={ranges[i]!.key} className="flex justify-between text-[13px] text-mute"><span>Plage {i + 1} · {ranges[i]!.start} → {ranges[i]!.end}</span><span className="tabular-nums">{formatHM(c.mins)}</span></p>
+            ))}
             <p className="flex justify-between font-bold"><span>Durée payée</span><span className="tabular-nums">{formatHM(minutes)}</span></p>
             <p className="flex justify-between"><span>Heures ({formatEuro(rate)}/h)</span><span className="font-bold tabular-nums">{formatEuro(hours)}</span></p>
             <p className="flex justify-between"><span>Livraisons ({deliveries} × {formatEuro(bonus)})</span><span className="font-bold tabular-nums">{formatEuro(prime)}</span></p>

@@ -70,6 +70,52 @@ export function validateShift(i: ShiftInput): string | null {
   return null;
 }
 
+// ---------- plusieurs plages dans la journée (8h-12h puis 20h-22h) ----------
+export type DayRange = { start: string; end: string; deliveries: number; breakMin: number };
+
+/** Date (AAAA-MM-JJ) + n jours. */
+function plusDays(date: string, n: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return dateKey(new Date(Date.UTC(y, m - 1, d + n)));
+}
+
+/**
+ * Instants de chaque plage d'une même journée. Une plage dont le début est AVANT celui de la plage précédente est le
+ * lendemain (20h → 22h puis 00h → 01h : la deuxième plage est après minuit). La journée (work_date) reste celle du début.
+ */
+export function rangesInstants(workDate: string, ranges: { start: string; end: string }[]): ({ startMs: number; endMs: number } | null)[] {
+  let offset = 0;
+  let prev = "";
+  return ranges.map((r) => {
+    if (prev && isTime(r.start) && r.start < prev) offset = 1;
+    if (isTime(r.start)) prev = r.start;
+    return /^\d{4}-\d{2}-\d{2}$/.test(workDate) ? shiftInstants(plusDays(workDate, offset), r.start, r.end) : null;
+  });
+}
+
+/** Première erreur d'une journée à plusieurs plages (message court, « Plage 2 : … »), ou null. Les plages ne doivent pas se chevaucher. */
+export function validateRanges(workDate: string, ranges: DayRange[]): string | null {
+  if (!ranges.length) return "Ajoute au moins une plage horaire.";
+  const inst = rangesInstants(workDate, ranges);
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i]!;
+    const t = inst[i];
+    const prefix = ranges.length > 1 ? `Plage ${i + 1} : ` : "";
+    if (!isTime(r.start) || !isTime(r.end) || !t) return `${prefix}indique l'heure de début et de fin.`;
+    const shifted = { workDate, start: r.start, end: r.end, breakMin: r.breakMin, deliveries: r.deliveries };
+    const problem = validateShift(shifted);
+    if (problem) return prefix ? prefix + problem.charAt(0).toLowerCase() + problem.slice(1) : problem;
+  }
+  for (let i = 0; i < ranges.length; i++) {
+    for (let j = i + 1; j < ranges.length; j++) {
+      const a = inst[i]!;
+      const b = inst[j]!;
+      if (a.startMs < b.endMs && b.startMs < a.endMs) return `Les plages ${i + 1} et ${j + 1} se chevauchent.`;
+    }
+  }
+  return null;
+}
+
 // ---------- argent ----------
 /** Gain d'une saisie = minutes payées × taux (centimes/h) ÷ 60, arrondi UNE SEULE FOIS (au centime le plus proche, 0,5 vers le haut). */
 export function gainCents(paidMin: number, rateCents: number): number {

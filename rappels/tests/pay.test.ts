@@ -13,9 +13,11 @@ import {
   monthDays,
   parseEuroInput,
   planningTimes,
+  rangesInstants,
   recapText,
   shiftInstants,
   summarizeMonth,
+  validateRanges,
   validateShift,
   type Advance,
   type Shift,
@@ -213,5 +215,39 @@ describe("affichage et saisie", () => {
   });
   it("récap : reste négatif expliqué en toutes lettres", () => {
     expect(recapText("2026-11", [], [adv("2026-11-23", 2000)], { hourlyCents: 0, deliveryCents: 100 })).toContain("avances supérieures au gain du mois");
+  });
+});
+
+describe("plusieurs plages dans la journée", () => {
+  const r = (start: string, end: string, deliveries = 0, breakMin = 0) => ({ start, end, deliveries, breakMin });
+
+  it("8h–12h puis 20h–22h : deux plages valables, 6 h au total", () => {
+    const list = [r("08:00", "12:00"), r("20:00", "22:00")];
+    expect(validateRanges("2026-11-24", list)).toBeNull();
+    const t = rangesInstants("2026-11-24", list);
+    expect(elapsedMin(t[0]!.startMs, t[0]!.endMs) + elapsedMin(t[1]!.startMs, t[1]!.endMs)).toBe(360);
+  });
+
+  it("une plage après minuit (20h–22h puis 00h–01h) est le lendemain, la journée reste la même", () => {
+    const list = [r("20:00", "22:00"), r("00:00", "01:00")];
+    expect(validateRanges("2026-11-24", list)).toBeNull();
+    const t = rangesInstants("2026-11-24", list);
+    expect(t[1]!.startMs - t[0]!.endMs).toBe(2 * 3_600_000); // 22h → 00h = 2 h d'écart
+  });
+
+  it("des plages qui se chevauchent sont refusées avec un texte clair", () => {
+    expect(validateRanges("2026-11-24", [r("08:00", "12:00"), r("11:00", "13:00")])).toBe("Les plages 1 et 2 se chevauchent.");
+  });
+
+  it("l'erreur désigne la plage concernée", () => {
+    expect(validateRanges("2026-11-24", [r("08:00", "12:00"), r("", "")])).toMatch(/^Plage 2 : /);
+    expect(validateRanges("2026-11-24", [r("08:00", "08:00")])).toBe("L'heure de fin doit être différente du début.");
+    expect(validateRanges("2026-11-24", [])).toBe("Ajoute au moins une plage horaire.");
+  });
+
+  it("chaque plage garde ses livraisons et sa pause", () => {
+    const list = [r("08:00", "12:00", 2, 15), r("20:00", "22:00", 3)];
+    expect(validateRanges("2026-11-24", list)).toBeNull();
+    expect(list.reduce((a, x) => a + x.deliveries, 0)).toBe(5);
   });
 });

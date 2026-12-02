@@ -68,6 +68,12 @@ export async function insertShift(uid: string, d: ShiftDraft): Promise<void> {
   const { error } = await getSupabase().from("pay_shifts").insert({ user_id: uid, ...shiftFields(d) });
   if (error) fail(error);
 }
+/** Plusieurs plages d'un coup : une seule requête, donc tout ou rien. */
+export async function insertShifts(uid: string, drafts: ShiftDraft[]): Promise<void> {
+  if (!drafts.length) return;
+  const { error } = await getSupabase().from("pay_shifts").insert(drafts.map((d) => ({ user_id: uid, ...shiftFields(d) })));
+  if (error) fail(error);
+}
 export async function updateShift(uid: string, id: string, d: ShiftDraft): Promise<void> {
   const { error } = await getSupabase().from("pay_shifts").update({ ...shiftFields(d), updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", uid);
   if (error) fail(error);
