@@ -10,7 +10,7 @@ import { useState } from "react";
 export function RollingNumber({ text }: { text: string }) {
   const chars = [...text];
   return (
-    <span className="inline-flex items-center align-bottom tabular-nums leading-none">
+    <span className="inline-flex items-center align-bottom tabular-nums leading-none tracking-normal">
       <span className="sr-only">{text}</span>
       <span aria-hidden className="inline-flex items-center">
         {chars.map((c, i) => {

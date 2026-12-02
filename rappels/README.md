@@ -71,6 +71,7 @@ Dépose ton fichier dans `public/logo.png` : il remplace automatiquement le plac
 - **Page détail, bilan de fin de service, transmission** à la prochaine équipe, statuts et historique : **[docs/BILAN.md](docs/BILAN.md)**.
 - **Mode test** (responsable) : diagnostic, 13 tests, rapport, journal d'anomalies : **[docs/MODE-TEST.md](docs/MODE-TEST.md)**.
 - **Rôles et planning** : seul le **responsable** crée/modifie les tâches ; chaque caissier remplit **son planning** (Jour / Soir / Repos, semaine type + exceptions) et reçoit les tâches d'après lui ; suivi du service, planning de l'équipe, historique : **[docs/ROLES-PLANNING.md](docs/ROLES-PLANNING.md)**.
+- **Ma paie** (caissiers et responsable, strictement personnel) : heures, livraisons, avances, reste à toucher du mois : **[docs/MA-PAIE.md](docs/MA-PAIE.md)**.
 - **Ouverture de la tâche depuis la notification** (lien profond, connexion puis retour) et **relance automatique** après 5 min sans réaction (délai et maximum réglables en base) : **[docs/PARTAGE.md](docs/PARTAGE.md)** (le partage libre entre collègues est remplacé par le modèle ci-dessus).
 - **Vraies notifications push**, même app fermée : un planificateur (Supabase `pg_cron`, chaque minute) appelle `/api/push/tick`, qui envoie les rappels dus par Web Push (VAPID), sans doublon. Mise en place, iPhone et dépannage : **[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)**.
 - Sans push serveur, l'app ouverte déclenche quand même les rappels (planificateur local) ; « Tester la notification » reste disponible dans Réglages.

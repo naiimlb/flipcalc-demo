@@ -11,31 +11,33 @@ const icon = (d: ReactNode) => (
   </svg>
 );
 
-const T_TODAY = { href: "/", label: "Aujourd'hui", icon: icon(<><path d="M9 11l3 3 8-8" /><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></>) };
-const T_WEEK = { href: "/semaine", label: "Semaine", icon: icon(<><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M3 10h18M8 2v4M16 2v4" /></>) };
-const T_CASH = { href: "/caisse", label: "Caisse", icon: icon(<><rect x="5" y="2.5" width="14" height="19" rx="3" /><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" /></>) };
-const T_PLAN = { href: "/planning", label: "Planning", icon: icon(<><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M3 10h18M8 2v4M16 2v4M8 15l2.5 2.5L16 13" /></>) };
-const T_SETTINGS = { href: "/reglages", label: "Réglages", icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>) };
+type Tab = { href: string; label: string; icon: ReactNode; match?: string[] };
+const T_TODAY: Tab = { href: "/", label: "Aujourd'hui", icon: icon(<><path d="M9 11l3 3 8-8" /><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></>) };
+const T_CASH: Tab = { href: "/caisse", label: "Caisse", icon: icon(<><rect x="5" y="2.5" width="14" height="19" rx="3" /><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" /></>) };
+const T_PLAN: Tab = { href: "/planning", label: "Planning", icon: icon(<><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M3 10h18M8 2v4M16 2v4M8 15l2.5 2.5L16 13" /></>) };
+const T_SETTINGS: Tab = { href: "/reglages", label: "Réglages", icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>) };
 
-// Caissier : ses tâches, la semaine, la caisse, SON planning.
-const CASHIER_TABS = [T_TODAY, T_WEEK, T_CASH, T_PLAN, T_SETTINGS];
-// Responsable : le suivi du service, les tâches (lui seul les gère), le planning de l'équipe, la caisse, le mode test.
-// (L'accès est AUSSI refusé côté serveur et par la base : cacher un bouton ne protège rien.)
-const MANAGER_TABS = [
-  { ...T_TODAY, label: "Suivi" },
-  { href: "/taches", label: "Tâches", icon: icon(<><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>) },
-  { href: "/equipe", label: "Équipe", icon: icon(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.5A6 6 0 0 1 21 20" /></>) },
-  T_CASH,
-  { href: "/test", label: "Test", icon: icon(<><path d="M9 3h6M10 3v6.5L4.6 19a1.5 1.5 0 0 0 1.3 2.2h12.2a1.5 1.5 0 0 0 1.3-2.2L14 9.5V3" /><path d="M7.5 15h9" /></>) },
-  T_SETTINGS,
-];
+const T_PAY: Tab = { href: "/paie", label: "Paie", icon: icon(<><rect x="3" y="6" width="18" height="12" rx="3" /><circle cx="12" cy="12" r="2.6" /><path d="M6.5 9.5v.01M17.5 14.5v.01" /></>) };
+const T_MANAGE: Tab = { href: "/gestion", label: "Gestion", match: ["/gestion", "/taches", "/tache", "/equipe", "/suivi", "/test", "/planning", "/semaine"], icon: icon(<><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></>) };
+
+// 5 onglets au plus pour tout le monde.
+// Caissier : ses tâches, la caisse, SON planning (la semaine s'y ouvre), sa paie.
+const CASHIER_TABS: Tab[] = [T_TODAY, T_CASH, T_PLAN, T_PAY, T_SETTINGS];
+// Responsable : l'accueil (ses tâches + le suivi du service), « Gestion » (tâches, planning de l'équipe, suivi, mode test, son planning),
+// la caisse et SA paie, qui reste à un toucher. (L'accès est AUSSI refusé côté serveur et par la base : cacher un bouton ne protège rien.)
+const MANAGER_TABS: Tab[] = [{ ...T_TODAY, label: "Accueil" }, T_MANAGE, T_CASH, T_PAY, T_SETTINGS];
 
 export function TabBar() {
   const pathname = usePathname();
   const isManager = useAppState()?.profile.role === "responsable";
   const tabs = isManager ? MANAGER_TABS : CASHIER_TABS;
   if (["/tache", "/taches/"].some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) return null; // les formulaires ont leur propre en-tête
-  const activeIndex = tabs.findIndex((t) => (t.href === "/" ? pathname === "/" : pathname.startsWith(t.href)));
+  const isActive = (t: (typeof tabs)[number]) => {
+    if (t.href === "/") return pathname === "/";
+    const prefixes = t.match ?? [t.href];
+    return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  };
+  const activeIndex = tabs.findIndex(isActive);
   return (
     <nav
       aria-label="Navigation"

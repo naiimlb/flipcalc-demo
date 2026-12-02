@@ -64,6 +64,7 @@ function MyPlanning() {
   return (
     <>
       <Header title="Mon planning" />
+      <Link href="/semaine" className="-mt-2 mb-4 flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Voir ma semaine</Link>
       {unfilled && (
         <p role="status" className="mb-4 rounded-2xl bg-pink-soft p-3 text-[15px] font-extrabold text-pink-deep">
           Remplis ton planning pour recevoir tes tâches.

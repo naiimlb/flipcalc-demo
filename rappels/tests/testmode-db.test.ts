@@ -20,6 +20,8 @@ const STUB = `
   grant execute on function auth.uid() to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
 `;
+/** Jour réel (UTC), midi : horloge du test. */
+const TODAY = new Date().toISOString().slice(0, 10);
 const SET_RETURNING = new Set(["colleagues", "shared_with_me", "my_outcomes", "task_history", "next_team_members", "transfers_overview", "test_anomalies", "test_target_subs", "share_overview", "claims_overview"]);
 
 let db: PGlite;
@@ -67,7 +69,7 @@ const makeCtx = (extra: Partial<Ctx> = {}): Ctx => ({
   sb: fakeSupabase(ids.boss) as unknown as Ctx["sb"],
   uid: ids.boss,
   prenom: "Sam",
-  now: () => new Date("2026-11-26T12:00:00Z"),
+  now: () => new Date(`${TODAY}T12:00:00Z`), // midi du jour réel : la base ne regarde que les derniers jours
   accelSeconds: 30,
   stepSeconds: 20,
   pushToDevice: false,
@@ -120,7 +122,7 @@ describe("mode test : les tests qui utilisent la base passent sur un système sa
     const r = await testBilan(makeCtx({ pushToDevice: true }));
     expect(failing(r)).toEqual([]);
     expect(r.status).toBe("ok");
-    expect(pushed.some((p) => p.url.startsWith("/bilan?j=2026-11-26&e=soir"))).toBe(true);
+    expect(pushed.some((p) => p.url.startsWith(`/bilan?j=${TODAY}&e=soir`))).toBe(true);
   });
   it("9. transmission : arrivée, acceptation, refus, sans réponse, toute l'équipe", async () => {
     const r = await testTransfer(makeCtx());

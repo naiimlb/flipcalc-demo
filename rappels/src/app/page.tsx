@@ -174,6 +174,12 @@ function MyTasks() {
           </p>
           <Link href="/planning" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">📅 Mon planning</Link>
         </section>
+        {afterNight && plan.length > 0 && (
+          <details className="mt-4 rounded-3xl bg-white p-4 shadow-card">
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-extrabold uppercase tracking-wide">Tes tâches de ce service ({plan.length})</summary>
+            <div className="mt-3">{listOf(plan)}</div>
+          </details>
+        )}
         {closedPlan.length > 0 && (
           <details className="mt-4 rounded-3xl bg-white p-4 shadow-card">
             <summary className="min-h-11 cursor-pointer content-center text-sm font-extrabold uppercase tracking-wide">Revoir les tâches du service ({closedPlan.length})</summary>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Header } from "@/components/Header";
 import { NotifSettings } from "@/components/NotifSettings";
+import { PaySettingsCard } from "@/components/PaySettingsCard";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
 import { Switch } from "@/components/Switch";
@@ -127,6 +128,8 @@ export default function SettingsPage() {
             <p className="mt-3 text-xs text-mute">Relève entre les équipes : {formatMinutes(settings.handover)} (choisie par le responsable).</p>
           </section>
         )}
+
+        <PaySettingsCard uid={profile.id} />
 
         <section className={card}>
           <h2 className={h2}>Mes rappels</h2>
