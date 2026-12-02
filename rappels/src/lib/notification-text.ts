@@ -12,6 +12,7 @@ export function buildNotification(task: Task, serviceLabel?: string): Notificati
 
 /** Texte d'un rappel précis d'une série (`ext` = minutes étendues du créneau). */
 export function buildSlotNotification(task: Task, ext: number): NotificationContent {
+  if (task.noTime) return { title: `⏰ ${task.title}`, body: `À faire dans la journée · ${task.category} — touche pour l'ouvrir.` };
   const diff = sortKey(task.time) - ext; // > 0 : avant l'heure, 0 : à l'heure, < 0 : après
   const lead = diff > 0 ? `dans ${diff} min, prépare-toi !` : diff === 0 ? "c'est l'heure !" : `toujours à faire (depuis ${-diff} min) !`;
   return { title: `⏰ ${task.title}`, body: `${formatTime(task.time)} · ${task.category} — ${lead}` };

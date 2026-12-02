@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { IntInput } from "@/components/NumInput";
 import { getSupabase } from "@/lib/supabase";
 import { useAppState } from "@/lib/store";
-import { dateKey, formatTime, serviceDate } from "@/lib/service";
+import { dateKey, serviceDate, timeLabel } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 import { pushTest } from "@/lib/testmode/api";
 import { msToParisLocal, parisLocalToMs, readSimulated, setSimulated, testNow } from "@/lib/testmode/clock";
 import { loadDiagnostics, type Diag, type Status } from "@/lib/testmode/diagnostics";
+import { simulationItems, testMissions } from "@/lib/testmode/suite-missions";
 import { buildReport, runAll, runOne, TESTS } from "@/lib/testmode/runner";
 import type { Task } from "@/lib/types";
 import type { Ctx, TestResult } from "@/lib/testmode/types";
@@ -103,6 +104,40 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
     push: (target, items) => pushTest(sb, target, items),
     say: (text) => setSays((s) => ({ ...s, [id]: text })),
   });
+
+  // Missions (tests) : un rappel de test, une simulation accélérée « toutes les 30 min », et la vérification « rien d'autre qu'un rappel ».
+  const [mSay, setMSay] = useState("");
+  const [simulating, setSimulating] = useState(false);
+  const [isolation, setIsolation] = useState<{ ok: boolean; text: string } | null>(null);
+  const stopSim = useRef(false);
+
+  async function sendMissionTest(target: "self" | "test") {
+    setMSay("Envoi…");
+    const r = await pushTest(sb, target, [{ title: "Tour de table", body: "Passe voir chaque table. Ceci est un test.", url: "/mission/test", tag: "mission:test" }]);
+    setMSay(r.ok ? `Rappel de mission envoyé (${r.sent} appareil${(r.sent ?? 0) > 1 ? "s" : ""}). Touche-le : une page avec un seul bouton « OK » s'ouvre.` : (r.error ?? "Aucun envoi."));
+  }
+  async function simulateMission() {
+    const items = simulationItems(undefined, "jour", 1110);
+    stopSim.current = false;
+    setSimulating(true);
+    for (const [i, it] of items.entries()) {
+      if (stopSim.current) break;
+      setMSay(`Rappel ${i + 1}/${items.length} · il est ${it.time} (simulé)`);
+      const r = await pushTest(sb, "self", [{ title: it.title, body: `${it.time} · ${it.body}`, url: "/mission/test", tag: `mission:test:${i}` }]);
+      if (!r.ok) {
+        setMSay(r.error ?? "Envoi impossible.");
+        break;
+      }
+      if (i < items.length - 1) await new Promise((res) => setTimeout(res, Math.max(3, settings.step) * 1000));
+    }
+    setSimulating(false);
+    if (!stopSim.current) setMSay((t) => `${t} · terminé.`);
+  }
+  async function checkMissions() {
+    setIsolation(null);
+    const r = await testMissions(makeCtx("missions"));
+    setIsolation({ ok: r.status === "ok", text: r.detail });
+  }
 
   async function runTest(id: string) {
     const def = TESTS.find((t) => t.id === id)!;
@@ -297,8 +332,28 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
         )}
       </section>
 
+      <section className={card} aria-label="Missions">
+        <h2 className={h2}>Missions 🔔</h2>
+        <p className="mb-3 text-[13px] text-mute">Une mission n&apos;est qu&apos;un rappel : ni case, ni relance de 5 min, ni bilan. Les envois partent vers tes appareils (ou le compte de test), jamais vers tes collègues. Rien n&apos;est créé.</p>
+        <div className="space-y-3">
+          <button type="button" disabled={simulating} onClick={() => void sendMissionTest("self")} className={`${primary} w-full`}>🔔 Envoyer un rappel de mission de test</button>
+          {status?.test_user && (
+            <button type="button" disabled={simulating} onClick={() => void sendMissionTest("test")} className={`${secondary} w-full`}>Envoyer au compte de test ({status.test_user.prenom})</button>
+          )}
+          {simulating ? (
+            <button type="button" onClick={() => { stopSim.current = true; }} className={`${secondary} w-full`}>⏹️ Arrêter la simulation</button>
+          ) : (
+            <button type="button" onClick={() => void simulateMission()} className={`${secondary} w-full`}>⏩ Simuler « toutes les 30 min » (accéléré)</button>
+          )}
+          <p className="text-[12px] text-mute">Simulation : « Tour de table » de 12h à 18h, un rappel toutes les {Math.max(3, settings.step)} s au lieu de 30 min (13 rappels). Règle le rythme avec « Pas du planificateur simulé ».</p>
+          <button type="button" disabled={simulating} onClick={() => void checkMissions()} className={`${secondary} w-full`}>✅ Vérifier : aucune case, relance ni bilan</button>
+        </div>
+        {mSay && <p role="status" className="mt-3 rounded-2xl bg-pink-soft px-3 py-2 text-[14px] font-bold text-pink-deep">{mSay}</p>}
+        {isolation && <p role="status" className={`mt-3 rounded-2xl px-3 py-2 text-[14px] font-bold ${isolation.ok ? "bg-[#dcfce7] text-[#166534]" : "bg-[#fee2e2] text-[#991b1b]"}`}>{isolation.ok ? "✓ " : "✗ "}{isolation.text}</p>}
+      </section>
+
       <section aria-label="Les tests" className="mb-4">
-        <h2 className={`${h2} px-1`}>Les 13 tests</h2>
+        <h2 className={`${h2} px-1`}>Les 14 tests</h2>
         <ul className="space-y-3">
           {TESTS.map((t) => {
             const r = results[t.id];
@@ -376,7 +431,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
             {testTasks.map((t) => (
               <li key={t.id}>
                 <Link href={`/taches/${t.id}?j=${dateKey(serviceDate(testNow()))}`} className="flex min-h-12 items-center gap-3 rounded-xl bg-canvas px-3 py-2 text-[14px] font-semibold">
-                  <span className="font-extrabold tabular-nums text-pink-deep">{formatTime(t.time)}</span>
+                  <span className="font-extrabold tabular-nums text-pink-deep">{timeLabel(t)}</span>
                   <span className="min-w-0 flex-1 truncate">{t.title}</span>
                 </Link>
               </li>

@@ -84,7 +84,7 @@ export default function SettingsPage() {
             <section className={card}>
               <h2 className={h2}>Gérer le service</h2>
               <p className="mb-3 text-sm text-mute">Toi seul(e) crées les tâches. Elles arrivent aux caissiers selon leur planning.</p>
-              <Link href="/taches" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">Les tâches</Link>
+              <Link href="/taches" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">Tâches et missions</Link>
               <Link href="/equipe" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📅 Planning équipe</Link>
               <Link href="/planning" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Mon planning (je travaille aussi)</Link>
               <Link href="/suivi" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>

@@ -18,6 +18,9 @@ export type TaskRow = {
   until_done: boolean;
   paused: boolean;
   note: string | null;
+  no_time?: boolean;
+  remind_from?: string | null;
+  max_reminders?: number | null;
   share_mode?: string | null;
   target_user?: string | null;
   archived?: boolean;
@@ -38,7 +41,10 @@ export function rowToTask(r: TaskRow): Task {
     ...(r.once_date ? { date: r.once_date } : {}),
     team: (r.team === "jour" || r.team === "soir" ? r.team : "both") as TeamPref,
     remind: r.remind,
-    ...(r.repeat_every && r.end_time ? { repeatEvery: r.repeat_every, endTime: r.end_time } : {}),
+    ...(r.repeat_every ? { repeatEvery: r.repeat_every, ...(r.end_time ? { endTime: r.end_time } : {}) } : {}),
+    ...(r.no_time ? { noTime: true } : {}),
+    ...(r.no_time && r.remind_from ? { remindFrom: r.remind_from } : {}),
+    ...(r.max_reminders ? { maxReminders: r.max_reminders } : {}),
     untilDone: r.until_done !== false,
     paused: r.paused === true,
     ...(r.note ? { note: r.note } : {}),
@@ -81,8 +87,11 @@ export function taskToFields(t: Task) {
     once_date: t.date ?? null,
     team: t.team,
     remind: t.remind,
-    repeat_every: t.repeatEvery && t.endTime ? t.repeatEvery : null,
+    repeat_every: t.repeatEvery ?? null,
     end_time: t.repeatEvery && t.endTime ? t.endTime : null,
+    no_time: t.noTime === true,
+    remind_from: t.noTime && t.remindFrom ? t.remindFrom : null,
+    max_reminders: t.maxReminders ?? null,
     until_done: t.untilDone,
     paused: t.paused,
     note: t.note ?? null,

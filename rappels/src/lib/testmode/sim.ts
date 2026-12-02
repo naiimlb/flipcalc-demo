@@ -7,6 +7,7 @@ export type SentMessage = { at: Date; userId: string; payload: PushPayload };
 
 export function makeSim(targets: Target[]) {
   const claimed = new Set<string>();
+  const missionClaimed = new Set<string>();
   const bilans = new Set<string>();
   const sent: SentMessage[] = [];
   let current = new Date();
@@ -17,6 +18,13 @@ export function makeSim(targets: Target[]) {
       const k = `${userId}|${taskId}|${day}|${slot}`;
       if (claimed.has(k)) return false;
       claimed.add(k);
+      return true;
+    },
+    // Verrou anti-doublon des missions : une table À PART des tâches (aucun suivi, aucune relance).
+    missionClaim: async (userId, missionId, day, slot) => {
+      const k = `${userId}|${missionId}|${day}|${slot}`;
+      if (missionClaimed.has(k)) return false;
+      missionClaimed.add(k);
       return true;
     },
     removeSubscription: async () => undefined,
@@ -37,6 +45,10 @@ export function makeSim(targets: Target[]) {
   return {
     sent,
     db,
+    /** Créneaux de TÂCHES et de bilans réservés (les missions n'y touchent jamais) et créneaux de missions réservés. */
+    claimed,
+    bilans,
+    missionClaimed,
     /** Un passage du planificateur à l'instant `at`. */
     async tick(at: Date): Promise<TickResult> {
       current = at;

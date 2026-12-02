@@ -8,7 +8,7 @@ import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
 import { doneKey } from "@/lib/db-map";
-import { claimedByOther, dateKey, formatServiceDate, formatTime, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL, visiblePlan } from "@/lib/service";
+import { claimedByOther, dateKey, formatServiceDate, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, visiblePlan } from "@/lib/service";
 import { occAct } from "@/lib/sharing";
 import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask, declineTask, setTaskDone } from "@/lib/task-actions";
@@ -194,7 +194,7 @@ function TaskDetail({ id }: { id: string }) {
 
       <div className="rounded-3xl bg-white p-5 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-3xl font-extrabold tabular-nums text-pink-deep">{formatTime(task.time)}</span>
+          <span className="text-3xl font-extrabold tabular-nums text-pink-deep">{timeLabel(task)}</span>
           {task.isTest && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🧪 Test</span>}
           {task.transferOnly && incoming && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise par {incoming.fromPrenom}</span>}
         </div>

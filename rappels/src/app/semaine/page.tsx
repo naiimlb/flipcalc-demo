@@ -5,7 +5,7 @@ import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { TeamBadge } from "@/components/TeamBadge";
-import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, formatTime, serviceDate, visiblePlan, weekdayIndex } from "@/lib/service";
+import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, serviceDate, timeLabel, visiblePlan, weekdayIndex } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
 import { CATEGORY_EMOJI } from "@/lib/types";
 
@@ -65,7 +65,7 @@ function Week() {
                       <li key={p.key}>
                         <Link href={`/tache/${p.task.id}`} className="flex min-h-12 items-center gap-3 py-2">
                           <span className={`w-14 shrink-0 text-base font-extrabold tabular-nums ${done ? "text-mute" : "text-pink-deep"}`}>
-                            {formatTime(p.task.time)}
+                            {timeLabel(p.task)}
                           </span>
                           <span className={`min-w-0 flex-1 text-[15px] font-semibold leading-snug ${done ? "text-mute line-through" : ""}`}>
                             {p.task.title}

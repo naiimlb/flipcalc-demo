@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { doneKey, rowToTask, type DoneRow, type TaskRow } from "@/lib/db-map";
 import type { PlanLetter } from "@/lib/service";
+import { rowToMission, type MissionRow } from "@/lib/mission-map";
 import type { BilanReminder, ManagerSummary, Notice, Target, TickDb } from "./push-tick";
 
 type SubRow = { user_id: string; endpoint: string; p256dh: string; auth_key: string };
@@ -44,6 +45,8 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
   return {
     async loadTargets(serviceDates) {
       const d = await rpc<TickData>("push_tick_data", { p_dates: serviceDates });
+      // Les missions (rappels sans case à cocher) : si la migration n'est pas encore collée, on continue sans elles (les tâches ne doivent jamais s'arrêter).
+      const missions = await rpc<MissionRow[]>("push_missions", {}).then((rows) => (rows ?? []).map(rowToMission), () => []);
       const muted = new Set(d.settings.filter((s) => !s.notify).map((s) => s.user_id));
       const schedule = new Map(d.settings.map((s) => [s.user_id, s.schedule]));
       const globalHandover = d.handover === 1080 ? 1080 : 1110; // la relève est un réglage du responsable, le même pour tous
@@ -52,7 +55,7 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const byUser = new Map<string, Target>();
       for (const s of d.subs) {
         if (muted.has(s.user_id)) continue;
-        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], done: new Set(), claims: new Map(), outcomes: new Map(), handover: globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
+        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions, done: new Set(), claims: new Map(), outcomes: new Map(), handover: globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
         byUser.get(s.user_id)!.subs.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key });
       }
       for (const t of d.tasks) {
@@ -75,6 +78,7 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       return [...byUser.values()];
     },
     claim: (userId, taskId, serviceDate, slotAtIso) => rpc<boolean>("push_claim", { p_user: userId, p_task: taskId, p_date: serviceDate, p_slot: slotAtIso }),
+    missionClaim: (userId, missionId, serviceDate, slotAtIso) => rpc<boolean>("push_mission_claim", { p_user: userId, p_mission: missionId, p_date: serviceDate, p_slot: slotAtIso }),
     async removeSubscription(endpoint) {
       await rpc("push_remove_sub", { p_endpoint: endpoint });
     },

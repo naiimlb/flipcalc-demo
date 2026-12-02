@@ -1,8 +1,9 @@
 import { clickTest, guarded, testBilan, testDetailPage, testNotification, testPostpone, testRelance, testSession, testSharing, testTransfer } from "./suite-db";
+import { testMissions } from "./suite-missions";
 import { testCalculator, testClock, testRepeated, testServiceDay } from "./suite-pure";
 import { skip, type Ctx, type TestDef, type TestResult } from "./types";
 
-// Les 13 tests, dans l'ordre. Les tests « manuels » (toucher une notification) ne sont pas lancés par « Lancer tous les tests ».
+// Les 14 tests, dans l'ordre. Les tests « manuels » (toucher une notification) ne sont pas lancés par « Lancer tous les tests ».
 export const TESTS: TestDef[] = [
   { id: "notif", n: 1, title: "Notification de test", hint: "Envoie une notification à cet appareil.", run: (c) => guarded(() => testNotification(c)) },
   { id: "click-closed", n: 2, title: "Ouverture au clic : app fermée", hint: "Envoie la notification d'une tâche de test ; appuie dessus app fermée.", manual: true, run: (c) => guarded(() => clickTest("closed")(c)) },
@@ -19,6 +20,7 @@ export const TESTS: TestDef[] = [
   { id: "service", n: 11, title: "Journée de service 11h–2h", hint: "Minuit, relèves, heure d'été et d'hiver.", run: (c) => guarded(() => testServiceDay(c)) },
   { id: "session", n: 12, title: "Session persistante", hint: "Session valide, refresh du jeton, expiration.", run: (c) => guarded(() => testSession(c)) },
   { id: "clock", n: 13, title: "Simulateur d'horloge", hint: "Déclenche une fin de service à l'heure simulée.", run: (c) => guarded(() => testClock(c)) },
+  { id: "missions", n: 14, title: "Missions : rappels sans suivi", hint: "Ni case, ni relance 5 min, ni bilan ; planning et service respectés.", run: (c) => guarded(() => testMissions(c)) },
 ];
 
 export type RunState = Record<string, TestResult | "running">;

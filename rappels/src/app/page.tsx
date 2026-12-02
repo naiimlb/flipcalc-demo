@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { InstallHint } from "@/components/InstallHint";
+import { MyMissions } from "@/components/MyMissions";
 import { ServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
@@ -97,9 +98,10 @@ function MyTasks() {
   // Refusées, transmises ou abandonnées : grisées, elles ne comptent ni dans la progression ni dans les retards.
   const mine = plan.filter((p) => !takenBy(p.key) && !state.outcomes[p.key]);
   const doneCount = mine.filter((p) => state.done[p.key]).length;
-  const lateCount = mine.filter((p) => !state.done[p.key] && p.at.getTime() < nowMs).length;
+  const lateCount = mine.filter((p) => !p.task.noTime && !state.done[p.key] && p.at.getTime() < nowMs).length; // « Dans la journée » n'est jamais en retard
   const percent = mine.length ? Math.round((doneCount / mine.length) * 100) : 0;
   const firstAfterMidnightOf = (items: typeof plan) => items.findIndex((p) => p.afterMidnight);
+  const firstNoTimeOf = (items: typeof plan) => items.findIndex((p) => p.task.noTime); // les tâches sans heure viennent en dernier
 
   // Fin de MON service : le bilan s'enregistre tout seul et l'écran passe en mode repos jusqu'à mon prochain jour de travail.
   //  - équipe Jour : après la relève ; - équipe Soir (fin à 2h, la journée bascule) : tant que mon prochain service n'a pas commencé.
@@ -133,12 +135,18 @@ function MyTasks() {
   const listOf = (items: typeof plan) => (
     <ul ref={flipRef} className="space-y-3">
       {items.map((p, i) => {
-        const late = live && !p.task.transferOnly ? nowMs - p.at.getTime() : 0;
+        const late = live && !p.task.transferOnly && !p.task.noTime ? nowMs - p.at.getTime() : 0;
         return (
           <Fragment key={p.key}>
             {i === firstAfterMidnightOf(items) && (
               <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
                 <span className="h-px flex-1 bg-line" />🌙 Après minuit
+                <span className="h-px flex-1 bg-line" />
+              </li>
+            )}
+            {i === firstNoTimeOf(items) && (
+              <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
+                <span className="h-px flex-1 bg-line" />🕐 Dans la journée
                 <span className="h-px flex-1 bg-line" />
               </li>
             )}
@@ -250,6 +258,7 @@ function MyTasks() {
       ) : (
         listOf(plan)
       )}
+      <MyMissions />
     </>
   );
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatDuration, formatTime, frequencyLabel, type PlannedTask } from "@/lib/service";
+import { formatDuration, frequencyLabel, timeLabel, type PlannedTask } from "@/lib/service";
 import { CATEGORY_EMOJI } from "@/lib/types";
 import { useReverted } from "@/lib/revert";
 
@@ -74,7 +74,7 @@ export function TaskRow({ planned: { task, afterMidnight, key }, done, lateBy, o
         <Link href={`/taches/${task.id}?j=${date}`} className="min-w-0 flex-1 py-1" aria-label={`Ouvrir : ${task.title}`}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`text-xl font-extrabold tabular-nums ${late ? "text-white" : done ? "text-mute" : "text-pink-deep"}`}>
-              {formatTime(task.time)}
+              {timeLabel(task)}
             </span>
             {afterMidnight && (
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${late ? "bg-white/25" : "bg-ink text-white"}`}>🌙 nuit</span>

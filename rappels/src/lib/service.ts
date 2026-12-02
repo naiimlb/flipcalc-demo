@@ -106,6 +106,9 @@ export function sortKey(time: string): number {
   return m < SERVICE_END ? m + 24 * 60 : m;
 }
 
+/** Ce qu'on affiche à la place de l'heure d'une tâche : « 12h00 », ou « Dans la journée » quand elle n'a pas d'heure précise. */
+export const timeLabel = (t: Pick<Task, "time" | "noTime">) => (t.noTime ? "Dans la journée" : formatTime(t.time));
+
 export function formatTime(time: string): string {
   const [h = "0", m = "00"] = time.split(":");
   return `${h.padStart(2, "0")}h${m.padStart(2, "0")}`;
@@ -182,6 +185,9 @@ export function isOutsideService(time: string): boolean {
   return m >= SERVICE_END && m < PREP_START;
 }
 
+/** Clé de tri d'une tâche dans la journée : celles qui ont une heure d'abord, puis « Dans la journée ». */
+export const planSortKey = (t: Pick<Task, "time" | "noTime">) => (t.noTime ? 100_000 : sortKey(t.time));
+
 export type PlannedTask = {
   task: Task;
   at: Date;
@@ -210,9 +216,9 @@ export function planForService(tasks: Task[], sDate: Date, transferIn?: Readonly
       task,
       at: occurrenceAt(task, sDate),
       key: `${task.id}@${key}`,
-      afterMidnight: isAfterMidnight(task.time),
+      afterMidnight: !task.noTime && isAfterMidnight(task.time),
     }))
-    .sort((a, b) => sortKey(a.task.time) - sortKey(b.task.time) || a.task.title.localeCompare(b.task.title, "fr"));
+    .sort((a, b) => planSortKey(a.task) - planSortKey(b.task) || a.task.title.localeCompare(b.task.title, "fr"));
 }
 
 /**
@@ -288,28 +294,48 @@ export function slotInstant(sDate: Date, ext: number): Date {
 }
 
 export type Slot = { at: Date; ext: number };
+/** Contexte d'un caissier : son équipe ce jour-là (pour « Dans la journée » et pour les rappels sans heure de fin) et la relève. */
+export type SlotCtx = { team?: Team | null; handover?: number };
+
+/** Début des rappels d'une tâche sans heure : l'heure choisie, sinon le début de service du caissier (11h, ou la relève pour le Soir). */
+function noTimeStartExt(task: Task, ctx?: SlotCtx): number {
+  if (task.remindFrom) return sortKey(task.remindFrom);
+  const team: Team = ctx?.team ?? (task.team === "soir" ? "soir" : "jour");
+  return teamStartExt(team, ctx?.handover ?? DEFAULT_HANDOVER);
+}
+
+/** Dernière minute possible d'un rappel sans heure de fin : la fin de l'équipe (relève pour le Jour, 2h pour le Soir). */
+function openEndExt(task: Task, ctx?: SlotCtx): number {
+  const team: Team = ctx?.team ?? (task.team === "jour" ? "jour" : "soir");
+  return teamEndExt(team, ctx?.handover ?? DEFAULT_HANDOVER);
+}
 
 /**
- * Tous les rappels d'une tâche pour la journée de service `sDate` : le premier à (heure − avance), puis toutes les
- * `repeatEvery` minutes jusqu'à l'heure de fin. Les répétitions peuvent passer minuit (l'heure de fin 01h00 est
- * après 23h00). Calcul à l'heure de Paris : les créneaux de 11h à 2h ne croisent jamais le changement d'heure.
+ * Tous les rappels d'une tâche pour la journée de service `sDate` : le premier à (heure − avance) — ou, pour une tâche
+ * « Dans la journée », à l'heure de début choisie ou au début de service du caissier — puis toutes les `repeatEvery`
+ * minutes jusqu'à l'heure de fin (sans heure de fin : jusqu'à la fin de l'équipe), au plus `maxReminders` rappels.
+ * Les répétitions peuvent passer minuit. Calcul à l'heure de Paris : les créneaux de 11h à 2h ne croisent jamais le changement d'heure.
  */
-export function notificationSlots(task: Task, sDate: Date): Slot[] {
-  const first = sortKey(task.time) - task.remind;
+export function notificationSlots(task: Task, sDate: Date, ctx?: SlotCtx): Slot[] {
+  const first = task.noTime ? noTimeStartExt(task, ctx) : sortKey(task.time) - task.remind;
   const exts = [first];
-  if (task.repeatEvery && task.endTime && task.repeatEvery >= 5) {
-    const end = sortKey(task.endTime);
+  if (task.repeatEvery && task.repeatEvery >= 5) {
+    const end = task.endTime ? sortKey(task.endTime) : openEndExt(task, ctx);
     for (let m = first + task.repeatEvery; m <= end && exts.length < MAX_SLOTS; m += task.repeatEvery) exts.push(m);
   }
-  return exts.map((ext) => ({ ext, at: slotInstant(sDate, ext) }));
+  const capped = task.maxReminders && task.maxReminders > 0 ? exts.slice(0, task.maxReminders) : exts;
+  return capped.map((ext) => ({ ext, at: slotInstant(sDate, ext) }));
 }
 
 /** Erreur de saisie de la fréquence (null si tout va bien). */
-export function validateFrequency(task: Pick<Task, "time" | "repeatEvery" | "endTime">): string | null {
+export function validateFrequency(task: Pick<Task, "time" | "noTime" | "remindFrom" | "repeatEvery" | "endTime" | "maxReminders">): string | null {
+  if (task.maxReminders !== undefined && (!Number.isInteger(task.maxReminders) || task.maxReminders < 1 || task.maxReminders > 100)) return "Le nombre maximum de rappels va de 1 à 100.";
   if (!task.repeatEvery) return null;
   if (!Number.isInteger(task.repeatEvery) || task.repeatEvery < 5 || task.repeatEvery > 720) return "Choisis un intervalle entre 5 et 720 minutes.";
-  if (!task.endTime) return "Choisis l'heure de fin des rappels.";
-  if (sortKey(task.endTime) <= sortKey(task.time)) return "L'heure de fin doit être après l'heure de début.";
+  if (task.endTime) {
+    const start = task.noTime ? (task.remindFrom ? sortKey(task.remindFrom) : null) : sortKey(task.time);
+    if (start !== null && sortKey(task.endTime) <= start) return task.noTime ? "L'heure de fin doit être après le début des rappels." : "L'heure de fin doit être après l'heure de début.";
+  }
   return null;
 }
 
@@ -321,20 +347,25 @@ function everyLabel(min: number): string {
 
 /** Résumé en français affiché dans le formulaire : « Tu seras notifié toutes les 30 min, de 11h00 à 18h00… ». */
 export function describeFrequency(task: Task): string {
-  const lead = task.remind > 0 ? ` (premier rappel ${task.remind} min avant)` : "";
-  if (!task.repeatEvery || !task.endTime) {
+  const lead = task.remind > 0 && !task.noTime ? ` (premier rappel ${task.remind} min avant)` : "";
+  if (!task.repeatEvery) {
+    if (task.noTime) return task.remindFrom ? `Tu seras notifié une seule fois, à ${formatTime(task.remindFrom)}.` : "Tu seras notifié une seule fois, au début de ton service.";
     return task.remind > 0
       ? `Tu seras notifié une seule fois, ${task.remind} min avant (à ${formatMinutes(sortKey(task.time) - task.remind)}).`
       : `Tu seras notifié une seule fois, à ${formatTime(task.time)}.`;
   }
   const n = notificationSlots(task, new Date(Date.UTC(2026, 0, 5))).length;
   const stop = task.untilDone ? ", jusqu'à ce que tu coches la tâche" : "";
-  return `Tu seras notifié ${everyLabel(task.repeatEvery)}, de ${formatTime(task.time)} à ${formatTime(task.endTime)}${lead} : ${n} rappel${n > 1 ? "s" : ""} au plus${stop}.`;
+  const from = task.noTime ? (task.remindFrom ? ` à partir de ${formatTime(task.remindFrom)}` : " dès le début de ton service") : `, de ${formatTime(task.time)}`;
+  const to = task.endTime ? ` ${task.noTime ? "jusqu'à" : "à"} ${formatTime(task.endTime)}` : "";
+  const max = task.maxReminders ? `, ${task.maxReminders} rappel${task.maxReminders > 1 ? "s" : ""} au maximum` : "";
+  return `Tu seras notifié ${everyLabel(task.repeatEvery)}${from}${to}${lead}${max}${task.endTime || task.maxReminders ? ` : ${n} rappel${n > 1 ? "s" : ""} au plus` : ""}${stop}.`;
 }
 
 /** Libellé court de la fréquence (listes). */
 export function frequencyLabel(task: Task): string {
-  if (task.repeatEvery && task.endTime) return `${everyLabel(task.repeatEvery)} jusqu'à ${formatTime(task.endTime)}`;
+  if (task.repeatEvery) return task.endTime ? `${everyLabel(task.repeatEvery)} jusqu'à ${formatTime(task.endTime)}` : everyLabel(task.repeatEvery);
+  if (task.noTime) return task.remindFrom ? `à ${formatTime(task.remindFrom)}` : "au début du service";
   return task.remind > 0 ? `${task.remind} min avant` : "à l'heure";
 }
 

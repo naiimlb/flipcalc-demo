@@ -15,7 +15,7 @@ export type SyncOps = {
   profileChanged: boolean;
 };
 
-const sig = (t: Task) => JSON.stringify([t.title, t.category, t.time, t.days, t.date ?? null, t.team, t.remind, t.repeatEvery ?? null, t.endTime ?? null, t.untilDone, t.paused, t.note ?? null, t.shareMode ?? "each", t.targetUser ?? null]);
+const sig = (t: Task) => JSON.stringify([t.title, t.category, t.time, t.days, t.date ?? null, t.team, t.remind, t.repeatEvery ?? null, t.endTime ?? null, t.untilDone, t.paused, t.note ?? null, t.shareMode ?? "each", t.targetUser ?? null, t.noTime ?? false, t.remindFrom ?? null, t.maxReminders ?? null]);
 
 export function diffState(prev: AppState, next: AppState): SyncOps {
   // Seul le RESPONSABLE écrit des tâches (la base le refuse aussi à tout autre) : pour un caissier, elles sont en lecture seule.

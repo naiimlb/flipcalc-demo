@@ -185,7 +185,7 @@ describe("tâches libres, fréquence des rappels, pause", () => {
   it("accepte une répétition avec fenêtre, refuse les valeurs invalides", async () => {
     await as(ids.boss, async () => {
       await ins("repeat_every, end_time, until_done", "30, '18:00', true");
-      expect(await fails(() => ins("repeat_every", "30"))).toBe(true); // répétition sans heure de fin
+      await ins("repeat_every", "30"); // sans heure de fin : accepté (les rappels durent jusqu'à la fin de l'équipe)
       expect(await fails(() => ins("repeat_every, end_time", "2, '18:00'"))).toBe(true); // trop fréquent (min 5)
       expect(await fails(() => ins("repeat_every, end_time", "1000, '18:00'"))).toBe(true);
       expect(await fails(() => ins("repeat_every, end_time", "30, '25:00'"))).toBe(true);

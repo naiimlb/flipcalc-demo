@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useFlip } from "@/lib/flip";
 import { cssMs } from "@/lib/splash";
 import { Header } from "@/components/Header";
+import { MissionsList } from "@/components/MissionsList";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { describeTask } from "@/lib/describe";
-import { DAY_SHORT, formatTime, frequencyLabel, TEAM_LABEL } from "@/lib/service";
+import { DAY_SHORT, frequencyLabel, planSortKey, TEAM_LABEL, timeLabel } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import { CATEGORY_EMOJI, type Task } from "@/lib/types";
@@ -31,7 +32,7 @@ function TasksList() {
   const flipRef = useFlip<HTMLUListElement>();
   if (!state) return <Skeleton />;
 
-  const sorted = [...state.tasks].sort((a, b) => Number(a.paused) - Number(b.paused) || a.time.localeCompare(b.time) || a.title.localeCompare(b.title, "fr"));
+  const sorted = [...state.tasks].sort((a, b) => Number(a.paused) - Number(b.paused) || planSortKey(a) - planSortKey(b) || a.title.localeCompare(b.title, "fr"));
   const cashierName = (t: Task) => (t.targetUser ? "un caissier précis" : null);
 
   const togglePause = (id: string) => void updateState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, paused: !t.paused } : t)) }));
@@ -55,12 +56,11 @@ function TasksList() {
 
   return (
     <>
-      <Header title="Les tâches" />
-      <p className="-mt-2 mb-4 text-sm font-medium text-mute">
-        Toi seul(e) crées et modifies les tâches. Elles arrivent aux caissiers selon leur planning.
+      <p className="mb-4 text-sm font-medium text-mute">
+        Ce qu&apos;il y a à faire, à cocher. Toi seul(e) les crées et les modifies : elles arrivent aux caissiers selon leur planning.
       </p>
       <Link href="/tache/nouvelle" className="mb-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-pink text-lg font-extrabold text-white shadow-pop">
-        <span aria-hidden className="text-3xl font-light leading-none">+</span> Nouvelle tâche
+        <span aria-hidden className="text-3xl font-light leading-none">+</span> Créer une tâche
       </Link>
 
       {sorted.length === 0 ? (
@@ -79,7 +79,7 @@ function TasksList() {
             >
               <Link href={`/tache/${t.id}`} className="block">
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="text-lg font-extrabold tabular-nums text-pink-deep">{formatTime(t.time)}</span>
+                  <span className="text-lg font-extrabold tabular-nums text-pink-deep">{timeLabel(t)}</span>
                   {t.paused && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-white">⏸️ En pause</span>}
                   {cashierName(t) && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🎯 {cashierName(t)}</span>}
                   {t.shareMode === "one" && !t.targetUser && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🙋 un seul</span>}
@@ -112,7 +112,7 @@ function TasksList() {
               <ul className="mt-3 space-y-2">
                 {state.archivedTasks.map((t) => (
                   <li key={t.id} className="rounded-2xl bg-white/70 p-3">
-                    <p className="font-bold">{formatTime(t.time)} · {t.title}</p>
+                    <p className="font-bold">{timeLabel(t)} · {t.title}</p>
                     <p className="text-[13px] text-mute">{describeTask(t)}</p>
                     <button type="button" onClick={() => duplicate(t)} className={`${small} mt-2`}>📄 En faire une nouvelle tâche</button>
                   </li>
@@ -126,10 +126,45 @@ function TasksList() {
   );
 }
 
+/** Deux sections, entièrement pilotées par le responsable : « Tâches » (à cocher) et « Missions » (rappels quotidiens, rien à cocher). */
+function TasksAndMissions() {
+  const params = useSearchParams();
+  const state = useAppState();
+  const [view, setView] = useState<"taches" | "missions">(params.get("v") === "missions" ? "missions" : "taches");
+  const pick = (v: "taches" | "missions") => {
+    setView(v);
+    try {
+      window.history.replaceState(null, "", v === "missions" ? "/taches?v=missions" : "/taches"); // on revient sur le bon onglet
+    } catch {
+      /* sans gravité */
+    }
+  };
+  const tab = (on: boolean) =>
+    `min-h-12 flex-1 rounded-full text-base font-extrabold transition-colors duration-[var(--dur-fast)] ${on ? "bg-pink text-white shadow-pop" : "text-ink"}`;
+  return (
+    <>
+      <Header title="Tâches et missions" />
+      <div role="tablist" aria-label="Tâches ou missions" className="mb-5 flex gap-1 rounded-full bg-white p-1 shadow-card">
+        <button type="button" role="tab" id="tab-taches" aria-selected={view === "taches"} aria-controls="panel-taches" onClick={() => pick("taches")} className={tab(view === "taches")}>
+          ✅ Tâches{state ? ` (${state.tasks.length})` : ""}
+        </button>
+        <button type="button" role="tab" id="tab-missions" aria-selected={view === "missions"} aria-controls="panel-missions" onClick={() => pick("missions")} className={tab(view === "missions")}>
+          🔔 Missions
+        </button>
+      </div>
+      <div role="tabpanel" id={view === "taches" ? "panel-taches" : "panel-missions"} aria-labelledby={view === "taches" ? "tab-taches" : "tab-missions"}>
+        {view === "taches" ? <TasksList /> : <MissionsList />}
+      </div>
+    </>
+  );
+}
+
 export default function TasksPage() {
   return (
     <ManagerOnly>
-      <TasksList />
+      <Suspense fallback={<Skeleton />}>
+        <TasksAndMissions />
+      </Suspense>
     </ManagerOnly>
   );
 }

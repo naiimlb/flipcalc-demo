@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { historyStatus, shiftOver } from "@/lib/bilan";
-import { addDays, dateKey, formatServiceDate, formatTime, planForService, serviceDate, visiblePlan } from "@/lib/service";
+import { addDays, dateKey, formatServiceDate, planForService, serviceDate, timeLabel, visiblePlan } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
 import { acceptedTransferKeys } from "@/lib/transfers";
 import { OCC_LABEL, type OccStatus } from "@/lib/types";
@@ -71,7 +71,7 @@ function History() {
                     <li key={p.key}>
                       <Link href={`/taches/${p.task.id}?j=${dateKey(d)}`} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-white p-3 shadow-card">
                         <span className="min-w-0">
-                          <span className="text-sm font-extrabold tabular-nums text-pink-deep">{formatTime(p.task.time)}</span>
+                          <span className="text-sm font-extrabold tabular-nums text-pink-deep">{timeLabel(p.task)}</span>
                           <span className="block truncate text-[16px] font-bold">{p.task.title}</span>
                           {state.outcomes[p.key]?.reason && <span className="block truncate text-[12px] text-mute">{state.outcomes[p.key]!.reason}</span>}
                         </span>

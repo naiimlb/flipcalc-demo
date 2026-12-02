@@ -22,8 +22,14 @@ export type Task = {
   remind: number;
   /** Répéter le rappel toutes les X minutes (absent = une seule fois). */
   repeatEvery?: number;
-  /** Fin de la fenêtre de répétition, "HH:MM" (obligatoire avec `repeatEvery`). */
+  /** Fin de la fenêtre de répétition, "HH:MM" (facultative : sans elle, les rappels durent jusqu'à la fin de l'équipe). */
   endTime?: string;
+  /** « Dans la journée » : pas d'heure précise (la tâche passe après celles qui ont une heure). `time` ne sert alors que de repère. */
+  noTime?: boolean;
+  /** Tâche sans heure : heure de début des rappels, "HH:MM" (absent = début de service du caissier). */
+  remindFrom?: string;
+  /** Nombre maximum de rappels pour une journée (absent = pas de plafond). */
+  maxReminders?: number;
   /** Les rappels s'arrêtent dès que la tâche est cochée. */
   untilDone: boolean;
   /** Tâche en pause : ni affichée, ni rappelée. */

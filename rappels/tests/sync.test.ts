@@ -101,9 +101,10 @@ describe("correspondance base ↔ app", () => {
     expect(r.archivedTasks.map((t) => t.id)).toEqual(["z"]);
   });
 
-  it("écrit la fréquence : répétition seulement si l'heure de fin existe", () => {
+  it("écrit la fréquence : l'heure de fin est facultative", () => {
     expect(taskToFields(task("a", { repeatEvery: 30, endTime: "18:00" }))).toMatchObject({ repeat_every: 30, end_time: "18:00", until_done: true, paused: false });
-    expect(taskToFields(task("a", { repeatEvery: 30 }))).toMatchObject({ repeat_every: null, end_time: null });
+    expect(taskToFields(task("a", { repeatEvery: 30 }))).toMatchObject({ repeat_every: 30, end_time: null }); // sans fin : jusqu'à la fin de l'équipe
+    expect(taskToFields(task("a", { endTime: "18:00" }))).toMatchObject({ repeat_every: null, end_time: null }); // une fin sans répétition n'est pas écrite
     expect(taskToFields(task("a"))).toMatchObject({ repeat_every: null, end_time: null });
   });
 

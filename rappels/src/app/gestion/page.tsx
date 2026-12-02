@@ -6,7 +6,7 @@ import { ManagerOnly } from "@/components/RoleGate";
 
 const ENTRIES = [
   { href: "/suivi", emoji: "📋", title: "Suivi du service", text: "Où en est chaque caissier, tâche par tâche." },
-  { href: "/taches", emoji: "✅", title: "Les tâches", text: "Créer, modifier, dupliquer, mettre en pause." },
+  { href: "/taches", emoji: "✅", title: "Tâches et missions", text: "Tâches à cocher, missions à rappeler. Créer, modifier, mettre en pause." },
   { href: "/equipe", emoji: "👥", title: "Planning équipe", text: "Qui travaille quand, et l'historique des changements." },
   { href: "/planning", emoji: "📅", title: "Mon planning", text: "Tes jours, Jour ou Soir : tes tâches en dépendent." },
   { href: "/semaine", emoji: "🗓️", title: "Ma semaine", text: "Tes tâches jour par jour." },

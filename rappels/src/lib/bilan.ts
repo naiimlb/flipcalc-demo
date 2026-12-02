@@ -29,6 +29,7 @@ export function pendingTasks(c: BilanInput, sDate: Date, team: Team): PlannedTas
     if (h && h !== c.uid) return false;
     if (c.transferIn.has(p.key) || p.task.transferOnly) return true;
     if (p.task.team !== "both" && p.task.team !== team) return false;
+    if (p.task.noTime) return true; // « Dans la journée » : pas de plage horaire, elle compte pour mon équipe
     const k = sortKey(p.task.time);
     return k >= from && k <= to;
   });

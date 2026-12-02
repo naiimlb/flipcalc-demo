@@ -22,13 +22,25 @@ export function whoText(t: Pick<Task, "team">, targetPrenom?: string): string {
 /**
  * Résumé clair de la tâche pour le responsable, qui change en direct dans le formulaire :
  * « Tous les jours, équipe soir, à 22h30. Rappel toutes les 30 min jusqu'à ce que ce soit fait. »
+ * Sans heure : « Aujourd'hui, sans heure précise, équipe Soir. Rappel toutes les 30 min jusqu'à ce que ce soit fait. »
+ * `today` (« AAAA-MM-JJ ») : une tâche prévue ce jour-là se dit « Aujourd'hui ».
  */
-export function describeTask(t: Pick<Task, "days" | "date" | "team" | "time" | "remind" | "repeatEvery" | "endTime" | "untilDone" | "shareMode">, targetPrenom?: string): string {
-  const head = `${whenText(t)}, ${whoText(t, targetPrenom)}, à ${formatTime(t.time)}.`;
+export function describeTask(
+  t: Pick<Task, "days" | "date" | "team" | "time" | "noTime" | "remindFrom" | "remind" | "repeatEvery" | "endTime" | "maxReminders" | "untilDone" | "shareMode">,
+  targetPrenom?: string,
+  today?: string,
+): string {
+  const when = today && t.date === today ? "Aujourd'hui" : whenText(t);
+  const head = t.noTime ? `${when}, sans heure précise, ${whoText(t, targetPrenom)}.` : `${when}, ${whoText(t, targetPrenom)}, à ${formatTime(t.time)}.`;
+  const max = t.maxReminders ? `${t.maxReminders} rappel${t.maxReminders > 1 ? "s" : ""} au maximum` : "";
   let freq: string;
-  if (t.repeatEvery && t.endTime) {
-    const stop = t.untilDone ? "jusqu'à ce que ce soit fait" : `jusqu'à ${formatTime(t.endTime)}`;
-    freq = `Rappel ${every(t.repeatEvery)} ${stop}${t.untilDone ? ` (au plus tard ${formatTime(t.endTime)})` : ""}.`;
+  if (t.repeatEvery) {
+    const stop = t.untilDone ? "jusqu'à ce que ce soit fait" : t.endTime ? `jusqu'à ${formatTime(t.endTime)}` : "jusqu'à la fin du service";
+    const notes = [t.untilDone && t.endTime ? `au plus tard ${formatTime(t.endTime)}` : "", max].filter(Boolean).join(", ");
+    const from = t.noTime && t.remindFrom ? ` à partir de ${formatTime(t.remindFrom)}` : "";
+    freq = `Rappel ${every(t.repeatEvery)}${from} ${stop}${notes ? ` (${notes})` : ""}.`;
+  } else if (t.noTime) {
+    freq = t.remindFrom ? `Un seul rappel, à ${formatTime(t.remindFrom)}.` : "Un seul rappel, au début du service.";
   } else {
     freq = t.remind > 0 ? `Un seul rappel, ${t.remind} min avant.` : "Un seul rappel, à l'heure.";
   }

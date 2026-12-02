@@ -89,7 +89,7 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
   const claimDates = [addDays(today, -1), today, addDays(today, 1)].map(dateKey);
   const planFrom = dateKey(addDays(today, -14));
   const [tasks, done, settings, handover, planRows, claims, outcomes, transfers, closures] = await Promise.all([
-    sb.from("tasks").select("id,user_id,assigned_by,title,category,at_time,days,once_date,team,remind,repeat_every,end_time,until_done,paused,note,share_mode,target_user,archived,is_test,created_at").order("created_at"),
+    sb.from("tasks").select("id,user_id,assigned_by,title,category,at_time,days,once_date,team,remind,repeat_every,end_time,until_done,paused,note,no_time,remind_from,max_reminders,share_mode,target_user,archived,is_test,created_at").order("created_at"),
     sb.from("task_done").select("task_id,service_date").gte("service_date", since),
     sb.from("settings").select("default_remind,notify,handover_min,schedule,bilan_lead_min,manager_notify").eq("user_id", profile.id).maybeSingle(),
     sb.rpc("get_handover"),

@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { IntInput } from "@/components/NumInput";
+import { TimeSelect } from "@/components/TimeSelect";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { describeTask } from "@/lib/describe";
 import {
+  addDays,
   DAY_LETTERS,
   DAY_LONG,
   DEFAULT_HANDOVER,
@@ -29,41 +31,15 @@ import { listCashiers } from "@/lib/team";
 import { showToast } from "@/lib/toast";
 import { CATEGORIES, CATEGORY_EMOJI, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
 
-// Heures proposées : de 10h (ouverture de caisse) à 01h55, la journée de service finit à 2h.
-const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
-const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 const TEAMS: TeamPref[] = ["jour", "soir", "both"];
 const EVERY = [15, 30, 45, 60];
 const LEADS = [0, 5, 10, 15, 30, 60];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-const pad = (n: number) => String(n).padStart(2, "0");
 
 const field = "w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink";
 const label = "mb-2 block text-sm font-extrabold uppercase tracking-wide";
 const chip = (on: boolean) =>
   `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
-
-/** Deux listes (heure / minutes) pour choisir une heure de la journée de service. */
-function TimeSelect({ legend, value, onChange }: { legend: string; value: string; onChange: (v: string) => void }) {
-  const [h = "11", m = "00"] = value.split(":");
-  // Une ancienne tâche peut avoir une heure hors des nouveaux horaires : on la garde sélectionnable.
-  const hours = HOURS.includes(Number(h)) ? HOURS : [...HOURS, Number(h)];
-  return (
-    <div className="flex items-center gap-2">
-      <select aria-label={`${legend} : heure`} value={Number(h)} onChange={(e) => onChange(`${pad(Number(e.target.value))}:${m}`)} className={field}>
-        {hours.map((x) => (
-          <option key={x} value={x}>{pad(x)} h</option>
-        ))}
-      </select>
-      <span className="text-2xl font-extrabold">:</span>
-      <select aria-label={`${legend} : minutes`} value={Number(m)} onChange={(e) => onChange(`${h}:${pad(Number(e.target.value))}`)} className={field}>
-        {MINUTES.map((x) => (
-          <option key={x} value={x}>{pad(x)}</option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 /**
  * Formulaire de tâche — réservé au RESPONSABLE (la base refuse toute création / modification venant d'un caissier).
@@ -74,6 +50,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
   const app = useAppState();
   const editing = !!initial;
   const [today] = useState(() => dateKey(serviceDate(new Date())));
+  const tomorrow = dateKey(addDays(parseDateKey(today), 1));
 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState<Category>(initial?.category ?? "Autre");
@@ -94,20 +71,27 @@ export function TaskForm({ initial }: { initial?: Task }) {
   const [mode, setMode] = useState<"date" | "repeat">(initial ? (initial.date ? "date" : "repeat") : "repeat");
   const [date, setDate] = useState(initial?.date ?? today);
   const [days, setDays] = useState<number[]>(initial?.days ?? ALL_DAYS);
-  const [time, setTime] = useState(initial?.time ?? "12:00");
+  // Heure précise OU « Dans la journée » (sans heure) : les rappels démarrent alors au début de service du caissier, ou à l'heure choisie.
+  const [noTime, setNoTime] = useState(initial?.noTime ?? false);
+  const [time, setTime] = useState(initial && !initial.noTime ? initial.time : "12:00");
+  const [startCustom, setStartCustom] = useState(!!initial?.remindFrom);
+  const [remindFrom, setRemindFrom] = useState(initial?.remindFrom ?? "12:00");
   // Fréquence des rappels.
   const [remind, setRemind] = useState(initial?.remind ?? (app?.settings.defaultRemind ?? 5));
   const [repeating, setRepeating] = useState(!!initial?.repeatEvery);
   const [every, setEvery] = useState(initial?.repeatEvery ?? 30);
   const [custom, setCustom] = useState(!!initial?.repeatEvery && !EVERY.includes(initial.repeatEvery));
+  const [hasEnd, setHasEnd] = useState(!!initial?.endTime);
   const [endTime, setEndTime] = useState(initial?.endTime ?? "18:00");
+  const [useMax, setUseMax] = useState(!!initial?.maxReminders);
+  const [maxN, setMaxN] = useState(initial?.maxReminders ?? 5);
   const [untilDone, setUntilDone] = useState(initial?.untilDone ?? true);
   const [error, setError] = useState("");
 
   const handover = app?.settings.handover ?? DEFAULT_HANDOVER;
-  const outside = isOutsideTeamRange(time, team, handover);
+  const outside = !noTime && isOutsideTeamRange(time, team, handover);
   const [rangeFrom, rangeTo] = teamRange(team, handover);
-  const night = isAfterMidnight(time);
+  const night = !noTime && isAfterMidnight(time);
   const sortedDays = [...days].sort((a, b) => a - b);
   const leads = LEADS.includes(remind) ? LEADS : [...LEADS, remind].sort((a, b) => a - b);
   const nightDay = mode === "date" ? weekdayIndex(parseDateKey(date)) : sortedDays[0];
@@ -117,12 +101,14 @@ export function TaskForm({ initial }: { initial?: Task }) {
     id: initial?.id ?? "nouvelle",
     title: title.trim(),
     category,
-    time,
+    time: noTime ? (startCustom ? remindFrom : "11:00") : time, // sans heure : simple repère de tri
+    ...(noTime ? { noTime: true, ...(startCustom ? { remindFrom } : {}) } : {}),
     days: mode === "date" ? [weekdayIndex(parseDateKey(date))] : sortedDays,
     ...(mode === "date" ? { date } : {}),
     team,
-    remind,
-    ...(repeating ? { repeatEvery: every, endTime } : {}),
+    remind: noTime ? 0 : remind,
+    ...(repeating ? { repeatEvery: every, ...(hasEnd ? { endTime } : {}) } : {}),
+    ...(useMax ? { maxReminders: maxN } : {}),
     untilDone: repeating ? untilDone : true,
     paused: initial?.paused ?? false,
     ...(note.trim() ? { note: note.trim() } : {}),
@@ -140,6 +126,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
     if (mode === "repeat" && days.length === 0) return setError("Choisis au moins un jour.");
     if (mode === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Choisis une date.");
     if (freqError) return setError(freqError);
+    if (noTime && startCustom && !remindFrom) return setError("Choisis l'heure de début des rappels.");
     const task = draft.id === "nouvelle" ? { ...draft, id: crypto.randomUUID() } : draft;
     void updateState((s) => ({
       ...s,
@@ -250,6 +237,10 @@ export function TaskForm({ initial }: { initial?: Task }) {
 
         {mode === "date" ? (
           <div>
+            <div className="mb-2 flex gap-2">
+              <button type="button" aria-pressed={date === today} onClick={() => setDate(today)} className={chip(date === today)}>Aujourd&apos;hui</button>
+              <button type="button" aria-pressed={date === tomorrow} onClick={() => setDate(tomorrow)} className={chip(date === tomorrow)}>Demain</button>
+            </div>
             <input type="date" aria-label="Date de la journée de service" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
             {/^\d{4}-\d{2}-\d{2}$/.test(date) && <p className="mt-2 text-xs font-medium text-mute">Journée de service du {formatServiceDate(parseDateKey(date))}.</p>}
           </div>
@@ -277,18 +268,43 @@ export function TaskForm({ initial }: { initial?: Task }) {
       </fieldset>
 
       <fieldset>
-        <legend className={label}>Heure de début</legend>
-        <TimeSelect legend="Heure de début" value={time} onChange={setTime} />
-        <p className="mt-2 text-xs font-medium text-mute">Journée de service de 11h à 2h : après minuit, la tâche reste dans la journée de la veille.</p>
-        {night && nightDay !== undefined && (
-          <p className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
-            🌙 {formatTime(time)} est après minuit : pour la journée du {DAY_LONG[nightDay]}, le rappel sonnera dans la nuit du {DAY_LONG[nightDay]} au {DAY_LONG[(nightDay + 1) % 7]}.
-          </p>
-        )}
-        {outside && (
-          <p role="status" className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
-            ⚠️ {formatTime(time)} est en dehors de la plage de « {TEAM_LABEL[team].toLowerCase()} » ({formatMinutes(rangeFrom)} → {formatMinutes(rangeTo)}). Tu peux enregistrer quand même.
-          </p>
+        <legend className={label}>Heure</legend>
+        <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Heure précise ou dans la journée">
+          <button type="button" role="radio" aria-checked={!noTime} onClick={() => setNoTime(false)} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${!noTime ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+            ⏰ Heure précise
+          </button>
+          <button type="button" role="radio" aria-checked={noTime} onClick={() => setNoTime(true)} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${noTime ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+            🕐 Dans la journée
+          </button>
+        </div>
+        {noTime ? (
+          <div className="space-y-3">
+            <p className="text-xs font-medium text-mute">Sans heure précise : la tâche apparaît dans « Dans la journée », sous les tâches qui ont une heure.</p>
+            <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Début des rappels">
+              <button type="button" role="radio" aria-checked={!startCustom} onClick={() => setStartCustom(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+                Rappels dès le début du service (11h ou la relève)
+              </button>
+              <button type="button" role="radio" aria-checked={startCustom} onClick={() => setStartCustom(true)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
+                Rappels à partir d&apos;une heure
+              </button>
+            </div>
+            {startCustom && <TimeSelect legend="Début des rappels" value={remindFrom} onChange={setRemindFrom} />}
+          </div>
+        ) : (
+          <>
+            <TimeSelect legend="Heure de début" value={time} onChange={setTime} />
+            <p className="mt-2 text-xs font-medium text-mute">Journée de service de 11h à 2h : après minuit, la tâche reste dans la journée de la veille.</p>
+            {night && nightDay !== undefined && (
+              <p className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
+                🌙 {formatTime(time)} est après minuit : pour la journée du {DAY_LONG[nightDay]}, le rappel sonnera dans la nuit du {DAY_LONG[nightDay]} au {DAY_LONG[(nightDay + 1) % 7]}.
+              </p>
+            )}
+            {outside && (
+              <p role="status" className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
+                ⚠️ {formatTime(time)} est en dehors de la plage de « {TEAM_LABEL[team].toLowerCase()} » ({formatMinutes(rangeFrom)} → {formatMinutes(rangeTo)}). Tu peux enregistrer quand même.
+              </p>
+            )}
+          </>
         )}
       </fieldset>
 
@@ -297,7 +313,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
 
         <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Fréquence">
           <button type="button" role="radio" aria-checked={!repeating} onClick={() => setRepeating(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!repeating ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            Une seule fois à l&apos;heure prévue
+            {noTime ? "Une seule fois" : "Une seule fois à l'heure prévue"}
           </button>
           <button type="button" role="radio" aria-checked={repeating} onClick={() => setRepeating(true)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${repeating ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
             Répéter le rappel
@@ -332,8 +348,29 @@ export function TaskForm({ initial }: { initial?: Task }) {
             </div>
 
             <div>
-              <p className="mb-2 text-sm font-bold text-mute">Jusqu&apos;à (fin de la fenêtre)</p>
-              <TimeSelect legend="Heure de fin" value={endTime} onChange={setEndTime} />
+              <p className="mb-2 text-sm font-bold text-mute">Heure de fin des rappels</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={!hasEnd} onClick={() => setHasEnd(false)} className={chip(!hasEnd)}>Fin du service</button>
+                <button type="button" aria-pressed={hasEnd} onClick={() => setHasEnd(true)} className={chip(hasEnd)}>Une heure précise</button>
+              </div>
+              {hasEnd && (
+                <div className="mt-3">
+                  <TimeSelect legend="Heure de fin" value={endTime} onChange={setEndTime} />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
+                <input type="checkbox" checked={useMax} onChange={(e) => setUseMax(e.target.checked)} className="size-6 accent-[#ff1f6e]" />
+                Limiter le nombre de rappels
+              </label>
+              {useMax && (
+                <div className="mt-3 flex items-center gap-2">
+                  <IntInput aria-label="Nombre maximum de rappels" value={maxN} max={100} onChange={setMaxN} placeholder="5" className="h-12 w-24 rounded-2xl border-2 border-line bg-white text-center text-[17px] font-extrabold focus:border-pink" />
+                  <span className="font-semibold">rappels au maximum</span>
+                </div>
+              )}
             </div>
 
             <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
@@ -343,6 +380,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
           </div>
         )}
 
+        {!noTime && (
         <div>
           <p className="mb-2 text-sm font-bold text-mute">Premier rappel</p>
           <div className="flex flex-wrap gap-2">
@@ -353,9 +391,10 @@ export function TaskForm({ initial }: { initial?: Task }) {
             ))}
           </div>
         </div>
+        )}
 
         <p role="status" className={`rounded-2xl p-3 text-[14px] font-semibold leading-snug ${freqError ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`}>
-          {freqError ?? describeTask(draft, targetPrenom)}
+          {freqError ?? describeTask(draft, targetPrenom, today)}
         </p>
       </section>
 

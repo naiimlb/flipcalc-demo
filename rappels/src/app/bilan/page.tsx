@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { closureKey } from "@/lib/db-map";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
-import { dateKey, formatServiceDate, formatTime, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, type PlannedTask, type Team } from "@/lib/service";
+import { dateKey, formatServiceDate, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, type PlannedTask, type Team } from "@/lib/service";
 import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
@@ -123,7 +123,7 @@ function Bilan() {
               <li key={p.key} className="rounded-3xl bg-white p-4 shadow-card">
                 <Link href={`/taches/${p.task.id}?j=${date}`} className="block" aria-label={`Détail : ${p.task.title}`}>
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-extrabold tabular-nums text-pink-deep">{formatTime(p.task.time)}</span>
+                    <span className="text-lg font-extrabold tabular-nums text-pink-deep">{timeLabel(p.task)}</span>
                     {p.afterMidnight && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-white">🌙 nuit</span>}
                     {p.task.transferOnly && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise</span>}
                   </p>

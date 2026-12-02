@@ -19,6 +19,7 @@ import {
   buildTransferStartNotification,
   taskUrl,
 } from "@/lib/notification-text";
+import { buildMissionNotification, missionSlots, missionUrl, type Mission } from "@/lib/missions";
 import { addDays, dateKey, myTeam, notificationSlots, parseDateKey, serviceDate, teamEndAt, visiblePlan, type PlanLetter, type Planning, type Team } from "@/lib/service";
 import type { Task } from "@/lib/types";
 
@@ -42,6 +43,11 @@ export type Target = {
   handover: number;
   /** Envoyer le bilan X minutes avant la fin de l'équipe. */
   bilanLead: number;
+  /**
+   * Missions actives (rappels quotidiens SANS case à cocher). Le planning décide ensuite jour par jour : jamais en repos,
+   * jamais hors de mon service. Une mission n'entre ni dans les relances, ni dans le bilan, ni dans le suivi.
+   */
+  missions?: Mission[];
   /** Tâches qu'un collègue m'a transmises et que j'ai acceptées (marquées transferOnly), pour le bilan. */
   transferTasks: Task[];
   /** Clés « tâche@journée » de ces tâches. */
@@ -80,6 +86,8 @@ export type TickDb = {
   followups(): Promise<Followups>;
   /** « Un collègue s'en occupe », refus, transmissions et changements de planning (chacune ne sort qu'une fois). */
   notices(): Promise<Notices>;
+  /** Réserve un rappel de mission (personne, mission, journée, créneau) : true la première fois seulement (verrou anti-doublon). */
+  missionClaim?(userId: string, missionId: string, serviceDate: string, slotAtIso: string): Promise<boolean>;
   /** Réserve le bilan d'une personne (journée + équipe) : true la première fois seulement. */
   bilanClaim(userId: string, serviceDate: string, team: "jour" | "soir", remaining: number): Promise<boolean>;
   /** Seconds rappels du bilan à envoyer (10 min après le premier, bilan non ouvert) ; chacun ne sort qu'une fois. */
@@ -116,6 +124,9 @@ export type TickResult = {
   outbox: number;
   bilans: number;
   bilanReminders: number;
+  /** Rappels de mission envoyés, et rappels écartés parce qu'ils étaient déjà partis (verrou). */
+  missions: number;
+  missionDuplicates: number;
   /** Résumés de fin d'équipe envoyés aux responsables. */
   summaries: number;
   /** Bilans de fin de service enregistrés (une ligne par personne). */
@@ -130,7 +141,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   const today = serviceDate(now);
   const days = [addDays(today, -1), today];
   const targets = await db.loadTargets(days.map(dateKey));
-  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, summaries: 0, closures: 0, delivered: 0, failed: 0 };
+  const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, missions: 0, missionDuplicates: 0, summaries: 0, closures: 0, delivered: 0, failed: 0 };
 
   const deliver = async (subs: PushSub[], payload: PushPayload, userId: string | null = null) => {
     let ok = 0;
@@ -158,7 +169,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
       for (const p of visiblePlan(t.tasks, sDate, planningOf(t))) {
         const done = t.done.has(p.key);
         const holder = t.claims.get(p.key);
-        for (const slot of notificationSlots(p.task, sDate)) {
+        for (const slot of notificationSlots(p.task, sDate, { team: myTeam(planningOf(t), sDate), handover: t.handover })) {
           const late = now.getTime() - slot.at.getTime();
           if (late < 0 || late >= GRACE_MS) continue; // pas encore l'heure, ou trop tard
           result.checked++;
@@ -182,6 +193,30 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
           }
           const { title, body } = buildSlotNotification(p.task, slot.ext);
           result.sent += await deliver(t.subs, { title, body, tag: p.key, url: taskUrl(p.task.id, dateKey(sDate)) }, t.userId);
+        }
+      }
+    }
+  }
+
+  // Missions : un simple rappel par notification. Pas de case, pas de statut, pas de relance, pas de bilan : on réserve seulement le
+  // créneau (verrou anti-doublon), puis on envoie. Planning respecté : jamais pour quelqu'un en repos ni en dehors de son service.
+  if (db.missionClaim) {
+    for (const t of targets) {
+      if (t.subs.length === 0 || !t.missions?.length) continue;
+      for (const sDate of days) {
+        const team = myTeam(planningOf(t), sDate);
+        if (!team) continue; // repos ou planning non indiqué : aucune mission
+        for (const m of t.missions) {
+          for (const slot of missionSlots(m, sDate, team, t.handover)) {
+            const late = now.getTime() - slot.at.getTime();
+            if (late < 0 || late >= GRACE_MS) continue;
+            if (!(await db.missionClaim(t.userId, m.id, dateKey(sDate), slot.at.toISOString()))) {
+              result.missionDuplicates++;
+              continue;
+            }
+            const { title, body } = buildMissionNotification(m);
+            result.missions += await deliver(t.subs, { title, body, tag: `mission:${m.id}:${dateKey(sDate)}:${slot.ext}`, url: missionUrl(m.id, dateKey(sDate)) }, t.userId);
+          }
         }
       }
     }

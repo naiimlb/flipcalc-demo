@@ -62,8 +62,8 @@ describe("mode test : diagnostic", () => {
 });
 
 describe("mode test : liste et rapport", () => {
-  it("les 13 tests existent, dans l'ordre", () => {
-    expect([...new Set(TESTS.map((t) => t.n))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  it("les 14 tests existent, dans l'ordre", () => {
+    expect([...new Set(TESTS.map((t) => t.n))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     expect(TESTS.filter((t) => t.manual).map((t) => t.id)).toEqual(["click-closed", "click-background", "click-open"]);
     expect(TESTS.filter((t) => t.needsTestUser).map((t) => t.id)).toEqual(["share", "transfer"]);
   });

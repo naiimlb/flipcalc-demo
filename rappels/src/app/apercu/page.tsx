@@ -7,7 +7,7 @@ import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
 import { TestNotification } from "@/components/TestNotification";
 import { buildNotification } from "@/lib/notify";
-import { formatServiceDate, formatTime, reminderAt, serviceDate, visiblePlan } from "@/lib/service";
+import { formatServiceDate, formatTime, reminderAt, serviceDate, timeLabel, visiblePlan } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
 
 export default function PreviewPage() {
@@ -32,7 +32,7 @@ export default function PreviewPage() {
   const task = state.tasks.find((t) => t.id === chosen) ?? next?.task ?? state.tasks[0];
 
   const content = task ? buildNotification(task, formatServiceDate(sDate)) : null;
-  const when = task ? formatTime(task.time).replace("h", ":") : "";
+  const when = task ? (task.noTime ? "Dans la journée" : formatTime(task.time).replace("h", ":")) : "";
 
   return (
     <>
@@ -50,7 +50,7 @@ export default function PreviewPage() {
       >
         {state.tasks.map((t) => (
           <option key={t.id} value={t.id}>
-            {formatTime(t.time)} · {t.title}
+            {timeLabel(t)} · {t.title}
           </option>
         ))}
       </select>

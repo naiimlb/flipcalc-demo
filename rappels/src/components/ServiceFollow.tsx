@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/Skeleton";
 import { doneKey } from "@/lib/db-map";
 import { fetchServiceOverview, fetchTeamPlanning, type FollowRow, type TeamPlanCell } from "@/lib/manager-data";
-import { addDays, dateKey, formatServiceDate, formatTime, parseDateKey, serviceDate, sortKey, teamEndAt } from "@/lib/service";
+import { addDays, dateKey, formatServiceDate, parseDateKey, planSortKey, serviceDate, teamEndAt, timeLabel } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
@@ -67,6 +67,9 @@ export function ServiceFollow({ date }: { date: string }) {
     return r.status;
   };
 
+  // Le suivi ne renvoie que l'heure de repère : « Dans la journée » se lit sur la tâche du responsable.
+  const noTimeIds = useMemo(() => new Set((app?.tasks ?? []).filter((x) => x.noTime).map((x) => x.id)), [app?.tasks]);
+  const asTime = (r: FollowRow) => ({ time: r.time, noTime: noTimeIds.has(r.taskId) });
   const tasks = useMemo(() => {
     const by = new Map<string, { row: FollowRow; people: FollowRow[] }>();
     for (const r of rows ?? []) {
@@ -74,8 +77,8 @@ export function ServiceFollow({ date }: { date: string }) {
       if (g) g.people.push(r);
       else by.set(r.taskId, { row: r, people: [r] });
     }
-    return [...by.values()].sort((a, b) => sortKey(a.row.time) - sortKey(b.row.time) || a.row.title.localeCompare(b.row.title, "fr"));
-  }, [rows]);
+    return [...by.values()].sort((a, b) => planSortKey({ time: a.row.time, noTime: noTimeIds.has(a.row.taskId) }) - planSortKey({ time: b.row.time, noTime: noTimeIds.has(b.row.taskId) }) || a.row.title.localeCompare(b.row.title, "fr"));
+  }, [rows, noTimeIds]);
 
   if (!app || nowMs === null) return <Skeleton />;
   if (failed && !rows) return <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">Impossible de charger le suivi. Vérifie ta connexion.</p>;
@@ -128,7 +131,7 @@ export function ServiceFollow({ date }: { date: string }) {
               <li key={row.taskId} className="rounded-3xl bg-white p-4 shadow-card">
                 <Link href={`/taches/${row.taskId}?j=${date}`} className="block">
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-extrabold tabular-nums text-pink-deep">{formatTime(row.time)}</span>
+                    <span className="text-lg font-extrabold tabular-nums text-pink-deep">{timeLabel(asTime(row))}</span>
                     {row.shareMode === "one" && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🙋 un seul s&apos;en occupe{holder ? ` · ${holder.prenom}` : ""}</span>}
                   </p>
                   <p className="text-[17px] font-bold leading-snug">{row.title}</p>
