@@ -28,7 +28,7 @@ import { deleteAdvance, deleteShift, insertAdvance, insertShift, PayError, updat
 import { parisParts, type Planning } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 
-const field = "w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink"; // ≥ 16 px : iOS ne zoome pas
+const field = "block w-full min-w-0 max-w-full appearance-none rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink"; // ≥ 16 px : iOS ne zoome pas
 const label = "mb-1.5 block text-sm font-extrabold uppercase tracking-wide";
 const ghost = "min-h-12 rounded-full border-2 border-line bg-white px-4 text-base font-bold disabled:opacity-50";
 const primary = "min-h-12 rounded-full bg-pink px-4 text-base font-extrabold text-white shadow-pop disabled:opacity-50";
@@ -62,6 +62,7 @@ export function ShiftSheet({
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [breakMin, setBreakMin] = useState(shift?.breakMin ?? 0);
+  const [showBreak, setShowBreak] = useState((shift?.breakMin ?? 0) > 0);
   const [deliveries, setDeliveries] = useState(shift?.deliveries ?? 0);
   const [note, setNote] = useState(shift?.note ?? "");
   const [useCurrent, setUseCurrent] = useState(false);
@@ -134,27 +135,29 @@ export function ShiftSheet({
           <input id="pay-date" type="date" value={workDate} onChange={(e) => pickDate(e.target.value)} className={field} />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div>
+          <div className="min-w-0">
             <label htmlFor="pay-start" className={label}>Début</label>
             <input id="pay-start" type="time" value={start} onChange={(e) => (setTouched(true), setStart(e.target.value))} className={field} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="pay-end" className={label}>Fin</label>
             <input id="pay-end" type="time" value={end} onChange={(e) => (setTouched(true), setEnd(e.target.value))} className={field} />
           </div>
         </div>
         {nextDay && <p className="-mt-2 text-[13px] font-semibold text-pink-deep">🌙 La fin est le lendemain : la journée reste celle du début.</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="pay-break" className={label}>Pause (min)</label>
-            <IntInput id="pay-break" value={breakMin} max={600} onChange={setBreakMin} placeholder="0" className={`${field} text-center`} aria-describedby="pay-break-help" />
-          </div>
-          <div>
-            <label htmlFor="pay-deliv" className={label}>Livraisons</label>
-            <IntInput id="pay-deliv" value={deliveries} max={999} onChange={setDeliveries} placeholder="0" className={`${field} text-center`} />
-          </div>
+        <div>
+          <label htmlFor="pay-deliv" className={label}>Livraisons</label>
+          <IntInput id="pay-deliv" value={deliveries} max={999} onChange={setDeliveries} placeholder="0" className={`${field} text-center`} />
         </div>
-        <p id="pay-break-help" className="-mt-2 text-xs text-mute">La pause n&apos;est pas payée. Facultatif.</p>
+        {showBreak ? (
+          <div>
+            <label htmlFor="pay-break" className={label}>Pause non payée (min)</label>
+            <IntInput id="pay-break" value={breakMin} max={600} onChange={setBreakMin} placeholder="0" className={`${field} text-center`} />
+            <button type="button" onClick={() => { setBreakMin(0); setShowBreak(false); }} className="mt-1 min-h-11 text-sm font-bold text-pink-deep underline">Pas de pause</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setShowBreak(true)} className="-mt-1 min-h-11 text-sm font-bold text-pink-deep underline">+ Ajouter une pause non payée</button>
+        )}
         <div>
           <label htmlFor="pay-note" className={label}>Note <span className="font-medium normal-case text-mute">(facultatif)</span></label>
           <input id="pay-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} />
