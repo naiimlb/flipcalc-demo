@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cssMs } from "@/lib/splash";
 
 /**
@@ -95,7 +96,10 @@ export function Sheet({
     }
   };
 
-  return (
+  // La feuille est posée directement dans <body> : elle couvre TOUT l'écran (barre du bas comprise) et ne dépend plus des
+  // animations de la page. Sans cela, la barre du bas passait par-dessus ses boutons « Enregistrer ».
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true" aria-label={label}>
       <div ref={backdrop} data-closing={closing || undefined} className="sheet-backdrop absolute inset-0 bg-ink/50" onClick={close} />
       <div
@@ -110,6 +114,19 @@ export function Sheet({
         <div aria-hidden className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
         {children}
       </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Pied de feuille : les boutons (« Annuler », « Enregistrer »…) restent collés en bas de l'écran pendant qu'on fait défiler le
+ * formulaire. On peut donc toujours les atteindre, même avec plusieurs plages horaires ou le clavier ouvert.
+ */
+export function SheetFooter({ children }: { children: ReactNode }) {
+  return (
+    <div className="sheet-footer sticky bottom-0 z-10 -mx-5 -mb-8 mt-4 space-y-3 border-t border-line bg-white px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3">
+      {children}
     </div>
   );
 }

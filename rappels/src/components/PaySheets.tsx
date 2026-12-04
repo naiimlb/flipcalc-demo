@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AmountInput, IntInput } from "@/components/NumInput";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, SheetFooter } from "@/components/Sheet";
 import { formatEuro } from "@/lib/money";
 import {
   bonusTotalCents,
@@ -247,15 +247,21 @@ export function ShiftSheet({
           Utiliser mon taux actuel ({formatEuro(rates.hourlyCents)}/h) à la place de {formatEuro(shift!.rateCents)}/h
         </label>
       )}
-      {error && <p role="alert" className="mt-3 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
-
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
-        <button type="button" disabled={busy || !!problem} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
-      </div>
-      {shift && (
-        <button type="button" disabled={busy} onClick={remove} className="mt-3 min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette saisie</button>
-      )}
+      <SheetFooter>
+        {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
+        {problem ? (
+          <p className="text-[13px] font-bold text-pink-deep">{problem}</p>
+        ) : (
+          <p className="flex items-baseline justify-between text-lg font-extrabold text-pink-deep"><span>Total du jour</span><span className="tabular-nums">{formatEuro(hours + prime)}</span></p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
+          <button type="button" disabled={busy || !!problem} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+        </div>
+        {shift && (
+          <button type="button" disabled={busy} onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette saisie</button>
+        )}
+      </SheetFooter>
     </Sheet>
   );
 }
@@ -318,12 +324,14 @@ export function AdvanceSheet({ uid, advance, date, onSaved, onClose }: { uid: st
           <input id="adv-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} />
         </div>
       </div>
-      {error && <p role="alert" className="mt-3 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
-        <button type="button" disabled={busy || !cents} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
-      </div>
-      {advance && <button type="button" disabled={busy} onClick={remove} className="mt-3 min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette avance</button>}
+      <SheetFooter>
+        {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
+          <button type="button" disabled={busy || !cents} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+        </div>
+        {advance && <button type="button" disabled={busy} onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette avance</button>}
+      </SheetFooter>
     </Sheet>
   );
 }
