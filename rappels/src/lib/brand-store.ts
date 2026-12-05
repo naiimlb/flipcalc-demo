@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { BRAND_CACHE_KEY, brandCssVars, FALLBACK_BRAND, parseBrand, readBrand, serializeBrand, type Brand } from "./brand";
+import { RESTO_COOKIE, isSlug } from "./resto-slug";
 import { getSupabase } from "./supabase";
 
 /** Marque lue par le serveur (resto par défaut) : sert au premier affichage, avant que la personne soit connectée. */
@@ -50,5 +51,17 @@ export function setBrand(b: Brand) {
 export async function syncBrand(restoId: string): Promise<void> {
   const { data, error } = await getSupabase().from("restaurants").select("slug,nom,sigle,logo_url,couleurs").eq("id", restoId).maybeSingle();
   if (error || !data) return;
-  setBrand(parseBrand(data as Parameters<typeof parseBrand>[0]));
+  const brand = parseBrand(data as Parameters<typeof parseBrand>[0]);
+  setBrand(brand);
+  rememberResto(brand.slug);
+}
+
+/** Note le resto actif dans un cookie : à la prochaine ouverture, le serveur sert déjà son nom, son icône et ses couleurs. */
+function rememberResto(slug: string | null) {
+  if (!isSlug(slug)) return;
+  try {
+    document.cookie = `${RESTO_COOKIE}=${slug}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+  } catch {
+    /* sans gravité */
+  }
 }

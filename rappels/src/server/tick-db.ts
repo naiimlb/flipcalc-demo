@@ -5,12 +5,12 @@ import { rowToMission, type MissionRow } from "@/lib/mission-map";
 import type { BilanReminder, ManagerSummary, Notice, RestoSummary, Target, TickDb, TickResto } from "./push-tick";
 
 type SubRow = { user_id: string; endpoint: string; p256dh: string; auth_key: string };
-type SettingRow = { user_id: string; restaurant_id?: string | null; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number; role?: string; manager_notify?: boolean; plan_days?: Record<string, string> };
+type SettingRow = { user_id: string; restaurant_id?: string | null; nb_restos?: number; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number; role?: string; manager_notify?: boolean; plan_days?: Record<string, string> };
 type TickTask = TaskRow & { for_user?: string };
 type TickData = {
   handover?: number;
   /** Les restos et leur relève (plusieurs restos dans la même base). */
-  restaurants?: { id: string; handover: number; fuseau?: string; ouverture_min?: number; fin_service_min?: number; prep_min?: number }[];
+  restaurants?: { id: string; slug?: string | null; nom?: string; handover: number; fuseau?: string; ouverture_min?: number; fin_service_min?: number; prep_min?: number }[];
   subs: SubRow[];
   settings: SettingRow[];
   tasks: TickTask[];
@@ -59,6 +59,12 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
         return { id: r.id, handover: svc.handover, svc };
       });
       const svcOfResto = new Map<string, ServiceConfig>(restos.map((r) => [r.id, r.svc!]));
+      const identOf = new Map((d.restaurants ?? []).filter((r) => r.slug && r.nom).map((r) => [r.id, { slug: r.slug as string, nom: r.nom as string }]));
+      const restoLabel = (uid: string) => {
+        const id = d.settings.find((s) => s.user_id === uid)?.restaurant_id;
+        const ident = id ? identOf.get(id) : undefined;
+        return ident ? { ...ident, multi: (d.settings.find((s) => s.user_id === uid)?.nb_restos ?? 1) > 1 } : undefined;
+      };
       // Chaque personne : les horaires et la relève de SON resto, et seulement les missions de SON resto.
       const resto = new Map(d.settings.map((s) => [s.user_id, s.restaurant_id ?? undefined]));
       const handover = new Map(d.settings.map((s) => [s.user_id, Number.isInteger(s.handover_min) ? (s.handover_min as number) : globalHandover]));
@@ -68,7 +74,7 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const byUser = new Map<string, Target>();
       for (const s of d.subs) {
         if (muted.has(s.user_id)) continue;
-        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions: missionsOf(s.user_id), restoId: resto.get(s.user_id), done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? globalHandover, svc: svcOfResto.get(resto.get(s.user_id) ?? ""), bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
+        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions: missionsOf(s.user_id), restoId: resto.get(s.user_id), resto: restoLabel(s.user_id), done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? globalHandover, svc: svcOfResto.get(resto.get(s.user_id) ?? ""), bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
         byUser.get(s.user_id)!.subs.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key });
       }
       for (const t of d.tasks) {

@@ -80,3 +80,29 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 - **Migration** : `supabase/migrations/2026-12-11_horaires.sql` (rejouable). Preuves : `tests/horaires.test.ts` (3 restos : #hb, « La Nuit » 18h → 4h
   relève 22h, « Midi » 8h → 16h à New York, heures d'été et d'hiver, base et app).
 - **À venir (étape 8)** : l'écran admin pour modifier ces horaires et les catégories (aujourd'hui : la fiche en base).
+
+## Étape 7 — installation par resto (lien, nom, icône, notifications)
+
+- **Un lien par resto** : `https://<app>/r/<slug>` (le « slug » est l'adresse courte de la fiche du resto : `hb`, `chez-lea`…).
+  La page affiche le nom, le logo et les couleurs du resto, les étapes d'installation (iPhone et Android) et « Ouvrir l'app ».
+  Elle est visible connecté ou non. Un slug inconnu : page « introuvable » (jamais le resto d'un autre).
+- **Lien d'invitation** : `https://<app>/r/<slug>?code=XXXXXXXX` → « Créer mon compte » (inscription avec le code déjà rempli) ou « J'ai déjà un compte ».
+  L'ancien lien `/inscription?code=…` fonctionne toujours. Écran **Équipe et accès** : « Partager le lien d'installation » et « Partager le lien » d'un code utilisent ces adresses.
+- **Ce que le téléphone installe** (lu à l'installation, sur la page du resto) :
+  - nom sous l'icône = nom du resto (12 premières lettres), nom complet « <nom> — Rappels » ;
+  - icône = le sigle du resto, en blanc (noir si sa couleur est trop claire) sur sa couleur principale, dessinée par le serveur
+    (`/r/<slug>/icon/192|512|maskable-512|apple-touch|32`) ;
+  - écran de lancement iPhone (13 modèles) = fond uni de sa couleur (`/r/<slug>/splash/launch-LxH.png`) ;
+  - démarrage = `/r/<slug>/app`, qui retient le resto sur le téléphone (cookie `hb-resto`) puis ouvre l'app. `?to=/chemin` : où aller ensuite (chemin de l'app seulement).
+  - identité de l'app (`id`) = `/r/<slug>` : deux restos = deux installations possibles sur le même téléphone.
+- **Resto retenu** : le cookie `hb-resto` (posé par `/r/<slug>/app`, puis mis à jour quand on change de resto actif) sert seulement à choisir
+  le nom, l'icône et les couleurs servis par le serveur. Les **données** dépendent toujours du compte connecté.
+  Sans cookie : resto par défaut. `/manifest.webmanifest` (adresse historique) sert le manifeste du resto par défaut.
+- **Notifications** : la notification porte l'icône du resto de la personne ; si elle travaille dans plusieurs restos, le nom du resto
+  précède le texte (« Chez Léa · 12h00 · Caisse »). Migration : `supabase/migrations/2026-12-12_installation.sql`
+  (le planificateur reçoit nom, adresse courte et nombre de restos de chaque personne ; aucune table ne change).
+- **Limites** (propres aux téléphones, pas à l'app) :
+  - le nom et l'icône d'une app **déjà installée** ne changent pas : il faut la réinstaller depuis le lien du resto
+    (les installations actuelles de #hb continuent de marcher telles quelles) ;
+  - sur iPhone, l'app installée a son propre stockage : on se connecte une fois dans l'app installée ;
+  - l'icône est le sigle du resto ; l'image du logo (téléversée à l'étape 8) pourra la remplacer.

@@ -16,7 +16,7 @@ import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
 import { Toast } from "./Toast";
 
-const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser"];
+const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r"];
 
 /** Protège toutes les pages : sans connexion, redirection vers l'écran de connexion. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -28,7 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const signedIn = auth.status === "signedIn";
   // Un lien de réinitialisation ouvre une session : on laisse la page /reinitialiser s'afficher.
-  const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser";
+  const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser" && !pathname.startsWith("/r/"); // la page d'installation d'un resto reste visible
   const toLogin = auth.status === "signedOut" && !isPublic;
 
   useEffect(() => {
@@ -55,8 +55,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [router]);
 
+  // La page d'installation d'un resto (/r/…) s'affiche toujours, connecté ou non, base reliée ou non.
+  const restoPage = pathname.startsWith("/r/");
   let content: ReactNode = children;
-  if (auth.status === "unconfigured") {
+  if (restoPage) {
+    content = children;
+  } else if (auth.status === "unconfigured") {
     content = (
       <div className="pt-6 text-center">
         <div className="mb-4 flex justify-center"><Logo height={56} /></div>

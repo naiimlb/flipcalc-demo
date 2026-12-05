@@ -52,6 +52,8 @@ export type Target = {
   missions?: Mission[];
   /** Resto ACTIF de la personne (plusieurs restos dans la même base : tout ce qu'elle reçoit vient de lui). */
   restoId?: string;
+  /** Son nom et son adresse courte (icône des notifications) ; `multi` : la personne est dans plusieurs restos. */
+  resto?: { slug: string; nom: string; multi: boolean };
   /** Tâches qu'un collègue m'a transmises et que j'ai acceptées (marquées transferOnly), pour le bilan. */
   transferTasks: Task[];
   /** Clés « tâche@journée » de ces tâches. */
@@ -112,7 +114,26 @@ export type TickDb = {
   anomaly?(kind: string, userId: string | null, detail: string): Promise<void>;
 };
 export type SendResult = "ok" | "gone" | "error";
-export type PushPayload = { title: string; body: string; tag: string; url: string };
+export type PushPayload = {
+  title: string;
+  body: string;
+  tag: string;
+  url: string;
+  /** Icône et pastille du resto concerné (adresses de l'app) : la notification porte SON image. */
+  icon?: string;
+  badge?: string;
+};
+
+/**
+ * Habille un message aux couleurs du resto de la personne : son icône et, si elle travaille dans plusieurs restos,
+ * son nom devant le texte (« Chez Léa · 12h00 · Caisse ») pour savoir d'où vient le rappel.
+ */
+export function decorate(payload: PushPayload, resto: Target["resto"]): PushPayload {
+  if (!resto) return payload;
+  const icons = { icon: `/r/${resto.slug}/icon/192`, badge: `/r/${resto.slug}/icon/32` };
+  if (!resto.multi) return { ...payload, ...icons };
+  return { ...payload, ...icons, body: payload.body ? `${resto.nom} · ${payload.body}` : resto.nom };
+}
 export type Sender = (sub: PushSub, payload: PushPayload) => Promise<SendResult>;
 
 /** Un rappel en retard de plus de 5 minutes n'est plus envoyé (le cron a pu sauter une minute, pas plus). */
@@ -160,7 +181,9 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   };
   const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, missions: 0, missionDuplicates: 0, summaries: 0, closures: 0, delivered: 0, failed: 0 };
 
-  const deliver = async (subs: PushSub[], payload: PushPayload, userId: string | null = null) => {
+  const restoOf = new Map(targets.map((t) => [t.userId, t.resto]));
+  const deliver = async (subs: PushSub[], raw: PushPayload, userId: string | null = null) => {
+    const payload = decorate(raw, userId ? restoOf.get(userId) : undefined);
     let ok = 0;
     for (const sub of subs) {
       const r = await send(sub, payload);

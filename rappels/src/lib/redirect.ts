@@ -2,12 +2,19 @@
 // connexion puis on revient exactement là où on voulait aller.
 const PUBLIC = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser"];
 
+/** Chemin interne (jamais un autre site), sinon null. Les écrans de connexion sont permis. */
+export function safePath(raw: string | null | undefined): string | null {
+  if (!raw || raw.length > 300 || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || /[\u0000-\u001f]/.test(raw)) return null;
+  return raw;
+}
+
 /** Chemin interne sûr (jamais un autre site, jamais un écran de connexion), sinon null. */
 export function safeNext(raw: string | null | undefined): string | null {
-  if (!raw || raw.length > 300 || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || /[\u0000-\u001f]/.test(raw)) return null;
-  const path = raw.split(/[?#]/)[0]!;
+  const ok = safePath(raw);
+  if (!ok) return null;
+  const path = ok.split(/[?#]/)[0]!;
   if (PUBLIC.some((p) => path === p || path.startsWith(`${p}/`))) return null;
-  return raw;
+  return ok;
 }
 
 /** Adresse de l'écran de connexion qui ramènera ensuite vers `target`. */

@@ -11,6 +11,7 @@ import {
   createInvitation,
   currentResto,
   inviteLink,
+  installLink,
   listInvitations,
   listMembers,
   prettyCode,
@@ -36,7 +37,7 @@ function TeamAccess() {
   const nowMs = useNowMs();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [invites, setInvites] = useState<Invitation[]>([]);
-  const [resto, setResto] = useState<{ nom: string; inscriptionLibre: boolean } | null>(null);
+  const [resto, setResto] = useState<{ nom: string; slug: string | null; inscriptionLibre: boolean } | null>(null);
   const [role, setRole] = useState<"caissier" | "responsable">("caissier");
   const [days, setDays] = useState(7);
   const [uses, setUses] = useState(1);
@@ -81,10 +82,25 @@ function TeamAccess() {
   }
 
   async function share(code: string) {
-    const url = inviteLink(code);
+    const url = inviteLink(code, undefined, resto?.slug);
     const text = `Rejoins ${resto?.nom ?? "l'équipe"} sur l'app : ${url} (code ${prettyCode(code)})`;
     try {
       if (navigator.share) await navigator.share({ title: "Invitation", text, url });
+      else {
+        await navigator.clipboard.writeText(text);
+        showToast("📋 Lien copié", "Envoie-le à la personne.");
+      }
+    } catch {
+      /* partage annulé */
+    }
+  }
+
+  async function shareInstall() {
+    if (!resto?.slug) return;
+    const url = installLink(resto.slug);
+    const text = `Installe l'app ${resto.nom} sur ton téléphone : ${url}`;
+    try {
+      if (navigator.share) await navigator.share({ title: resto.nom, text, url });
       else {
         await navigator.clipboard.writeText(text);
         showToast("📋 Lien copié", "Envoie-le à la personne.");
@@ -154,6 +170,14 @@ function TeamAccess() {
           </>
         )}
       </section>
+
+      {resto?.slug && (
+        <section className={card} aria-label="Installer l'app">
+          <h2 className={h2}>Installer l&apos;app</h2>
+          <p className="mb-3 text-sm text-mute">Ce lien installe l&apos;app avec le nom et l&apos;icône de {resto.nom}.</p>
+          <button type="button" onClick={() => void shareInstall()} className="min-h-12 w-full rounded-full border-2 border-pink text-base font-extrabold text-pink-deep">📲 Partager le lien d&apos;installation</button>
+        </section>
+      )}
 
       <section className={card} aria-label="Membres">
         <h2 className={h2}>Membres ({members.filter((m) => m.actif).length})</h2>

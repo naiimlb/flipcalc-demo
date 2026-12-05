@@ -1,5 +1,5 @@
 /* Service worker de l'app Rappels : hors-ligne simple + notifications (locales et, plus tard, push). */
-const CACHE = "hb-rappels-v4";
+const CACHE = "hb-rappels-v5";
 // Vibration d'une notification (motif : 2 coups courts puis 1 long, répétés). Doit rester identique à src/lib/notify-options.ts.
 const VIBRATE = [300, 120, 300, 120, 600];
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(self.location.hostname);
@@ -34,6 +34,10 @@ self.addEventListener("fetch", (event) => {
 
 // --- Web Push (envoyé par le planificateur du serveur, voir docs/NOTIFICATIONS.md) ---
 // Payload attendu : { "title": "⏰ Titre de la tâche", "body": "12h00 · Catégorie", "url": "/", "tag": "<taskId>@<date>" }
+function appPath(raw, fallback) {
+  return typeof raw === "string" && /^\/r\/[a-z0-9-]{2,40}\/icon\/[a-z0-9-]+$/.test(raw) ? raw : fallback;
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -50,8 +54,9 @@ self.addEventListener("push", (event) => {
       silent: false,
       requireInteraction: true, // reste affichée jusqu'à ce qu'on la touche (là où c'est géré)
       timestamp: Date.now(),
-      icon: "/icons/icon-192.png",
-      badge: "/icons/favicon-32.png",
+      // Icône du resto concerné (adresse de l'app uniquement : jamais un autre site).
+      icon: appPath(data.icon, "/icons/icon-192.png"),
+      badge: appPath(data.badge, "/icons/favicon-32.png"),
       data: { url: data.url || "/" },
     }),
   );

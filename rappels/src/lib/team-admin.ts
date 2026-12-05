@@ -9,13 +9,13 @@ export type Invitation = { id: string; code: string; role: "caissier" | "respons
 export type Member = { userId: string; prenom: string; email: string; role: "caissier" | "responsable"; actif: boolean; moi: boolean };
 export type MyResto = { id: string; nom: string; sigle: string; role: "caissier" | "responsable"; courant: boolean };
 
-/** « hb4k-7qxm » → « HB4K7QXM » */
-export const normalizeCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "");
-/** « HB4K7QXM » → « HB4K-7QXM » (plus lisible à dicter) */
-export const prettyCode = (c: string) => (c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c);
-export const isCodeShape = (c: string) => /^[A-HJ-NP-Z2-9]{8}$/.test(normalizeCode(c));
+export { isCodeShape, normalizeCode, prettyCode } from "./invite-code";
+import { normalizeCode } from "./invite-code";
 /** Lien à partager : ouvre la création de compte avec le code déjà rempli (un compte existant est envoyé vers « Rejoindre »). */
-export const inviteLink = (code: string, origin = typeof window === "undefined" ? "" : window.location.origin) => `${origin}/inscription?code=${normalizeCode(code)}`;
+export const inviteLink = (code: string, origin = typeof window === "undefined" ? "" : window.location.origin, slug?: string | null) =>
+  slug ? `${origin}/r/${slug}?code=${normalizeCode(code)}` : `${origin}/inscription?code=${normalizeCode(code)}`;
+/** Lien d'installation de l'app d'un resto : sa page, avec son nom et son icône à l'installation. */
+export const installLink = (slug: string, origin = typeof window === "undefined" ? "" : window.location.origin) => `${origin}/r/${slug}`;
 
 function fail(e: { message?: string; code?: string }): never {
   const m = e.message ?? "";
@@ -54,9 +54,9 @@ export async function myRestaurants(): Promise<MyResto[]> {
   return ((await rpc<R[]>("my_restaurants")) ?? []).map((r) => ({ id: r.id, nom: r.nom, sigle: r.sigle, role: r.role === "responsable" ? "responsable" : "caissier", courant: r.courant }));
 }
 /** Mon resto actif : nom et « inscription libre » (lu sur la fiche, que la base ne montre qu'à ses membres). */
-export async function currentResto(id: string): Promise<{ nom: string; sigle: string; inscriptionLibre: boolean } | null> {
-  const { data, error } = await getSupabase().from("restaurants").select("nom,sigle,inscription_libre").eq("id", id).maybeSingle();
+export async function currentResto(id: string): Promise<{ nom: string; sigle: string; slug: string | null; inscriptionLibre: boolean } | null> {
+  const { data, error } = await getSupabase().from("restaurants").select("nom,sigle,slug,inscription_libre").eq("id", id).maybeSingle();
   if (error || !data) return null;
-  const r = data as { nom: string; sigle: string; inscription_libre: boolean };
-  return { nom: r.nom, sigle: r.sigle, inscriptionLibre: r.inscription_libre };
+  const r = data as { nom: string; sigle: string; slug: string | null; inscription_libre: boolean };
+  return { nom: r.nom, sigle: r.sigle, slug: r.slug, inscriptionLibre: r.inscription_libre };
 }

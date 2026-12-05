@@ -214,6 +214,13 @@ describe("planificateur : chacun reçoit ce qui vient de SON resto", () => {
     expect(data.settings.find((s) => s.user_id === ids.lea)).toMatchObject({ restaurant_id: ids.hb, handover_min: 1110 });
     expect(data.restaurants.map((r) => r.handover).sort()).toEqual([1080, 1110]);
   });
+  it("le planificateur reçoit le nom et l'adresse de chaque resto, et le nombre de restos de chaque personne (icône des notifications)", async () => {
+    const data = (await one("select public.push_tick_data('s', array[$1::date]) as d", [D])).d as { settings: { user_id: string; nb_restos: number }[]; restaurants: { id: string; slug: string; nom: string }[] };
+    const b = data.restaurants.find((r) => r.id === ids.b)!;
+    expect(b.slug).toMatch(/^[a-z0-9-]{2,40}$/);
+    expect(b.nom.length).toBeGreaterThan(0);
+    expect(data.settings.find((s) => s.user_id === ids.max)!.nb_restos).toBeGreaterThanOrEqual(1);
+  });
   it("les missions portent leur resto (le planificateur les donne à ses seuls membres)", async () => {
     const list = (await one("select public.push_missions('s') as m")).m as { id: string; restaurant_id: string }[];
     expect(list.find((x) => x.id === m.b)!.restaurant_id).toBe(ids.b);

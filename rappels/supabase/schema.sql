@@ -4122,10 +4122,11 @@ begin
   return jsonb_build_object(
     'handover', v_handover,
     'subs', coalesce((select jsonb_agg(jsonb_build_object('user_id', user_id, 'endpoint', endpoint, 'p256dh', p256dh, 'auth_key', auth_key)) from public.push_subscriptions), '[]'::jsonb),
-    'restaurants', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'handover', r.releve_min, 'fuseau', r.fuseau, 'ouverture_min', r.ouverture_min, 'fin_service_min', r.fin_service_min, 'prep_min', r.prep_min)) from public.restaurants r where r.actif), '[]'::jsonb),
+    'restaurants', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'slug', r.slug, 'nom', r.nom, 'handover', r.releve_min, 'fuseau', r.fuseau, 'ouverture_min', r.ouverture_min, 'fin_service_min', r.fin_service_min, 'prep_min', r.prep_min)) from public.restaurants r where r.actif), '[]'::jsonb),
     'settings', coalesce((
       select jsonb_agg(jsonb_build_object('user_id', st.user_id, 'notify', st.notify, 'schedule', st.schedule, 'handover_min', public.handover_of(pr.restaurant_id), 'bilan_lead_min', st.bilan_lead_min,
                'restaurant_id', pr.restaurant_id,
+               'nb_restos', (select count(*) from public.membres mb where mb.user_id = st.user_id and mb.actif),
                'role', pr.role, 'manager_notify', st.manager_notify,
                'plan_days', coalesce((select jsonb_object_agg(d.service_date::text, d.team) from public.planning_days d where d.user_id = st.user_id and d.service_date = any (p_dates) and d.restaurant_id = pr.restaurant_id), '{}'::jsonb)))
         from public.settings st join public.profiles pr on pr.id = st.user_id where st.user_id = any (uids)

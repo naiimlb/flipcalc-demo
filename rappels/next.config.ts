@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Les icônes des restos sont dessinées au vol avec cette police : elle doit être jointe au déploiement.
+  outputFileTracingIncludes: { "/r/[slug]/icon/[name]": ["./src/assets/Poppins-ExtraBold.ttf"] },
   async headers() {
     return [
       {

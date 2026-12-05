@@ -1,0 +1,38 @@
+import type { Brand } from "./brand";
+import { restoPaths } from "./resto-slug";
+
+/**
+ * Manifeste de l'app installée : nom sous l'icône, couleurs de lancement et icône du resto (fiche en base).
+ * Un resto avec une adresse courte a son identité propre (deux restos = deux installations possibles sur le même téléphone) ;
+ * sans adresse (base injoignable), un manifeste neutre.
+ */
+export function buildManifest(brand: Brand) {
+  const p = brand.slug ? restoPaths(brand.slug) : null;
+  return {
+    id: p ? p.page : "/",
+    name: `${brand.nom} — Rappels`,
+    short_name: brand.nom.slice(0, 12), // le nom court sous l'icône : 12 caractères tiennent sur tous les écrans
+    description: "Tes tâches de service, avec rappel.",
+    lang: "fr",
+    start_url: p ? p.start : "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: brand.colors.primary, // fond de lancement aux couleurs du resto (évite le flash blanc)
+    theme_color: brand.colors.primary,
+    icons: p
+      ? [
+          { src: p.icon("192"), sizes: "192x192", type: "image/png" },
+          { src: p.icon("512"), sizes: "512x512", type: "image/png" },
+          { src: p.icon("maskable-512"), sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ]
+      : [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+  };
+}
+
+export const manifestResponse = (brand: Brand) =>
+  new Response(JSON.stringify(buildManifest(brand)), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=300, s-maxage=300" } });

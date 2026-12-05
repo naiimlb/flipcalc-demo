@@ -16,10 +16,18 @@ const MODELS: { w: number; h: number; ratio: number }[] = [
   { w: 320, h: 568, ratio: 2 }, // SE 1
 ];
 
-export const startupFile = (m: { w: number; h: number; ratio: number }) => `/splash/launch-${m.w * m.ratio}x${m.h * m.ratio}.png`;
+export const launchName = (m: { w: number; h: number; ratio: number }) => `launch-${m.w * m.ratio}x${m.h * m.ratio}.png`;
+export const startupFile = (m: { w: number; h: number; ratio: number }) => `/splash/${launchName(m)}`;
 export const STARTUP_MODELS = MODELS;
 
-export const STARTUP_IMAGES = MODELS.map((m) => ({
-  url: startupFile(m),
-  media: `(device-width: ${m.w}px) and (device-height: ${m.h}px) and (-webkit-device-pixel-ratio: ${m.ratio}) and (orientation: portrait)`,
-}));
+/** Dimensions exactes (en pixels) des écrans de lancement connus : « launch-1179x2556.png » → vrai. */
+export const isLaunchName = (file: string) => MODELS.some((m) => launchName(m) === file);
+
+const media = (m: { w: number; h: number; ratio: number }) =>
+  `(device-width: ${m.w}px) and (device-height: ${m.h}px) and (-webkit-device-pixel-ratio: ${m.ratio}) and (orientation: portrait)`;
+
+/** Écrans de lancement du resto par défaut (fichiers fixes) ; pour un resto précis : `startupImagesFor(adresse)`. */
+export const STARTUP_IMAGES = MODELS.map((m) => ({ url: startupFile(m), media: media(m) }));
+
+/** Écrans de lancement aux couleurs d'un resto : `splash(fichier)` donne l'adresse de chaque image. */
+export const startupImagesFor = (splash: (file: string) => string) => MODELS.map((m) => ({ url: splash(launchName(m)), media: media(m) }));

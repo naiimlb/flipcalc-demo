@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import type { CSSProperties, ReactNode } from "react";
 import { Poppins } from "next/font/google";
 import { AppShell } from "@/components/AppShell";
@@ -6,6 +7,8 @@ import { BrandRoot } from "@/components/BrandSync";
 import { SplashScreen } from "@/components/SplashScreen";
 import { BRAND_GATE_SCRIPT, brandCssVars } from "@/lib/brand";
 import { fetchBrand } from "@/lib/brand-server";
+import { restoMetadata } from "@/lib/resto-metadata";
+import { RESTO_COOKIE, slugOr } from "@/lib/resto-slug";
 import { SPLASH_GATE_SCRIPT } from "@/lib/splash";
 import { STARTUP_IMAGES } from "@/lib/startup-images";
 import "./globals.css";
@@ -17,10 +20,18 @@ const poppins = Poppins({
   display: "swap",
 });
 
+// Le resto de ce téléphone : celui de la dernière installation / connexion (cookie), sinon le resto par défaut.
+async function currentBrand() {
+  const slug = slugOr((await cookies()).get(RESTO_COOKIE)?.value);
+  return fetchBrand(slug);
+}
+
 // Nom, couleurs et logo viennent de la fiche du resto (base de données) : rien n'est écrit en dur ici.
 export async function generateMetadata(): Promise<Metadata> {
-  const brand = await fetchBrand();
+  const brand = await currentBrand();
+  if (brand.slug) return restoMetadata({ ...brand, slug: brand.slug });
   return {
+    manifest: "/manifest.webmanifest",
     title: { default: brand.nom, template: `%s · ${brand.nom}` },
     description: `Tes tâches de service, avec rappel. ${brand.nom}.`,
     applicationName: brand.nom,
@@ -38,12 +49,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export async function generateViewport(): Promise<Viewport> {
-  const brand = await fetchBrand();
+  const brand = await currentBrand();
   return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: brand.colors.canvas };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const brand = await fetchBrand();
+  const brand = await currentBrand();
   return (
     <html lang="fr" className={poppins.variable} style={brandCssVars(brand) as CSSProperties} suppressHydrationWarning>
       <head>
