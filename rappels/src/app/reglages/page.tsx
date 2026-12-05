@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "@/components/Header";
 import { MyRestoCard } from "@/components/MyRestoCard";
 import { NotifSettings } from "@/components/NotifSettings";
@@ -10,6 +10,7 @@ import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
 import { Switch } from "@/components/Switch";
 import { TestNotification } from "@/components/TestNotification";
+import { isPlatformAdmin } from "@/lib/admin-data";
 import { signOut } from "@/lib/auth";
 import { buildNotification } from "@/lib/notify";
 import { formatMinutes, handoverChoices, reminderLabel, serviceEndExt } from "@/lib/service";
@@ -27,6 +28,10 @@ export default function SettingsPage() {
   const state = useAppState();
   const [prenom, setPrenom] = useState<string | null>(null);
   const [busyOut, setBusyOut] = useState(false);
+  const [platform, setPlatform] = useState(false);
+  useEffect(() => {
+    void isPlatformAdmin().then(setPlatform);
+  }, []);
   // Réglage propre à l'appareil (lu par un petit script au démarrage, avant tout affichage) : activé par défaut.
   const [splashOn, setSplashOn] = useState(() => {
     try {
@@ -90,6 +95,7 @@ export default function SettingsPage() {
               <Link href="/planning" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Mon planning (je travaille aussi)</Link>
               <Link href="/suivi" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
               <Link href="/test" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🧪 Mode test</Link>
+              <Link href="/admin" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">⚙️ Administration du resto</Link>
             </section>
 
             <section className={card}>
@@ -204,6 +210,14 @@ export default function SettingsPage() {
         </section>
 
         <MyRestoCard />
+
+        {platform && (
+          <section className={card}>
+            <h2 className={h2}>Plateforme</h2>
+            <p className="mb-3 text-sm text-mute">Créer un resto, donner un code à son responsable, régler un resto.</p>
+            <Link href="/admin/restos" className="inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🏢 Tous les restos</Link>
+          </section>
+        )}
 
         <button
           type="button"

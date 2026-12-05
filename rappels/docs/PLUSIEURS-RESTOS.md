@@ -106,3 +106,33 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
     (les installations actuelles de #hb continuent de marcher telles quelles) ;
   - sur iPhone, l'app installée a son propre stockage : on se connecte une fois dans l'app installée ;
   - l'icône est le sigle du resto ; l'image du logo (téléversée à l'étape 8) pourra la remplacer.
+
+## Étape 8 — écran d'administration (tout se règle depuis l'app)
+
+- **Qui peut quoi** (vérifié par la base, pas seulement par l'écran) :
+  - le **responsable** règle **son** resto : `Réglages → ⚙️ Administration du resto` (`/admin`) ;
+  - l'**administrateur plateforme** (toi) voit en plus `Réglages → 🏢 Tous les restos` (`/admin/restos`) : liste, création d'un resto,
+    nouveau code responsable, lien d'installation, et « ⚙️ Régler » pour ouvrir l'écran d'un resto (`/admin?resto=<id>`, avec un bandeau
+    qui rappelle qu'on règle un autre resto) ;
+  - un **caissier** n'a aucun accès (message « Réservé au responsable »). L'admin plateforme **ne voit aucune donnée métier** (tâches, caisse, paie) d'un resto.
+- **Les 5 cartes** de `/admin` :
+  1. **Identité** : nom, sigle (1–6 caractères), logo, couleur principale. Aperçu en direct de l'app avec cette couleur ; contrôles de lisibilité
+     (blanc sur les boutons ≥ 3, petits textes ≥ 4,5) : si la couleur est trop claire, on l'explique et on montre la correction proposée.
+  2. **Horaires** : fuseau, ouverture, fin de service, début de préparation, relève (même contrôles que la base : service ≥ 1 h, relève dans le service…).
+  3. **Règles et alertes** : relance (délai, nombre), délai d'un transfert, rappel du bilan. Chaque resto a ses valeurs ; sans réglage, celles de l'app.
+  4. **Catégories de tâches** : ajouter, renommer (les tâches suivent), réordonner, retirer. « Autre » reste toujours en dernier ;
+     une catégorie encore utilisée par des tâches actives ne peut pas être retirée.
+  5. **Équipe et accès** : lien vers la liste des employés (`/membres`), inscription libre, lien d'installation à partager.
+- **Logo** : bucket public `logos` (PNG, JPEG ou WebP, 1 Mo max ; réduit à 512 px dans le téléphone). Fichier rangé dans le dossier **du resto**
+  (`logos/<id du resto>/logo-<date>.png`) ; seul un responsable de ce resto (ou l'admin plateforme) peut y écrire. L'adresse enregistrée sur la
+  fiche doit pointer vers ce dossier, sinon la base la refuse. Les anciens fichiers sont supprimés après l'enregistrement.
+- **Création d'un resto** (admin plateforme) : nom, adresse courte (proposée depuis le nom, vérifiée : lettres minuscules, chiffres, tirets ; `admin` et `api` réservés),
+  sigle (proposé), couleur. Le resto est créé **sans inscription libre**, avec un **code responsable** valable 30 jours, à donner à la personne
+  (lien d'inscription prêt à envoyer). Ses horaires sont ceux par défaut (11 h–2 h, Europe/Paris), modifiables ensuite.
+- **Migration** : `supabase/migrations/2026-12-13_admin.sql` (fonctions `resto_fiche`, `resto_update_*`, `resto_set_*`, `admin_*`, bucket `logos` + 4 règles de stockage). **À appliquer seulement sur demande.**
+- **Limites** :
+  - l'adresse courte (slug) ne change plus après la création (elle sert de lien d'installation) ;
+  - le nom, la couleur et le logo changent **tout de suite dans l'app** ; le manifeste et les icônes servis par le serveur se rafraîchissent sous ~5 minutes ;
+  - le nom et l'icône d'une app **déjà installée** ne changent pas (réinstaller depuis le lien) ;
+  - l'icône d'installation reste le sigle sur la couleur du resto (le logo téléversé sert dans l'app).
+- **Preuves** : `tests/admin.test.ts` (24 tests SQL réels : droits, validations, règles, catégories, création), `tests/admin-lib.test.ts` (19), e2e navigateur (34 contrôles : responsable, caissier, admin plateforme, création d'un resto).
