@@ -1,5 +1,6 @@
 "use client";
 
+import { StockEntry } from "@/components/stock/StockEntry";
 import Link from "next/link";
 import { Fragment } from "react";
 import { EmptyTasks } from "@/components/EmptyTasks";
@@ -32,6 +33,7 @@ function ManagerHome() {
     <>
       <Header title={`Salut ${state.profile.prenom} 👋`} />
       <InstallHint dismissible />
+      <StockEntry />
       <div className="mb-5 flex gap-3">
         <Link href="/tache/nouvelle" className={`${btn} bg-pink text-white shadow-pop`}>+ Nouvelle tâche</Link>
         <Link href="/equipe" className={`${btn} border-2 border-pink bg-white text-pink-deep`}>📅 Planning équipe</Link>
@@ -160,6 +162,7 @@ function MyTasks() {
   if (over && closedTeam) {
     return (
       <>
+        <StockEntry />
         <section aria-label="Service terminé" className="rounded-3xl bg-white p-5 shadow-card">
           <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
           <h2 className="h-street mt-1 text-3xl">✅ Service terminé</h2>
@@ -200,6 +203,7 @@ function MyTasks() {
 
   return (
     <>
+      <StockEntry />
       {planningEmpty && (
         <Link href="/planning" className="mb-4 block rounded-3xl bg-pink-soft p-4">
           <p className="text-[15px] font-extrabold text-pink-deep">📅 Remplis ton planning pour recevoir tes tâches</p>

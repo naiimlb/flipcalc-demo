@@ -136,3 +136,25 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
   - le nom et l'icône d'une app **déjà installée** ne changent pas (réinstaller depuis le lien) ;
   - l'icône d'installation reste le sigle sur la couleur du resto (le logo téléversé sert dans l'app).
 - **Preuves** : `tests/admin.test.ts` (24 tests SQL réels : droits, validations, règles, catégories, création), `tests/admin-lib.test.ts` (19), e2e navigateur (34 contrôles : responsable, caissier, admin plateforme, création d'un resto).
+
+## Étape 9 — module stock et commandes (repris de « Commande Express »)
+
+- **Une option du resto** : `Réglages → Administration → Stock et commandes` allume le module pour CE resto et règle ses **zones de rangement**
+  (Frigo, Congélateur, Sec, Boissons, Emballages par défaut ; 1 à 12 zones). Éteint (c'est le cas partout au départ, #hb compris), rien n'apparaît dans l'app
+  et la base refuse tout. Éteindre ne supprime rien : les produits reviennent en rallumant.
+- **Qui peut quoi** (vérifié par la base) :
+  - **tout membre** (caissier compris) : voir les produits et **compter le stock** (`/stock`) ;
+  - **responsable** : produits, fournisseurs, commande proposée, envoi, historique (`/stock/commande`, `/historique`, `/produits`, `/fournisseurs`) ;
+  - les **fournisseurs et commandes** (numéros, emails) ne sont lisibles que par le responsable de ce resto ; l'admin plateforme ne voit **aucune** donnée de stock.
+- **Entrée** : carte « 📦 Stock » sur l'accueil (si le module est allumé) ; l'onglet « Gestion » reste actif pour le responsable.
+- **Commande proposée** : `quantité = max(0, cible − stock)` arrondie au **colis entier du dessus**. Lignes groupées par fournisseur, quantités modifiables (± un colis),
+  date de livraison. Envoi par **WhatsApp, SMS, email ou copie** : aucun message ne passe par un serveur, on ouvre l'app du téléphone.
+  Le lien s'ouvre d'abord (sinon le téléphone le bloque), la commande est enregistrée juste après ; si l'enregistrement échoue, un bouton « Réessayer » le refait sans renvoyer le message.
+- **Historique** : statut brouillon / envoyée / reçue ; « Reçue » propose d'ajouter les quantités au stock (une seule fois). Les noms des produits sont figés dans la commande :
+  supprimer un produit ne casse pas l'historique.
+- **Kits de départ** (fast-food, snack) : produits dans les zones du resto, stock à 0, fournisseurs **sans aucune coordonnée** (jamais de faux numéro : on n'envoie pas une vraie commande à un faux contact).
+- **Garanties de la base** : chaque ligne porte le resto (posé par la base, immuable) ; un produit ne peut venir que d'un fournisseur du même resto et d'une zone du resto ;
+  « compté par / le » ne s'écrit que par l'inventaire ; une zone qui contient des produits ne peut être ni retirée ni renommée.
+- **Migration** : `supabase/migrations/2026-12-14_stock.sql` (4 tables, règles RLS, `stock_compter`, `stock_commande_enregistrer`, `stock_commande_statut`, `resto_set_stock`, `stock_info`, fiche admin complétée). **À appliquer seulement sur demande.**
+- **Limites** : le stock se met à jour en ligne (pas de mode hors connexion : un message d'erreur clair s'affiche et la valeur revient) ; pas de prix ni de totaux ; le stock ne baisse pas tout seul avec les ventes (on compte).
+- **Preuves** : `tests/stock.test.ts` (21 tests SQL réels : option, droits par rôle, étanchéité entre restos, validations, commandes, réception), `tests/stock-lib.test.ts` (17), e2e navigateur (49 contrôles : inventaire, commande, envoi, échec et réessai, historique, produits, kits, fournisseurs, caissier, admin).

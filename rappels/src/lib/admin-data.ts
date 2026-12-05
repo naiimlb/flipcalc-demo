@@ -24,6 +24,9 @@ export type Fiche = {
   nbMembres: number;
   nbResponsables: number;
   tachesParCategorie: Record<string, number>;
+  stockActif: boolean;
+  zonesStock: string[];
+  produitsParZone: Record<string, number>;
 };
 export type RestoRow = { id: string; slug: string; nom: string; sigle: string; brand: Brand; actif: boolean; parDefaut: boolean; nbMembres: number; nbResponsables: number; createdAt: string };
 
@@ -44,12 +47,14 @@ type FicheRow = {
   id: string; slug: string; nom: string; sigle: string; logo_url: string | null; couleurs: unknown; fuseau: string;
   ouverture_min: number; fin_service_min: number; prep_min: number; releve_min: number; categories: string[]; inscription_libre: boolean; actif: boolean; par_defaut: boolean;
   rules: unknown; nb_membres: number; nb_responsables: number; taches_par_categorie: Record<string, number> | null;
+  stock_actif?: boolean; zones_stock?: string[]; produits_par_zone?: Record<string, number> | null;
 };
 const toFiche = (r: FicheRow): Fiche => ({
   id: r.id, slug: r.slug, nom: r.nom, sigle: r.sigle, logoUrl: r.logo_url, couleurs: r.couleurs, brand: parseBrand(r),
   fuseau: r.fuseau, hours: { open: r.ouverture_min, end: r.fin_service_min, prep: r.prep_min, handover: r.releve_min },
   categories: (r.categories ?? []).filter((c) => c !== "Autre"), inscriptionLibre: r.inscription_libre, actif: r.actif, parDefaut: r.par_defaut,
   rules: parseRules(r.rules), nbMembres: Number(r.nb_membres), nbResponsables: Number(r.nb_responsables), tachesParCategorie: r.taches_par_categorie ?? {},
+  stockActif: r.stock_actif === true, zonesStock: r.zones_stock ?? [], produitsParZone: r.produits_par_zone ?? {},
 });
 
 export const isPlatformAdmin = () => rpc<boolean>("is_platform_admin").then((v) => v === true, () => false);
@@ -59,6 +64,8 @@ export const saveIdentity = (id: string, v: { nom: string; sigle: string; logoUr
 export const saveHours = (id: string, fuseau: string, h: Hours) =>
   rpc<void>("resto_update_hours", { p_resto: id, p_fuseau: fuseau, p_ouverture: h.open, p_fin: h.end, p_prep: h.prep, p_releve: h.handover });
 export const saveRules = (id: string, rules: Rules) => rpc<void>("resto_set_rules", { p_resto: id, p_rules: rules });
+/** Module stock du resto : allumé ou non, et ses zones (une zone encore utilisée ne peut pas être retirée). */
+export const saveStockOption = (id: string, actif: boolean, zones: string[]) => rpc<void>("resto_set_stock", { p_resto: id, p_actif: actif, p_zones: zones });
 export const saveCategories = (id: string, cats: string[], renames: Record<string, string>) => rpc<void>("resto_set_categories", { p_resto: id, p_cats: cats, p_renames: renames });
 
 export async function listRestos(): Promise<RestoRow[]> {

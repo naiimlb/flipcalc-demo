@@ -7,6 +7,7 @@ import { CategoriesCard } from "@/components/admin/CategoriesCard";
 import { HoursCard } from "@/components/admin/HoursCard";
 import { IdentityCard } from "@/components/admin/IdentityCard";
 import { RulesCard } from "@/components/admin/RulesCard";
+import { StockCard } from "@/components/admin/StockCard";
 import { TeamCard } from "@/components/admin/TeamCard";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
@@ -69,6 +70,7 @@ function Admin() {
         <HoursCard key={`h:${k}`} fiche={fiche} own={own} onSaved={load} />
         <RulesCard key={`r:${k}`} fiche={fiche} onSaved={load} />
         <CategoriesCard key={`c:${k}`} fiche={fiche} own={own} onSaved={load} />
+        <StockCard key={`s:${k}`} fiche={fiche} onSaved={load} />
         <TeamCard key={`t:${k}`} fiche={fiche} own={own} onSaved={load} />
         {platform && (
           <Link href="/admin/restos" className="inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🏢 Tous les restos</Link>
