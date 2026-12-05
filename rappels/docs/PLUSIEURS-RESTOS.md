@@ -158,3 +158,18 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 - **Migration** : `supabase/migrations/2026-12-14_stock.sql` (4 tables, règles RLS, `stock_compter`, `stock_commande_enregistrer`, `stock_commande_statut`, `resto_set_stock`, `stock_info`, fiche admin complétée). **À appliquer seulement sur demande.**
 - **Limites** : le stock se met à jour en ligne (pas de mode hors connexion : un message d'erreur clair s'affiche et la valeur revient) ; pas de prix ni de totaux ; le stock ne baisse pas tout seul avec les ventes (on compte).
 - **Preuves** : `tests/stock.test.ts` (21 tests SQL réels : option, droits par rôle, étanchéité entre restos, validations, commandes, réception), `tests/stock-lib.test.ts` (17), e2e navigateur (49 contrôles : inventaire, commande, envoi, échec et réessai, historique, produits, kits, fournisseurs, caissier, admin).
+
+## Étape 10 — essai réel d'un second resto (sur la vraie base)
+
+Parcours complet joué sur la base de production, **dans une transaction annulée à la fin** (rien n'est resté : ni resto, ni compte, ni donnée) :
+
+1. Un admin plateforme (compte temporaire) crée « Chez Test E2E » : il obtient un code responsable, et ne voit ni tâches ni stock du resto (il n'en est pas membre).
+2. Un responsable s'inscrit avec ce code : il arrive dans le nouveau resto, pas dans #hb. Il règle identité, horaires, règles, catégories et stock, puis crée tâches (même en demandant #hb, la tâche reste dans son resto), mission, fournisseur, produit et commande.
+3. Il invite un caissier avec un code à usage unique : le caissier voit les tâches et les produits de son resto, compte le stock (enregistré avec son nom), coche une tâche, et ne voit ni fournisseurs ni commandes.
+4. **Étanchéité dans les deux sens**, jouée avec les vrais comptes de #hb (responsable et caissier, en lecture) : zéro tâche, coche, mission, stock ou profil de l'autre resto ; modification et commande de l'autre resto refusées ; liste d'équipe sans personne de l'autre resto.
+5. Marque publique : chaque adresse donne SON resto. Planificateur de notifications : le second resto est connu avec ses propres heures, et ses tâches ne vont qu'à ses membres.
+6. **#hb inchangé** : tâches, coches, missions, membres, planning et fiche identiques avant / après.
+
+Résultat : **36 contrôles sur 36**. Deux contrôles (« un responsable #hb ne crée pas de resto », « n'éteint pas le stock de B ») sont d'abord sortis KO parce que le seul responsable de #hb est aussi l'**admin plateforme** : ses droits d'admin sont voulus. Rejoués avec un responsable #hb ordinaire, ils sont refusés (`42501`) comme prévu.
+
+Reste à vérifier à la main : l'envoi d'un vrai logo depuis ton compte, et l'allumage du stock pour #hb (écran Admin) quand tu le souhaites. Aucune migration ni déploiement pour cette étape.
