@@ -243,7 +243,7 @@ export function ShiftSheet({
       )}
       {differs && (
         <label className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl border-2 border-line px-3 text-sm font-semibold">
-          <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} className="size-6 accent-[#ff1f6e]" />
+          <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} className="size-6 accent-pink" />
           Utiliser mon taux actuel ({formatEuro(rates.hourlyCents)}/h) à la place de {formatEuro(shift!.rateCents)}/h
         </label>
       )}

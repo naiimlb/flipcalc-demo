@@ -75,13 +75,13 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
           <legend className="mb-2 text-sm font-extrabold uppercase tracking-wide">À qui ?</legend>
           <div className="space-y-2">
             <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 ${choice === "team" ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
-              <input type="radio" name="to" checked={choice === "team"} onChange={() => setChoice("team")} className="size-5 accent-[#ff1f6e]" />
+              <input type="radio" name="to" checked={choice === "team"} onChange={() => setChoice("team")} className="size-5 accent-pink" />
               <span className="text-[17px] font-bold">Toute la prochaine équipe</span>
             </label>
             {members === null && <p className="text-sm text-mute">Chargement…</p>}
             {members?.map((m) => (
               <label key={m.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 ${choice === m.id ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
-                <input type="radio" name="to" checked={choice === m.id} onChange={() => setChoice(m.id)} className="size-5 accent-[#ff1f6e]" />
+                <input type="radio" name="to" checked={choice === m.id} onChange={() => setChoice(m.id)} className="size-5 accent-pink" />
                 <span className="text-[17px] font-bold">{m.prenom}</span>
               </label>
             ))}

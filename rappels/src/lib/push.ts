@@ -62,7 +62,7 @@ export async function enablePush(uid: string): Promise<PushResult> {
   const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!key) return { ok: false, message: "Les notifications serveur ne sont pas encore configurées." };
   if (!pushSupported()) return { ok: false, message: "Ce navigateur ne gère pas les notifications push. Sur iPhone : iOS 16.4 minimum, et ajoute d'abord l'app à l'écran d'accueil." };
-  if (permission() !== "granted" && (await requestPermission()) !== "granted") return { ok: false, message: "Notifications refusées. Autorise-les dans Réglages iPhone → Notifications → HB Rappels." };
+  if (permission() !== "granted" && (await requestPermission()) !== "granted") return { ok: false, message: "Notifications refusées. Autorise-les dans Réglages iPhone → Notifications → l'app." };
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) }));

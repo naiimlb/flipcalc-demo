@@ -67,7 +67,7 @@ export function buildReport(args: {
   const nOk = args.results.filter((r) => r.status === "ok").length;
   const nKo = args.results.filter((r) => r.status === "ko").length;
   const nSkip = args.results.filter((r) => r.status === "skip").length;
-  lines.push(`RAPPORT DE TEST — HB Rappels${args.commit ? ` (${args.commit})` : ""}`);
+  lines.push(`RAPPORT DE TEST${args.commit ? ` (${args.commit})` : ""}`);
   lines.push(`Date : ${new Date(args.nowIso).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} (Paris) · par ${args.who}`);
   if (args.clock) lines.push(`Horloge simulée : ${args.clock}`);
   lines.push(`Bilan : ${nOk} OK · ${nKo} KO · ${nSkip} non testés`);

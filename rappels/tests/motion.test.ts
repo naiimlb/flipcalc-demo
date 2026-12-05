@@ -68,7 +68,10 @@ describe("écran de lancement iPhone", () => {
     for (const m of STARTUP_MODELS) expect(existsSync(join(__dirname, "../public", startupFile(m)))).toBe(true);
     expect(STARTUP_IMAGES[0]!.media).toContain("-webkit-device-pixel-ratio: 3");
   });
-  it("le manifest a le fond rose (aucun flash blanc au lancement)", () => {
-    expect(readFileSync(join(__dirname, "../src/app/manifest.ts"), "utf8")).toContain('background_color: "#ff1f6e"');
+  it("le manifest a un fond de lancement aux couleurs du resto (aucun flash blanc), lues depuis sa fiche", () => {
+    const src = readFileSync(join(__dirname, "../src/app/manifest.ts"), "utf8");
+    expect(src).toContain("background_color: brand.colors.primary");
+    expect(src).toContain("theme_color: brand.colors.primary");
+    expect(src).not.toMatch(/#[0-9a-f]{6}/i); // plus aucune couleur écrite en dur
   });
 });

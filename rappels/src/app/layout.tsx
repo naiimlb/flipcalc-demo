@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Poppins } from "next/font/google";
 import { AppShell } from "@/components/AppShell";
+import { BrandRoot } from "@/components/BrandSync";
 import { SplashScreen } from "@/components/SplashScreen";
+import { BRAND_GATE_SCRIPT, brandCssVars } from "@/lib/brand";
+import { fetchBrand } from "@/lib/brand-server";
 import { SPLASH_GATE_SCRIPT } from "@/lib/splash";
 import { STARTUP_IMAGES } from "@/lib/startup-images";
 import "./globals.css";
@@ -14,39 +17,46 @@ const poppins = Poppins({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: { default: "HB Rappels", template: "%s · HB Rappels" },
-  description: "Tes tâches de service, avec rappel. Hashtag Bangers, Roubaix.",
-  applicationName: "HB Rappels",
-  // startupImage : écran de lancement rose sur iPhone (aucun flash blanc avant l'animation).
-  appleWebApp: { capable: true, title: "HB Rappels", statusBarStyle: "default", startupImage: STARTUP_IMAGES },
-  formatDetection: { telephone: false },
-  icons: {
-    icon: [
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
-      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
-    ],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
-  },
-};
+// Nom, couleurs et logo viennent de la fiche du resto (base de données) : rien n'est écrit en dur ici.
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await fetchBrand();
+  return {
+    title: { default: brand.nom, template: `%s · ${brand.nom}` },
+    description: `Tes tâches de service, avec rappel. ${brand.nom}.`,
+    applicationName: brand.nom,
+    // startupImage : écran de lancement sur iPhone (aucun flash blanc avant l'animation).
+    appleWebApp: { capable: true, title: brand.nom, statusBarStyle: "default", startupImage: STARTUP_IMAGES },
+    formatDetection: { telephone: false },
+    icons: {
+      icon: [
+        { url: "/icons/icon.svg", type: "image/svg+xml" },
+        { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      ],
+      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+    },
+  };
+}
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: "#fff8fb",
-};
+export async function generateViewport(): Promise<Viewport> {
+  const brand = await fetchBrand();
+  return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: brand.colors.canvas };
+}
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const brand = await fetchBrand();
   return (
-    <html lang="fr" className={poppins.variable} suppressHydrationWarning>
+    <html lang="fr" className={poppins.variable} style={brandCssVars(brand) as CSSProperties} suppressHydrationWarning>
       <head>
         {/* Avant le premier affichage : décide si l'écran de présentation doit apparaître (cold start seulement). */}
         <script dangerouslySetInnerHTML={{ __html: SPLASH_GATE_SCRIPT }} />
+        {/* …et applique les couleurs du dernier resto utilisé sur ce téléphone (sinon celles du resto par défaut, posées par le serveur). */}
+        <script dangerouslySetInnerHTML={{ __html: BRAND_GATE_SCRIPT }} />
       </head>
       <body className="antialiased">
-        <SplashScreen />
-        <AppShell>{children}</AppShell>
+        <SplashScreen brand={brand} />
+        <BrandRoot initial={brand}>
+          <AppShell>{children}</AppShell>
+        </BrandRoot>
       </body>
     </html>
   );

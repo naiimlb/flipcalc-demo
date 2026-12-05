@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useBrand } from "@/lib/brand-store";
 import { permission, requestPermission } from "@/lib/notify";
 import { disablePush, enablePush, pushConfigured, usePushOn } from "@/lib/push";
 import { useAppState } from "@/lib/store";
@@ -26,6 +27,7 @@ function snapshot() {
 export function NotifSettings() {
   const snap = useSyncExternalStore(subscribe, snapshot, () => "");
   const app = useAppState();
+  const brand = useBrand();
   const uid = app?.profile.id;
   const pushOn = usePushOn(uid);
   const [busy, setBusy] = useState(false);
@@ -58,7 +60,7 @@ export function NotifSettings() {
 
       {perm === "denied" ? (
         <p className="rounded-2xl bg-ink p-3 text-sm font-semibold text-white">
-          🚫 Notifications refusées. Réactive-les dans Réglages iPhone → Notifications → HB Rappels.
+          🚫 Notifications refusées. Réactive-les dans Réglages iPhone → Notifications → {brand.nom}.
         </p>
       ) : perm === "unsupported" ? (
         <p className="rounded-2xl bg-ink p-3 text-sm font-semibold text-white">

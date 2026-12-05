@@ -43,3 +43,18 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 - **Sécurité** : codes de 8 caractères sans ambiguïté (~850 milliards de possibilités), illisibles directement (fonctions SQL seulement),
   usage unique ou limité, date d'expiration, annulables ; chaque responsable ne voit et ne gère que les codes et membres de SON resto.
   Preuves : `tests/invitations.test.ts`.
+
+## Étape 5 — la marque vient de la fiche du resto
+- **Lue en base, plus rien en dur** : nom, sigle (logo texte), logo (adresse https) et couleurs viennent de la fiche du resto.
+  Il ne reste aucun « Hashtag Bangers » ni couleur rose écrite dans les écrans, le manifeste, le titre ou l'écran de démarrage.
+- **Couleurs** : 7 variables (`--color-pink`, `-deep`, `-soft`, `ink`, `mute`, `line`, `canvas`) posées sur la page ; toutes les couleurs, ombres et cases à cocher
+  les suivent. Une seule couleur principale suffit : les autres sont calculées. Texte blanc sur les boutons toujours lisible
+  (la couleur est assombrie automatiquement si elle est trop claire).
+- **Sécurité** : la fiche est validée avant usage (couleurs hexadécimales seulement, logo en https ou chemin du site, nom en texte brut) : une fiche piégée n'injecte rien.
+- **Avant la connexion** : la fonction publique `brand_public(slug)` ne renvoie que nom, sigle, logo et couleurs d'UN resto (jamais la liste des restos, ni adresse ni horaires).
+  Sans nom de resto, c'est le resto par défaut (#hb). Relue par le serveur toutes les 5 minutes.
+- **Après la connexion** : l'app prend la marque du resto actif et la garde sur le téléphone ; au lancement suivant, couleurs, nom et sigle du dernier resto
+  sont appliqués AVANT le premier affichage, même hors ligne.
+- **Limite connue (étape 7)** : le tout premier lancement sur un téléphone neuf affiche la marque du resto par défaut (#hb) jusqu'à la connexion ;
+  icône de l'écran d'accueil et images de démarrage iPhone restent celles d'aujourd'hui. Le lien d'installation propre à chaque resto règle les deux.
+- **À venir (étape 8)** : l'écran admin pour modifier nom, logo et couleurs (avec aperçu et contrôle de lisibilité).

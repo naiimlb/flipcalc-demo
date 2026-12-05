@@ -1,0 +1,99 @@
+// Marque d'un restaurant : nom, sigle (logo texte), logo, couleurs. Lue depuis la fiche du resto en base — rien n'est écrit en dur
+// dans les écrans. Ce fichier est pur (serveur ET navigateur) : il valide ce que la base renvoie (jamais de CSS ni d'adresse
+// dangereuse), complète les couleurs manquantes et garantit un texte lisible.
+
+export type BrandColors = { primary: string; primaryDeep: string; primarySoft: string; ink: string; mute: string; line: string; canvas: string };
+export type Brand = { slug: string | null; nom: string; sigle: string; logoUrl: string | null; colors: BrandColors };
+
+/** Thème par défaut de l'app (rose + blanc), utilisé tant qu'un resto n'a pas choisi ses couleurs. */
+export const DEFAULT_COLORS: BrandColors = { primary: "#ff1f6e", primaryDeep: "#c80a4e", primarySoft: "#ffe3ee", ink: "#141414", mute: "#62626b", line: "#f0dde5", canvas: "#fff8fb" };
+/** Marque neutre : seulement si le resto est introuvable (hors ligne au tout premier lancement, base pas encore prête). */
+export const FALLBACK_BRAND: Brand = { slug: null, nom: "Rappels", sigle: "#", logoUrl: null, colors: DEFAULT_COLORS };
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const isHex = (v: unknown): v is string => typeof v === "string" && HEX.test(v);
+
+// ----- couleurs -----
+type Rgb = [number, number, number];
+const toRgb = (hex: string): Rgb => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+const toHex = ([r, g, b]: Rgb) => `#${[r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("")}`;
+/** Mélange `t` (0 → a, 1 → b). */
+export const mix = (a: string, b: string, t: number): string => {
+  const [x, y] = [toRgb(a), toRgb(b)];
+  return toHex([x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]);
+};
+const lum = (hex: string) => {
+  const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = toRgb(hex);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+/** Rapport de contraste WCAG entre deux couleurs (1 à 21). */
+export const contrast = (a: string, b: string): number => {
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/** Assombrit une couleur jusqu'à ce que du texte BLANC dessus soit lisible (rapport `min`). */
+export function darkenForWhite(hex: string, min: number): string {
+  let c = hex;
+  for (let i = 0; i < 40 && contrast(c, "#ffffff") < min; i++) c = mix(c, "#000000", 0.06);
+  return c;
+}
+
+/** Palette complète à partir de ce que la fiche contient (couleurs absentes ou invalides : calculées depuis la couleur principale). */
+export function deriveColors(raw: unknown): BrandColors {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const primary = darkenForWhite(isHex(o.primary) ? o.primary.toLowerCase() : DEFAULT_COLORS.primary, 3); // boutons : texte blanc lisible
+  const custom = isHex(o.primary);
+  return {
+    primary,
+    primaryDeep: darkenForWhite(isHex(o.primaryDeep) ? o.primaryDeep.toLowerCase() : custom ? mix(primary, "#000000", 0.22) : DEFAULT_COLORS.primaryDeep, 4.5), // petit texte
+    primarySoft: isHex(o.primarySoft) ? o.primarySoft.toLowerCase() : custom ? mix(primary, "#ffffff", 0.88) : DEFAULT_COLORS.primarySoft,
+    ink: isHex(o.ink) ? o.ink.toLowerCase() : DEFAULT_COLORS.ink,
+    mute: isHex(o.mute) ? o.mute.toLowerCase() : DEFAULT_COLORS.mute,
+    line: isHex(o.line) ? o.line.toLowerCase() : custom ? mix(primary, "#ffffff", 0.9) : DEFAULT_COLORS.line,
+    canvas: isHex(o.canvas) ? o.canvas.toLowerCase() : custom ? mix(primary, "#ffffff", 0.97) : DEFAULT_COLORS.canvas,
+  };
+}
+
+// ----- fiche → marque -----
+/** Adresse de logo acceptée : https://… ou chemin du site (/…). Jamais « javascript: », « data: » ni « // ». */
+export const safeLogoUrl = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  const u = v.trim();
+  if (u.length === 0 || u.length > 500) return null;
+  return /^https:\/\/[^\s"'<>]+$/i.test(u) || /^\/(?!\/)[^\s"'<>]*$/.test(u) ? u : null;
+};
+
+export type BrandRow = { slug?: string | null; nom?: unknown; sigle?: unknown; logo_url?: unknown; couleurs?: unknown } | null | undefined;
+export function parseBrand(row: BrandRow): Brand {
+  if (!row || typeof row !== "object") return FALLBACK_BRAND;
+  const nom = typeof row.nom === "string" && row.nom.trim() ? row.nom.trim().slice(0, 60) : FALLBACK_BRAND.nom;
+  const sigle = typeof row.sigle === "string" && row.sigle.trim() ? row.sigle.trim().slice(0, 6) : (nom.charAt(0).toUpperCase() || "#");
+  return { slug: typeof row.slug === "string" ? row.slug : null, nom, sigle, logoUrl: safeLogoUrl(row.logo_url), colors: deriveColors(row.couleurs) };
+}
+
+// ----- application dans la page -----
+export function brandCssVars(b: Brand): Record<string, string> {
+  const c = b.colors;
+  return { "--color-pink": c.primary, "--color-pink-deep": c.primaryDeep, "--color-pink-soft": c.primarySoft, "--color-ink": c.ink, "--color-mute": c.mute, "--color-line": c.line, "--color-canvas": c.canvas };
+}
+/** Taille du sigle dans l'écran de démarrage : un sigle court est plus grand. */
+export const splashSigleSize = (sigle: string) => (sigle.length <= 2 ? 52 : sigle.length === 3 ? 46 : 32);
+
+export const BRAND_CACHE_KEY = "hb-brand";
+/** Dernière marque connue, gardée sur le téléphone : appliquée avant le premier affichage, même hors ligne. */
+export const serializeBrand = (b: Brand) => JSON.stringify({ v: 1, brand: b, vars: brandCssVars(b) });
+export function readBrand(raw: string | null): Brand | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as { v?: number; brand?: Brand };
+    return o.v === 1 && o.brand ? parseBrand({ slug: o.brand.slug, nom: o.brand.nom, sigle: o.brand.sigle, logo_url: o.brand.logoUrl, couleurs: o.brand.colors }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Script posé dans <head> : couleurs de la dernière marque connue AVANT tout affichage (pas de flash aux mauvaises couleurs). */
+export const BRAND_GATE_SCRIPT = `(function(){try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(BRAND_CACHE_KEY)})||"null");if(!c||c.v!==1)return;var s=document.documentElement.style,v=c.vars;for(var k in v){if(/^--color-[a-z-]+$/.test(k)&&/^#[0-9a-fA-F]{6}$/.test(v[k]))s.setProperty(k,v[k]);}window.__hbBrand=c.brand;}catch(e){}})();`;
+/** Script posé juste après l'écran de démarrage : son nom et son sigle suivent la dernière marque connue. */
+export const SPLASH_BRAND_SCRIPT = `(function(){try{var b=window.__hbBrand;if(!b)return;var l=document.getElementById("hb-splash-logo"),n=document.getElementById("hb-splash-name");if(l){l.textContent=b.sigle;l.style.fontSize=(b.sigle.length<=2?52:b.sigle.length===3?46:32)+"px";}if(n)n.textContent=b.nom;}catch(e){}})();`;

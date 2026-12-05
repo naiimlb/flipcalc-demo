@@ -362,7 +362,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
 
             <div>
               <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
-                <input type="checkbox" checked={useMax} onChange={(e) => setUseMax(e.target.checked)} className="size-6 accent-[#ff1f6e]" />
+                <input type="checkbox" checked={useMax} onChange={(e) => setUseMax(e.target.checked)} className="size-6 accent-pink" />
                 Limiter le nombre de rappels
               </label>
               {useMax && (
@@ -374,7 +374,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
             </div>
 
             <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
-              <input type="checkbox" checked={untilDone} onChange={(e) => setUntilDone(e.target.checked)} className="size-6 accent-[#ff1f6e]" />
+              <input type="checkbox" checked={untilDone} onChange={(e) => setUntilDone(e.target.checked)} className="size-6 accent-pink" />
               Répéter jusqu&apos;à ce que ce soit fait
             </label>
           </div>

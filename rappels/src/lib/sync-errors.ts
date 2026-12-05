@@ -81,7 +81,7 @@ export function journalLine(t: TechError): string {
 export function techReport(t: TechError, extra: { prenom?: string; appVersion?: string } = {}): string {
   const when = new Date(t.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
   return [
-    "ERREUR D'ENREGISTREMENT — HB Rappels",
+    "ERREUR D'ENREGISTREMENT",
     `Quand : ${when} (Paris) · ${t.at}`,
     `Action : ${t.op}`,
     t.table ? `Table : ${t.table}` : null,

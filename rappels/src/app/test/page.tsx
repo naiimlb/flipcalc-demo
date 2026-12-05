@@ -298,7 +298,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
             <IntInput id="step" value={settings.step} max={120} onChange={(n) => setSettings((s) => ({ ...s, step: Math.max(5, n) }))} className="h-12 w-24 rounded-2xl border-2 border-line bg-white text-center text-[17px] font-extrabold focus:border-pink" />
           </div>
           <label className="flex min-h-11 items-center gap-3 text-[15px] font-semibold">
-            <input type="checkbox" checked={settings.push} onChange={(e) => setSettings((s) => ({ ...s, push: e.target.checked }))} className="size-6 accent-[#ff1f6e]" />
+            <input type="checkbox" checked={settings.push} onChange={(e) => setSettings((s) => ({ ...s, push: e.target.checked }))} className="size-6 accent-pink" />
             Envoyer aussi les notifications des tests sur mon appareil
           </label>
         </div>

@@ -3927,6 +3927,19 @@ grant execute on function public.join_with_code(text), public.my_restaurants(), 
   public.resto_set_inscription_libre(boolean) to authenticated;
 
 -- =============================================================================
+--  MARQUE D'UN RESTO (étape 5) : nom, sigle, logo et couleurs lisibles sans compte (écran de démarrage, installation)
+-- =============================================================================
+create or replace function public.brand_public(p_slug text default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('slug', r.slug, 'nom', r.nom, 'sigle', r.sigle, 'logo_url', r.logo_url, 'couleurs', r.couleurs)
+    from public.restaurants r
+   where r.actif and ((p_slug is null and r.par_defaut) or (p_slug is not null and r.slug = lower(btrim(p_slug))))
+   limit 1;
+$$;
+revoke all on function public.brand_public(text) from public;
+grant execute on function public.brand_public(text) to anon, authenticated;
+
+-- =============================================================================
 --  DÉSIGNER UN RESPONSABLE (à faire ici, jamais dans l'app) :
 --
 --    update public.profiles set role = 'responsable' where email = 'toi@exemple.fr';

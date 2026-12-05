@@ -2,6 +2,11 @@
 
 @theme inline {
   --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Les couleurs viennent de la fiche du resto (voir src/lib/brand.ts) : elles sont posées sur <html> au démarrage.
+   Valeurs ci-dessous = thème par défaut de l'app (rose + blanc). */
+@theme {
   --color-pink: #ff1f6e;
   --color-pink-deep: #c80a4e; /* rose foncé pour le petit texte (contraste) */
   --color-pink-soft: #ffe3ee;
@@ -9,8 +14,8 @@
   --color-mute: #62626b;
   --color-line: #f0dde5;
   --color-canvas: #fff8fb;
-  --shadow-card: 0 8px 24px -10px rgb(255 31 110 / 0.28), 0 2px 6px rgb(20 20 20 / 0.06);
-  --shadow-pop: 0 14px 30px -8px rgb(255 31 110 / 0.55);
+  --shadow-card: 0 8px 24px -10px color-mix(in srgb, var(--color-pink) 28%, transparent), 0 2px 6px rgb(20 20 20 / 0.06);
+  --shadow-pop: 0 14px 30px -8px color-mix(in srgb, var(--color-pink) 55%, transparent);
 }
 
 html {
@@ -179,7 +184,7 @@ textarea {
 #hb-splash {
   position: fixed; inset: 0; z-index: 100;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  background: #ff1f6e; color: #fff; text-align: center;
+  background: var(--color-pink); color: #fff; text-align: center;
   padding: env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom);
   animation: hb-failsafe 1ms linear calc(var(--splash-max) + 700ms) forwards;
 }
@@ -187,7 +192,7 @@ html[data-splash="off"] #hb-splash, html[data-splash="done"] #hb-splash, #hb-spl
 #hb-splash.hb-leaving { animation: hb-out var(--splash-exit) var(--ease-in) forwards; pointer-events: none; }
 @keyframes hb-out { to { opacity: 0; transform: translateY(calc(var(--move-md) * -1.5)); } }
 @keyframes hb-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
-.hb-logo { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 30px; background: #fff; color: #ff1f6e;
+.hb-logo { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 30px; background: #fff; color: var(--color-pink);
   font-weight: 800; font-size: 46px; letter-spacing: -0.04em; box-shadow: 0 18px 40px -12px rgb(20 20 20 / 0.35);
   opacity: 0; transform: scale(var(--logo-from)); animation: hb-logo-in 520ms var(--ease-out) 60ms forwards; }
 @keyframes hb-logo-in { to { opacity: 1; transform: none; } }
