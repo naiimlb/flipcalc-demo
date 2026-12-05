@@ -8,12 +8,12 @@ import { Skeleton } from "@/components/Skeleton";
 import { closureKey } from "@/lib/db-map";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
-import { dateKey, formatServiceDate, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, type PlannedTask, type Team } from "@/lib/service";
+import { dateKey, formatServiceDate, myTeam, nextShift, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, type PlannedTask, type Team , serviceConfig } from "@/lib/service";
 import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { acceptedTransferKeys, openBilan } from "@/lib/transfers";
-import { CATEGORY_EMOJI, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { categoryEmoji, OCC_LABEL, type OccStatus } from "@/lib/types";
 
 const btn = "min-h-12 rounded-full px-4 text-[15px] font-extrabold disabled:opacity-50";
 
@@ -96,7 +96,7 @@ function Bilan() {
 
       {closure && (
         <p role="status" className="mb-4 rounded-2xl bg-pink-soft p-3 text-[14px] font-bold text-pink-deep">
-          ✅ Bilan enregistré à {new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h")} : {closure.done} faite{closure.done > 1 ? "s" : ""} · {closure.missed} non faite{closure.missed > 1 ? "s" : ""}
+          ✅ Bilan enregistré à {new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h")} : {closure.done} faite{closure.done > 1 ? "s" : ""} · {closure.missed} non faite{closure.missed > 1 ? "s" : ""}
           {closure.declined + closure.handed + closure.abandoned > 0 ? ` · ${closure.declined + closure.handed + closure.abandoned} refusée(s), transmise(s) ou abandonnée(s)` : ""}
         </p>
       )}
@@ -128,7 +128,7 @@ function Bilan() {
                     {p.task.transferOnly && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise</span>}
                   </p>
                   <p className="text-[17px] font-bold leading-snug">{p.task.title}</p>
-                  <p className="mt-0.5 text-[13px] font-medium text-mute">{CATEGORY_EMOJI[p.task.category]} {p.task.category}</p>
+                  <p className="mt-0.5 text-[13px] font-medium text-mute">{categoryEmoji(p.task.category)} {p.task.category}</p>
                 </Link>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button type="button" disabled={busy} onClick={() => setSheet([p])} className={`${btn} bg-pink text-[14px] text-white`}>📤 Transmettre au prochain caissier</button>

@@ -13,7 +13,7 @@ import { describeTask } from "@/lib/describe";
 import { DAY_SHORT, frequencyLabel, planSortKey, TEAM_LABEL, timeLabel } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
-import { CATEGORY_EMOJI, type Task } from "@/lib/types";
+import { categoryEmoji, type Task } from "@/lib/types";
 
 function whenLabel(t: Task): string {
   if (t.date) return `le ${t.date.split("-").reverse().join("/")}`;
@@ -86,7 +86,7 @@ function TasksList() {
                 </p>
                 <p className="text-[17px] font-bold leading-snug">{t.title}</p>
                 <p className="mt-0.5 text-[13px] font-medium text-mute">
-                  {CATEGORY_EMOJI[t.category]} {whenLabel(t)} · {TEAM_LABEL[t.team]} · 🔔 {frequencyLabel(t)}
+                  {categoryEmoji(t.category)} {whenLabel(t)} · {TEAM_LABEL[t.team]} · 🔔 {frequencyLabel(t)}
                 </p>
               </Link>
               <div className="mt-3 flex flex-wrap gap-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { serviceConfig } from "@/lib/service";
 import { Header } from "@/components/Header";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
@@ -26,7 +27,7 @@ const card = "mb-5 rounded-3xl bg-white p-4 shadow-card";
 const h2 = "mb-3 text-sm font-extrabold uppercase tracking-wide";
 const chip = (on: boolean) => `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
 const small = "min-h-11 rounded-full border-2 border-line bg-white px-3 text-sm font-bold disabled:opacity-50";
-const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: serviceConfig().tz });
 const roleName = (r: string) => (r === "responsable" ? "Responsable" : "Caissier");
 
 /** Équipe et accès (responsable) : inviter avec un code ou un lien, changer les rôles, retirer / réintégrer un membre. */

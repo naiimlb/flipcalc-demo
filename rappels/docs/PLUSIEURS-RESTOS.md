@@ -23,7 +23,7 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 
 ## Limites connues (traitées aux étapes suivantes)
 - La semaine type (`settings.schedule`) est une par personne : quelqu'un dans deux restos a la même semaine type dans les deux (les exceptions, elles, sont par resto).
-- Horaires 11h–2h, relève 18h/18h30 et fuseau sont encore écrits dans le code de l'app : ils seront lus depuis la fiche du resto (étape 6).
+- ~~Horaires 11h–2h, relève 18h/18h30 et fuseau écrits dans le code~~ : lus depuis la fiche du resto depuis l'étape 6.
 - Les fonctions du planificateur (`push_*`) supposent un appel SANS compte connecté (c'est le cas : clé publique + secret).
 
 ## Preuves
@@ -58,3 +58,25 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 - **Limite connue (étape 7)** : le tout premier lancement sur un téléphone neuf affiche la marque du resto par défaut (#hb) jusqu'à la connexion ;
   icône de l'écran d'accueil et images de démarrage iPhone restent celles d'aujourd'hui. Le lien d'installation propre à chaque resto règle les deux.
 - **À venir (étape 8)** : l'écran admin pour modifier nom, logo et couleurs (avec aperçu et contrôle de lisibilité).
+
+## Étape 6 — horaires, relève, fuseau et catégories viennent de la fiche du resto
+- **Fiche du resto** (table `restaurants`) : `fuseau` (ex. Europe/Paris), `ouverture_min`, `fin_service_min` (avant l'ouverture = le lendemain,
+  ex. 11h → 2h), `prep_min` (premières tâches, ex. 10h30), `releve_min` (relève Jour → Soir) et `categories`.
+  #hb garde exactement ses valeurs : 11h → 2h, 10h30, relève actuelle, heure de Paris, Caisse / Salle / Stock / Hygiène / Autre.
+- **Même calcul partout** : l'app, le planificateur (rappels, missions, bilans, fins d'équipe, résumés) et la base (journée de service,
+  fin d'équipe, bilans enregistrés, transmissions) lisent la fiche. Un service qui passe minuit (18h → 4h) range l'après-minuit dans la
+  journée de la veille ; un service de jour (8h → 16h) change de journée à minuit. Heure d'été / d'hiver gérée pour chaque fuseau.
+  Le téléphone peut être réglé sur n'importe quel fuseau : l'app calcule toujours à l'heure du resto.
+- **Écrans** : « Service en cours · 18h → 4h », heures proposées dans les formulaires (des premières tâches à la fin du service),
+  heure proposée par défaut pendant le service, tâches « hors des horaires » d'après la fiche, heures proposées dans « Ma paie ».
+- **Relève** (Réglages, responsable) : une liste au choix, toutes les demi-heures pendant le service (au moins 2 h après l'ouverture
+  et 2 h avant la fin). La base accepte tout quart d'heure entre 1 h après l'ouverture et 1 h avant la fin. 18h00 et 18h30 restent possibles pour #hb.
+- **Catégories** : celles de la fiche (20 au plus, 24 caractères au plus), « Autre » toujours présent. La base refuse une catégorie
+  inconnue du resto ; une tâche qui garde une catégorie retirée depuis reste modifiable tant qu'on ne change pas sa catégorie.
+- **Fiche toujours sûre** : la base refuse un fuseau inconnu, un service de moins d'1 h, des premières tâches après l'ouverture
+  ou une relève hors du service, et range les catégories (sans doublon ni vide, « Autre » en dernier). Côté app, une valeur
+  absente ou fausse reprend celle de #hb : jamais de calcul faux.
+- **Mode test** : les vérifications du moteur tournent sur les horaires de référence (11h → 2h) quel que soit le resto actif.
+- **Migration** : `supabase/migrations/2026-12-11_horaires.sql` (rejouable). Preuves : `tests/horaires.test.ts` (3 restos : #hb, « La Nuit » 18h → 4h
+  relève 22h, « Midi » 8h → 16h à New York, heures d'été et d'hiver, base et app).
+- **À venir (étape 8)** : l'écran admin pour modifier ces horaires et les catégories (aujourd'hui : la fiche en base).

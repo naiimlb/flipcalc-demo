@@ -9,9 +9,9 @@ export function SplashScreen({ brand }: { brand: Brand }) {
   return (
     <>
       <div id="hb-splash" aria-hidden="true">
-        <div id="hb-splash-logo" className="hb-logo" style={{ fontSize: splashSigleSize(brand.sigle) }}>{brand.sigle}</div>
+        <div id="hb-splash-logo" className="hb-logo" style={{ fontSize: splashSigleSize(brand.sigle) }} suppressHydrationWarning>{brand.sigle}</div>
         <div className="hb-line" />
-        <p id="hb-splash-name" className="hb-name">{brand.nom}</p>
+        <p id="hb-splash-name" className="hb-name" suppressHydrationWarning>{brand.nom}</p>
         <p className="hb-tag">Ton service, sous contrôle.</p>
       </div>
       <script dangerouslySetInnerHTML={{ __html: SPLASH_BRAND_SCRIPT }} />

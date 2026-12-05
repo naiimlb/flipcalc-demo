@@ -1,7 +1,8 @@
 "use client";
 
-// Heures proposées : de 10h (ouverture de caisse) à 01h55, la journée de service finit à 2h.
-const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
+import { serviceHourList } from "@/lib/service";
+
+// Heures proposées : celles du service du resto (des premières tâches à la fin), ex. #hb : de 10 h à 01 h 55.
 const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 const pad = (n: number) => String(n).padStart(2, "0");
 const field = "w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink";
@@ -10,6 +11,7 @@ const field = "w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px]
 export function TimeSelect({ legend, value, onChange }: { legend: string; value: string; onChange: (v: string) => void }) {
   const [h = "11", m = "00"] = value.split(":");
   // Une ancienne tâche peut avoir une heure hors des nouveaux horaires : on la garde sélectionnable.
+  const HOURS = serviceHourList();
   const hours = HOURS.includes(Number(h)) ? HOURS : [...HOURS, Number(h)];
   return (
     <div className="flex items-center gap-2">

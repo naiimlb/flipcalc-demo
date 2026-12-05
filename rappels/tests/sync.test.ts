@@ -6,6 +6,7 @@ import type { AppState, Task } from "@/lib/types";
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, title: "Tâche de test", category: "Caisse", time: "19:00", days: [0, 1], team: "both", remind: 5, untilDone: true, paused: false, ...extra });
 const state = (extra: Partial<AppState> = {}): AppState => ({
+  categories: ["Caisse", "Autre"],
   tasks: [task("a"), task("b")],
   done: {},
   notified: {},

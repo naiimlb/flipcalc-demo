@@ -12,7 +12,7 @@ import { Switch } from "@/components/Switch";
 import { TestNotification } from "@/components/TestNotification";
 import { signOut } from "@/lib/auth";
 import { buildNotification } from "@/lib/notify";
-import { formatMinutes, HANDOVER_CHOICES, reminderLabel } from "@/lib/service";
+import { formatMinutes, handoverChoices, reminderLabel, serviceEndExt } from "@/lib/service";
 import { SPLASH_SETTING_KEY } from "@/lib/splash";
 import { updateState, useAppState } from "@/lib/store";
 import { REMINDERS, type Reminder } from "@/lib/types";
@@ -95,19 +95,22 @@ export default function SettingsPage() {
             <section className={card}>
               <h2 className={h2}>Relève entre les équipes</h2>
               <p className="mb-2 text-sm font-semibold text-mute">Fin de l&apos;équipe Jour, début de l&apos;équipe Soir (la même pour tous)</p>
-              <div className="grid grid-cols-2 gap-2">
-                {HANDOVER_CHOICES.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    aria-pressed={settings.handover === h}
-                    onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }))}
-                    className={`min-h-12 rounded-2xl border-2 px-1 text-base font-bold ${settings.handover === h ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-                  >
+              <label htmlFor="releve" className="sr-only">Heure de la relève</label>
+              <select
+                id="releve"
+                value={settings.handover}
+                onChange={(e) => {
+                  const h = Number(e.target.value);
+                  void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }));
+                }}
+                className={field}
+              >
+                {handoverChoices().map((h) => (
+                  <option key={h} value={h}>
                     {formatMinutes(h)}
-                  </button>
+                  </option>
                 ))}
-              </div>
+              </select>
             </section>
 
             <section className={card}>
@@ -175,7 +178,7 @@ export default function SettingsPage() {
             ))}
           </div>
           <p className="mt-2 text-xs text-mute">
-            Fin de l&apos;équipe Jour = ta relève ({formatMinutes(settings.handover)}), fin de l&apos;équipe Soir = 02h00. Pas de notification s&apos;il ne reste rien. Il faut avoir indiqué ton équipe dans « Mon planning ».
+            Fin de l&apos;équipe Jour = ta relève ({formatMinutes(settings.handover)}), fin de l&apos;équipe Soir = {formatMinutes(serviceEndExt() % 1440)}. Pas de notification s&apos;il ne reste rien. Il faut avoir indiqué ton équipe dans « Mon planning ».
           </p>
           <Link href="/historique" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Voir l&apos;historique</Link>
         </section>

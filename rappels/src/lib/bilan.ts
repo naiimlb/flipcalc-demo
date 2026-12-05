@@ -1,4 +1,4 @@
-import { dateKey, myTeam, planForService, sortKey, teamEndAt, teamEndExt, teamRange, type PlannedTask, type Planning, type Team } from "./service";
+import { dateKey, myTeam, planForService, serviceConfig, sortKey, teamEndAt, teamEndExt, teamRange, type PlannedTask, type Planning, type ServiceConfig, type Team } from "./service";
 import type { OccStatus, Outcome, Task } from "./types";
 
 // Bilan de fin de service : quelles tâches restent à faire à la fin de mon équipe ? Même calcul côté serveur
@@ -14,6 +14,8 @@ export type BilanInput = {
   /** Collègue qui a pris la tâche (mode « un seul s'en occupe »). */
   holder: (key: string) => string | undefined;
   outcome: (key: string) => string | undefined;
+  /** Horaires du resto (par défaut : le resto actif). */
+  svc?: ServiceConfig;
 };
 
 /**
@@ -22,28 +24,29 @@ export type BilanInput = {
  * une tâche transmise compte toujours.
  */
 export function pendingTasks(c: BilanInput, sDate: Date, team: Team): PlannedTask[] {
-  const [from, to] = teamRange(team, c.handover);
-  return planForService(c.tasks, sDate, c.transferIn).filter((p) => {
+  const svc = c.svc ?? serviceConfig();
+  const [from, to] = teamRange(team, c.handover, svc);
+  return planForService(c.tasks, sDate, c.transferIn, svc).filter((p) => {
     if (c.isDone(p.key) || c.outcome(p.key)) return false;
     const h = c.holder(p.key);
     if (h && h !== c.uid) return false;
     if (c.transferIn.has(p.key) || p.task.transferOnly) return true;
     if (p.task.team !== "both" && p.task.team !== team) return false;
     if (p.task.noTime) return true; // « Dans la journée » : pas de plage horaire, elle compte pour mon équipe
-    const k = sortKey(p.task.time);
+    const k = sortKey(p.task.time, svc);
     return k >= from && k <= to;
   });
 }
 
 /** Instant où l'on envoie le bilan : fin de l'équipe moins X minutes. */
-export function bilanAt(team: Team, handover: number, sDate: Date, leadMin: number): Date {
-  return new Date(teamEndAt(team, handover, sDate).getTime() - leadMin * 60_000);
+export function bilanAt(team: Team, handover: number, sDate: Date, leadMin: number, c: ServiceConfig = serviceConfig()): Date {
+  return new Date(teamEndAt(team, handover, sDate, c).getTime() - leadMin * 60_000);
 }
 
-/** La journée de service est-elle finie pour moi ? (équipe Jour : relève ; Soir ou planning absent : 2h.) */
-export function shiftOver(now: Date, sDate: Date, schedule: string | Planning | null, handover: number): boolean {
+/** La journée de service est-elle finie pour moi ? (équipe Jour : relève ; Soir ou planning absent : fin du service.) */
+export function shiftOver(now: Date, sDate: Date, schedule: string | Planning | null, handover: number, c: ServiceConfig = serviceConfig()): boolean {
   const team = myTeam(schedule, sDate) ?? "soir";
-  return now.getTime() >= teamEndAt(team, handover, sDate).getTime();
+  return now.getTime() >= teamEndAt(team, handover, sDate, c).getTime();
 }
 
 /** Statut d'une occurrence dans l'historique : « non faite » quand la fin d'équipe est passée sans rien. */

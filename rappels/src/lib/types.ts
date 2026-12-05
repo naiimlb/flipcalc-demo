@@ -1,7 +1,18 @@
 import type { Handover, PlanLetter, TeamPref } from "./service";
 
+/** Catégories par défaut (celles de #hb). Chaque resto a SA liste dans sa fiche ; « Autre » existe toujours. */
 export const CATEGORIES = ["Caisse", "Salle", "Stock", "Hygiène", "Autre"] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type Category = string;
+/** Liste propre d'un resto : sans doublon ni vide, 24 caractères au plus, « Autre » toujours en dernier. */
+export function normalizeCategories(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : [...CATEGORIES];
+  const out: string[] = [];
+  for (const c of list) {
+    const v = typeof c === "string" ? c.trim().slice(0, 24) : "";
+    if (v && v !== "Autre" && !out.includes(v)) out.push(v);
+  }
+  return [...out.slice(0, 20), "Autre"];
+}
 
 export const REMINDERS = [0, 5, 15] as const;
 export type Reminder = (typeof REMINDERS)[number];
@@ -152,12 +163,21 @@ export type AppState = {
   archivedTasks: Task[];
   settings: Settings;
   profile: Profile;
+  /** Catégories de tâches du resto actif (sa fiche), « Autre » en dernier. */
+  categories: string[];
 };
 
-export const CATEGORY_EMOJI: Record<Category, string> = {
+const KNOWN_EMOJI: Record<string, string> = {
   Caisse: "💶",
   Salle: "🪑",
   Stock: "📦",
   Hygiène: "🧼",
+  Cuisine: "🍳",
+  Bar: "🍹",
+  Livraison: "🛵",
+  Plonge: "🫧",
+  Accueil: "👋",
   Autre: "⭐",
 };
+/** Pictogramme d'une catégorie (une catégorie propre à un resto, inconnue ici, a une étiquette). */
+export const categoryEmoji = (c: string): string => KNOWN_EMOJI[c] ?? "🏷️";

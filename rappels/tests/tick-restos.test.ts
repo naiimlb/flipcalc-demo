@@ -27,7 +27,7 @@ describe("chargement des données (tick-db)", () => {
     const max = targets.find((t) => t.userId === "max")!;
     expect([lea.restoId, lea.handover, lea.missions?.map((m) => m.id)]).toEqual(["hb", 1110, ["m-hb"]]);
     expect([max.restoId, max.handover, max.missions?.map((m) => m.id)]).toEqual(["b", 1080, ["m-b"]]);
-    expect(await db.restaurants!()).toEqual([{ id: "hb", handover: 1110 }, { id: "b", handover: 1080 }]);
+    expect(await db.restaurants!()).toMatchObject([{ id: "hb", handover: 1110 }, { id: "b", handover: 1080 }]);
   });
 });
 

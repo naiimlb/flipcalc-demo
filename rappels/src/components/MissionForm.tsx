@@ -7,7 +7,7 @@ import { IntInput } from "@/components/NumInput";
 import { TimeSelect } from "@/components/TimeSelect";
 import { deleteMission, duplicateMission, insertMission, MissionError, setMissionPaused, updateMission } from "@/lib/mission-data";
 import { describeMission, MAX_MISSION_TIMES, MISSION_EVERY, missionReachWarning, validateMission, type Mission, type MissionMode } from "@/lib/missions";
-import { DAY_LETTERS, DAY_LONG, DEFAULT_HANDOVER, TEAM_LABEL, formatTime, type TeamPref } from "@/lib/service";
+import { DAY_LETTERS, DAY_LONG, TEAM_LABEL, formatTime, type TeamPref, serviceConfig, suggestTime } from "@/lib/service";
 import { useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
@@ -29,18 +29,18 @@ export function MissionForm({ initial }: { initial?: Mission }) {
   const app = useAppState();
   const editing = !!initial;
   const uid = app?.profile.id ?? "";
-  const handover = app?.settings.handover ?? DEFAULT_HANDOVER;
+  const handover = app?.settings.handover ?? serviceConfig().handover;
 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [days, setDays] = useState<number[]>(initial?.days ?? ALL_DAYS);
   const [team, setTeam] = useState<TeamPref>(initial?.team ?? "both");
   const [mode, setMode] = useState<MissionMode>(initial?.mode ?? "times");
-  const [times, setTimes] = useState<string[]>(initial?.times.length ? initial.times : ["12:00"]);
+  const [times, setTimes] = useState<string[]>(initial?.times.length ? initial.times : [suggestTime(60)]);
   const [every, setEvery] = useState(initial?.everyMin ?? 30);
   const [custom, setCustom] = useState(!!initial?.everyMin && !(MISSION_EVERY as readonly number[]).includes(initial.everyMin));
-  const [startTime, setStartTime] = useState(initial?.startTime ?? "12:00");
-  const [endTime, setEndTime] = useState(initial?.endTime ?? "18:00");
+  const [startTime, setStartTime] = useState(initial?.startTime ?? suggestTime(60));
+  const [endTime, setEndTime] = useState(initial?.endTime ?? suggestTime(420));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -171,7 +171,7 @@ export function MissionForm({ initial }: { initial?: Mission }) {
               </div>
             ))}
             {times.length < MAX_MISSION_TIMES && (
-              <button type="button" onClick={() => setTimes((cur) => [...cur, "15:00"])} className="min-h-12 w-full rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">+ Ajouter un horaire</button>
+              <button type="button" onClick={() => setTimes((cur) => [...cur, suggestTime(240)])} className="min-h-12 w-full rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">+ Ajouter un horaire</button>
             )}
           </div>
         ) : (

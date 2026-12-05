@@ -20,7 +20,7 @@ import {
   taskUrl,
 } from "@/lib/notification-text";
 import { buildMissionNotification, missionSlots, missionUrl, type Mission } from "@/lib/missions";
-import { addDays, dateKey, myTeam, notificationSlots, parseDateKey, serviceDate, teamEndAt, visiblePlan, type PlanLetter, type Planning, type Team } from "@/lib/service";
+import { DEFAULT_SERVICE, addDays, dateKey, myTeam, notificationSlots, parseDateKey, serviceDate, teamEndAt, visiblePlan, type PlanLetter, type Planning, type ServiceConfig, type Team } from "@/lib/service";
 import type { Task } from "@/lib/types";
 
 export type PushSub = { endpoint: string; p256dh: string; auth: string };
@@ -39,8 +39,10 @@ export type Target = {
   claims: Map<string, string>;
   /** Refusée / transmise / abandonnée : clé « tâche@journée » → statut. Plus aucun rappel pour ces tâches. */
   outcomes: Map<string, string>;
-  /** Heure de relève de la personne (1080 ou 1110) : fin de l'équipe Jour. */
+  /** Heure de relève de la personne (celle de son resto) : fin de l'équipe Jour. */
   handover: number;
+  /** Horaires de son resto (fuseau, ouverture, fin…). Absent : ceux de #hb. */
+  svc?: ServiceConfig;
   /** Envoyer le bilan X minutes avant la fin de l'équipe. */
   bilanLead: number;
   /**
@@ -80,7 +82,7 @@ export type ManagerSummary = { total: number; lines: { prenom: string; count: nu
 /** Bilan de fin de service à relancer (le premier n'a pas été ouvert). */
 export type BilanReminder = { userId: string; serviceDate: string; team: "jour" | "soir"; subs: PushSub[] };
 /** Un resto et sa relève : le planificateur traite chaque resto à SES heures (fin d'équipe, bilan, résumé). */
-export type TickResto = { id: string; handover: number };
+export type TickResto = { id: string; handover: number; svc?: ServiceConfig };
 /** Résumé de fin d'équipe d'UN resto (envoyé à ses seuls responsables). */
 export type RestoSummary = ManagerSummary & { restoId: string };
 export type TickDb = {
@@ -147,10 +149,15 @@ export type TickResult = {
 };
 
 export async function runTick(now: Date, db: TickDb, send: Sender): Promise<TickResult> {
-  // Journée en cours + précédente : un rappel de 01h30 appartient à la journée de la veille.
-  const today = serviceDate(now);
-  const days = [addDays(today, -1), today];
-  const targets = await db.loadTargets(days.map(dateKey));
+  // Journée en cours + précédente (un rappel d'après minuit appartient à la journée de la veille), À L'HEURE DE CHAQUE RESTO :
+  // on charge large (veille, jour, lendemain) puis chaque personne ne regarde que les deux journées de SON resto.
+  const today = serviceDate(now, DEFAULT_SERVICE);
+  const targets = await db.loadTargets([addDays(today, -1), today, addDays(today, 1)].map(dateKey));
+  const svcOf = (x: { svc?: ServiceConfig; handover: number }): ServiceConfig => x.svc ?? { ...DEFAULT_SERVICE, handover: x.handover };
+  const daysOf = (c: ServiceConfig) => {
+    const d = serviceDate(now, c);
+    return [addDays(d, -1), d];
+  };
   const result: TickResult = { checked: 0, sent: 0, skippedDone: 0, skippedClaimed: 0, skippedOutcome: 0, duplicates: 0, removedSubs: 0, relances: 0, postponed: 0, claims: 0, outbox: 0, bilans: 0, bilanReminders: 0, missions: 0, missionDuplicates: 0, summaries: 0, closures: 0, delivered: 0, failed: 0 };
 
   const deliver = async (subs: PushSub[], payload: PushPayload, userId: string | null = null) => {
@@ -175,11 +182,12 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   const planningOf = (t: Target): Planning => ({ week: t.schedule, days: t.planDays ?? {} });
   for (const t of targets) {
     if (t.subs.length === 0) continue;
-    for (const sDate of days) {
-      for (const p of visiblePlan(t.tasks, sDate, planningOf(t))) {
+    const svc = svcOf(t);
+    for (const sDate of daysOf(svc)) {
+      for (const p of visiblePlan(t.tasks, sDate, planningOf(t), undefined, svc)) {
         const done = t.done.has(p.key);
         const holder = t.claims.get(p.key);
-        for (const slot of notificationSlots(p.task, sDate, { team: myTeam(planningOf(t), sDate), handover: t.handover })) {
+        for (const slot of notificationSlots(p.task, sDate, { team: myTeam(planningOf(t), sDate), handover: t.handover, svc })) {
           const late = now.getTime() - slot.at.getTime();
           if (late < 0 || late >= GRACE_MS) continue; // pas encore l'heure, ou trop tard
           result.checked++;
@@ -201,7 +209,7 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
             result.duplicates++;
             continue;
           }
-          const { title, body } = buildSlotNotification(p.task, slot.ext);
+          const { title, body } = buildSlotNotification(p.task, slot.ext, svc);
           result.sent += await deliver(t.subs, { title, body, tag: p.key, url: taskUrl(p.task.id, dateKey(sDate)) }, t.userId);
         }
       }
@@ -213,11 +221,12 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   if (db.missionClaim) {
     for (const t of targets) {
       if (t.subs.length === 0 || !t.missions?.length) continue;
-      for (const sDate of days) {
+      const svc = svcOf(t);
+      for (const sDate of daysOf(svc)) {
         const team = myTeam(planningOf(t), sDate);
         if (!team) continue; // repos ou planning non indiqué : aucune mission
         for (const m of t.missions) {
-          for (const slot of missionSlots(m, sDate, team, t.handover)) {
+          for (const slot of missionSlots(m, sDate, team, t.handover, svc)) {
             const late = now.getTime() - slot.at.getTime();
             if (late < 0 || late >= GRACE_MS) continue;
             if (!(await db.missionClaim(t.userId, m.id, dateKey(sDate), slot.at.toISOString()))) {
@@ -287,14 +296,16 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     isDone: (k: string) => t.done.has(k),
     holder: (k: string) => t.claims.get(k),
     outcome: (k: string) => t.outcomes.get(k),
+    svc: svcOf(t),
   });
   for (const t of targets) {
     if (t.subs.length === 0) continue;
-    for (const sDate of days) {
+    const svc = svcOf(t);
+    for (const sDate of daysOf(svc)) {
       const team = myTeam(planningOf(t), sDate);
       if (!team) continue; // repos ou planning non indiqué : pas de bilan
       const nowMs = now.getTime();
-      if (nowMs < bilanAt(team, t.handover, sDate, t.bilanLead).getTime() || nowMs >= teamEndAt(team, t.handover, sDate).getTime() + GRACE_MS) continue;
+      if (nowMs < bilanAt(team, t.handover, sDate, t.bilanLead, svc).getTime() || nowMs >= teamEndAt(team, t.handover, sDate, svc).getTime() + GRACE_MS) continue;
       const remaining = pendingTasks(bilanTaskInput(t), sDate, team).length;
       if (remaining === 0) continue; // rien à signaler : aucune notification
       if (!(await db.bilanClaim(t.userId, dateKey(sDate), team, remaining))) continue; // déjà envoyé
@@ -313,16 +324,17 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   }
 
   // Plusieurs restos : chacun à SES heures (relève). Sans liste (ancienne base, tests) : un seul resto, à la relève des personnes.
-  const restos: { id?: string; handover: number }[] = (await db.restaurants?.().catch(() => [])) ?? [];
-  if (restos.length === 0) restos.push({ handover: targets[0]?.handover ?? 1110 });
+  const restos: { id?: string; handover: number; svc?: ServiceConfig }[] = (await db.restaurants?.().catch(() => [])) ?? [];
+  if (restos.length === 0) restos.push({ handover: targets[0]?.handover ?? DEFAULT_SERVICE.handover, svc: targets[0]?.svc });
   const teams = ["jour", "soir"] as Team[];
 
   // Fin de service : le BILAN de chaque personne s'enregistre tout seul à la fin de son équipe (puis l'app passe en « repos »).
   if (db.closeService) {
     for (const r of restos) {
-      for (const sDate of days) {
+      const svc = svcOf(r);
+      for (const sDate of daysOf(svc)) {
         for (const team of teams) {
-          const late = now.getTime() - teamEndAt(team, r.handover, sDate).getTime();
+          const late = now.getTime() - teamEndAt(team, r.handover, sDate, svc).getTime();
           if (late < 0 || late >= CLOSE_WINDOW_MS) continue;
           result.closures += await db.closeService(dateKey(sDate), team, r.id);
         }
@@ -340,9 +352,10 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
   if (db.managerSummaries || db.managerSummary) {
     const asked = new Set<string>();
     for (const r of restos) {
-      for (const sDate of days) {
+      const svc = svcOf(r);
+      for (const sDate of daysOf(svc)) {
         for (const team of teams) {
-          const late = now.getTime() - teamEndAt(team, r.handover, sDate).getTime();
+          const late = now.getTime() - teamEndAt(team, r.handover, sDate, svc).getTime();
           if (late < 0 || late >= SUMMARY_WINDOW_MS) continue;
           const key = `${dateKey(sDate)}|${team}`;
           if (asked.has(key)) continue; // la base traite d'un coup tous les restos dont l'équipe vient de finir

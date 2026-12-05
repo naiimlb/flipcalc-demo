@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { IntInput } from "@/components/NumInput";
 import { getSupabase } from "@/lib/supabase";
 import { useAppState } from "@/lib/store";
-import { dateKey, serviceDate, timeLabel } from "@/lib/service";
+import { dateKey, serviceDate, timeLabel , serviceConfig } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 import { pushTest } from "@/lib/testmode/api";
 import { msToParisLocal, parisLocalToMs, readSimulated, setSimulated, testNow } from "@/lib/testmode/clock";
@@ -117,7 +117,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
     setMSay(r.ok ? `Rappel de mission envoyé (${r.sent} appareil${(r.sent ?? 0) > 1 ? "s" : ""}). Touche-le : une page avec un seul bouton « OK » s'ouvre.` : (r.error ?? "Aucun envoi."));
   }
   async function simulateMission() {
-    const items = simulationItems(undefined, "jour", 1110);
+    const items = simulationItems(undefined, "jour", serviceConfig().handover);
     stopSim.current = false;
     setSimulating(true);
     for (const [i, it] of items.entries()) {
@@ -182,7 +182,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
     const local = lastTechError();
     if (local) return copy(techReport(local, { prenom, appVersion: appVersion() }), "La dernière erreur technique");
     const fromJournal = anomalies.find((a) => a.kind.startsWith("app_"));
-    if (fromJournal) return copy(`ERREUR D'ENREGISTREMENT (journal)\n${new Date(fromJournal.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} · ${fromJournal.prenom ?? "—"} · ${fromJournal.kind}\n${fromJournal.detail ?? ""}\nVersion : ${appVersion()}`, "La dernière erreur technique");
+    if (fromJournal) return copy(`ERREUR D'ENREGISTREMENT (journal)\n${new Date(fromJournal.at).toLocaleString("fr-FR", { timeZone: serviceConfig().tz })} · ${fromJournal.prenom ?? "—"} · ${fromJournal.kind}\n${fromJournal.detail ?? ""}\nVersion : ${appVersion()}`, "La dernière erreur technique");
     showToast("Aucune erreur", "Aucune erreur d'enregistrement n'a été notée sur cet appareil.");
   }
 
@@ -235,7 +235,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
     setClockInput(msToParisLocal(Date.now()));
   };
 
-  const journalText = anomalies.map((a) => `${new Date(a.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} · ${a.prenom ?? "—"} · ${a.kind}${a.is_test ? " (test)" : ""} · ${a.detail ?? ""}`).join("\n");
+  const journalText = anomalies.map((a) => `${new Date(a.at).toLocaleString("fr-FR", { timeZone: serviceConfig().tz })} · ${a.prenom ?? "—"} · ${a.kind}${a.is_test ? " (test)" : ""} · ${a.detail ?? ""}`).join("\n");
   const done = Object.values(results).filter((r): r is TestResult => r !== "running");
   const counts = { ok: done.filter((r) => r.status === "ok").length, ko: done.filter((r) => r.status === "ko").length, skip: done.filter((r) => r.status === "skip").length };
 
@@ -406,7 +406,7 @@ function TestMode({ uid, prenom, testTasks }: { uid: string; prenom: string; tes
           <ul className="max-h-80 space-y-2 overflow-y-auto">
             {anomalies.map((a) => (
               <li key={a.id} className="rounded-xl bg-canvas px-3 py-2 text-[13px] leading-snug">
-                <span className="font-bold tabular-nums text-pink-deep">{new Date(a.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>{" "}
+                <span className="font-bold tabular-nums text-pink-deep">{new Date(a.at).toLocaleString("fr-FR", { timeZone: serviceConfig().tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>{" "}
                 <span className="font-bold">{a.prenom ?? "—"}</span> · {a.kind}{a.is_test ? " 🧪" : ""}
                 {a.detail && <span className="block text-mute">{a.detail}</span>}
               </li>

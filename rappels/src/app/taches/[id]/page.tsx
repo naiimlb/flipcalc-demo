@@ -8,13 +8,13 @@ import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
 import { doneKey } from "@/lib/db-map";
-import { claimedByOther, dateKey, formatServiceDate, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, visiblePlan } from "@/lib/service";
+import { claimedByOther, dateKey, formatServiceDate, frequencyLabel, parseDateKey, serviceDate, TEAM_LABEL, timeLabel, visiblePlan , serviceConfig } from "@/lib/service";
 import { occAct } from "@/lib/sharing";
 import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask, declineTask, setTaskDone } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { acceptedTransferKeys, HISTORY_LABEL, myStatus, respondTransfer, taskHistory, type HistoryItem, type MyStatus } from "@/lib/transfers";
-import { CATEGORY_EMOJI, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { categoryEmoji, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
 import { describeTask } from "@/lib/describe";
 
 const LATER = [10, 15, 30, 60];
@@ -22,7 +22,7 @@ const big = "min-h-16 w-full rounded-3xl px-4 text-lg font-extrabold disabled:op
 const small = "min-h-12 rounded-full border-2 border-line bg-white px-4 text-base font-bold disabled:opacity-50";
 const chip = (on: boolean) => `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
 
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h");
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h");
 
 function TaskDetail({ id }: { id: string }) {
   const state = useAppState();
@@ -201,7 +201,7 @@ function TaskDetail({ id }: { id: string }) {
         <h1 className="mt-1 text-2xl font-extrabold leading-tight">{task.title}</h1>
         {task.note && <p className="mt-2 text-[15px] leading-snug text-ink/80">{task.note}</p>}
         <p className="mt-3 text-[13px] font-medium text-mute">
-          {CATEGORY_EMOJI[task.category]} {task.category} · {TEAM_LABEL[task.team]} · 🔔 {frequencyLabel(task)}
+          {categoryEmoji(task.category)} {task.category} · {TEAM_LABEL[task.team]} · 🔔 {frequencyLabel(task)}
         </p>
         <p className="mt-1 text-[13px] font-medium text-mute">
           Journée du {dayLabel} ·{" "}

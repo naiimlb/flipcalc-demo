@@ -4,13 +4,13 @@ import { useSyncExternalStore } from "react";
 import { closuresFromRows, doneKey, markTransferOnly, parseDoneKey, planDaysFromRows, rowToSettings, rowToTask, rowToTransfer, splitTestTasks, type ClosureRow, type DoneRow, type SettingsRow, type TaskRow, type TransferRow } from "./db-map";
 import { recordTechError } from "./error-journal";
 import { markReverted } from "./revert";
-import { addDays, dateKey, serviceDate, type Planning } from "./service";
+import { addDays, dateKey, serviceConfig, serviceDate, setServiceConfig, type Planning, type ServiceConfig } from "./service";
 import { getSupabase } from "./supabase";
 import { diffState, isEmptyOps, type SyncOps } from "./sync-diff";
 import { SyncError, isNetworkFailure, isOnline, techFrom, userMessage, type TechError } from "./sync-errors";
 import { pushOps, type PushCtx } from "./sync-push";
 import { showToast } from "./toast";
-import type { AppState, OutcomeStatus, Profile } from "./types";
+import { normalizeCategories, type AppState, type OutcomeStatus, type Profile } from "./types";
 
 // Données de l'utilisateur connecté (tâches, tâches faites, réglages, profil), stockées dans Supabase.
 // Les écrans lisent useAppState() et écrivent avec updateState() : l'écran change tout de suite,
@@ -44,11 +44,11 @@ function saveNotified(uid: string, map: Record<string, true>) {
 
 // ----- copie locale : l'app reste utilisable (en lecture) quand le réseau est coupé -----
 const snapshotKey = (uid: string) => `hb-snapshot:${uid}`;
-type Snapshot = { v: 1; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; testTasks?: AppState["testTasks"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"]; planDays?: AppState["planDays"]; archivedTasks?: AppState["archivedTasks"]; closures?: AppState["closures"] };
+type Snapshot = { v: 1; svc?: ServiceConfig; categories?: string[]; profile: Profile; tasks: AppState["tasks"]; done: AppState["done"]; settings: AppState["settings"]; claims?: AppState["claims"]; testTasks?: AppState["testTasks"]; outcomes?: AppState["outcomes"]; transfers?: AppState["transfers"]; planDays?: AppState["planDays"]; archivedTasks?: AppState["archivedTasks"]; closures?: AppState["closures"] };
 
 function saveSnapshot(s: AppState) {
   try {
-    const snap: Snapshot = { v: 1, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, testTasks: s.testTasks, outcomes: s.outcomes, transfers: s.transfers, planDays: s.planDays, archivedTasks: s.archivedTasks, closures: s.closures };
+    const snap: Snapshot = { v: 1, svc: serviceConfig(), categories: s.categories, profile: s.profile, tasks: s.tasks, done: s.done, settings: s.settings, claims: s.claims, testTasks: s.testTasks, outcomes: s.outcomes, transfers: s.transfers, planDays: s.planDays, archivedTasks: s.archivedTasks, closures: s.closures };
     localStorage.setItem(snapshotKey(s.profile.id), JSON.stringify(snap));
   } catch {
     /* stockage plein ou indisponible : sans gravité */
@@ -66,7 +66,8 @@ export function readSnapshot(uid: string): Snapshot | null {
 
 /** Affiche les dernières données connues (réseau coupé au lancement). */
 export function applySnapshot(snap: Snapshot) {
-  state = { profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: { ...snap.settings, managerNotify: snap.settings.managerNotify !== false }, claims: snap.claims ?? {}, testTasks: snap.testTasks ?? [], outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], planDays: snap.planDays ?? {}, closures: snap.closures ?? {}, archivedTasks: snap.archivedTasks ?? [], notified: loadNotified(snap.profile.id) };
+  if (snap.svc) setServiceConfig(snap.svc); // horaires du resto tels qu'au dernier chargement
+  state = { categories: normalizeCategories(snap.categories), profile: snap.profile, tasks: snap.tasks, done: snap.done, settings: { ...snap.settings, managerNotify: snap.settings.managerNotify !== false }, claims: snap.claims ?? {}, testTasks: snap.testTasks ?? [], outcomes: snap.outcomes ?? {}, transfers: snap.transfers ?? [], planDays: snap.planDays ?? {}, closures: snap.closures ?? {}, archivedTasks: snap.archivedTasks ?? [], notified: loadNotified(snap.profile.id) };
   emit();
 }
 
@@ -81,8 +82,21 @@ export function clearSnapshot(uid: string) {
 }
 
 // ----- lecture -----
+type RestoRow = { fuseau?: string; ouverture_min?: number; fin_service_min?: number; prep_min?: number; releve_min?: number; categories?: string[] };
+
+/** Horaires et catégories du resto ACTIF (sa fiche). Ancienne base ou erreur : ceux de #hb, l'app continue. */
+async function fetchResto(restoId: string | null | undefined): Promise<RestoRow | null> {
+  if (!restoId) return null;
+  const { data, error } = await getSupabase().from("restaurants").select("fuseau,ouverture_min,fin_service_min,prep_min,releve_min,categories").eq("id", restoId).maybeSingle();
+  return error ? null : ((data as RestoRow | null) ?? null);
+}
+
 async function fetchState(profile: Profile, notified: Record<string, true>): Promise<AppState> {
   const sb = getSupabase();
+  // D'abord la fiche du resto : toutes les dates (journée de service, après minuit…) se calculent à SES heures.
+  const resto = await fetchResto(profile.restoId);
+  const restoSvc = { tz: resto?.fuseau, open: resto?.ouverture_min, end: resto?.fin_service_min, prep: resto?.prep_min };
+  if (resto) setServiceConfig({ ...restoSvc, handover: resto.releve_min });
   const since = dateKeyOf(new Date(Date.now() - FOLLOW_DAYS * 86_400_000));
   // Qui s'occupe de quoi : hier et aujourd'hui (une tâche de 01h30 appartient à la journée de la veille).
   const today = serviceDate(new Date());
@@ -108,6 +122,8 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
   if (claims.error) throw claims.error;
   if (outcomes.error) throw outcomes.error;
   if (transfers.error) throw transfers.error;
+  const handoverMin = Number.isInteger(handover.data) ? (handover.data as number) : resto?.releve_min;
+  if (resto || Number.isInteger(handover.data)) setServiceConfig({ ...(resto ? restoSvc : serviceConfig()), handover: handoverMin });
   const rowSettings = rowToSettings(settings.data as SettingsRow | null);
   const planDays = planDaysFromRows((planRows.data as { service_date: string; team: string }[]) ?? []);
   const split = splitTestTasks((tasks.data as TaskRow[]).map(rowToTask), profile.id);
@@ -128,7 +144,8 @@ async function fetchState(profile: Profile, notified: Record<string, true>): Pro
     claims: Object.fromEntries(((claims.data as { task_id: string; service_date: string; user_id: string; prenom: string }[]) ?? []).map((c) => [doneKey(c.task_id, c.service_date), { userId: c.user_id, prenom: c.prenom }])),
     done: Object.fromEntries((done.data as DoneRow[]).map((d) => [doneKey(d.task_id, d.service_date), true as const])),
     notified,
-    settings: { ...rowSettings, handover: handover.data === 1080 ? 1080 : 1110 },
+    settings: { ...rowSettings, handover: serviceConfig().handover },
+    categories: normalizeCategories(resto?.categories),
   };
 }
 

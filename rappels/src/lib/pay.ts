@@ -1,7 +1,7 @@
 // « Ma paie » : calculs en CENTIMES (entiers) et en MINUTES, jamais en flottants. Estimation indicative : ni cotisations,
-// ni majorations, ni heures supplémentaires. Les heures se calculent avec le vrai fuseau Europe/Paris (été / hiver compris).
+// ni majorations, ni heures supplémentaires. Les heures se calculent avec le vrai fuseau du resto (été / hiver compris).
 import { formatEuro } from "./money";
-import { dateKey, minutesToTime, myTeam, parisInstant, parisParts, parseDateKey, type Planning } from "./service";
+import { dateKey, minutesToTime, myTeam, parisInstant, parisParts, parseDateKey, serviceConfig, type Planning, type ServiceConfig } from "./service";
 
 export type PayRates = { hourlyCents: number; deliveryCents: number };
 /** Prime par livraison : 1,00 € par défaut ; le taux horaire est à renseigner. */
@@ -241,11 +241,11 @@ export function parseEuroInput(raw: string, maxCents = MAX_RATE_CENTS): number |
 /** Centimes → texte de saisie (« 12,50 »), vide si 0. */
 export const euroInputText = (cents: number): string => (cents > 0 ? (cents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "") : "");
 
-/** Heures proposées d'après MON planning du jour : Jour 11h → relève ; Soir relève → 02h. Toujours modifiables. */
-export function planningTimes(planning: Planning, workDate: string, handoverMin: number): { start: string; end: string } | null {
+/** Heures proposées d'après MON planning du jour : Jour ouverture → relève ; Soir relève → fin du service. Toujours modifiables. */
+export function planningTimes(planning: Planning, workDate: string, handoverMin: number, c: ServiceConfig = serviceConfig()): { start: string; end: string } | null {
   const team = myTeam(planning, parseDateKey(workDate));
-  if (team === "jour") return { start: "11:00", end: minutesToTime(handoverMin) };
-  if (team === "soir") return { start: minutesToTime(handoverMin), end: "02:00" };
+  if (team === "jour") return { start: minutesToTime(c.open), end: minutesToTime(handoverMin) };
+  if (team === "soir") return { start: minutesToTime(handoverMin), end: minutesToTime(c.end) };
   return null;
 }
 

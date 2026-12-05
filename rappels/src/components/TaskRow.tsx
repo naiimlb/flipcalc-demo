@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatDuration, frequencyLabel, timeLabel, type PlannedTask } from "@/lib/service";
-import { CATEGORY_EMOJI } from "@/lib/types";
+import { categoryEmoji } from "@/lib/types";
 import { useReverted } from "@/lib/revert";
 
 type Props = {
@@ -90,7 +90,7 @@ export function TaskRow({ planned: { task, afterMidnight, key }, done, lateBy, o
             <span className={`strike ${done ? "on" : ""}`}>{task.title}</span>
           </p>
           <p className={`mt-0.5 text-[13px] font-medium ${late ? "text-white/90" : "text-mute"}`}>
-            {CATEGORY_EMOJI[task.category]} {task.category} · 🔔 {frequencyLabel(task)}
+            {categoryEmoji(task.category)} {task.category} · 🔔 {frequencyLabel(task)}
           </p>
           {outcomeLabel && !takenBy && <p className="mt-1 text-[13px] font-semibold text-pink-deep">Touche pour ouvrir la tâche et la reprendre.</p>}
           {task.note && !done && <p className={`mt-1 text-[13px] leading-snug ${late ? "text-white/90" : "text-ink/70"}`}>{task.note}</p>}

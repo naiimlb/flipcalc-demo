@@ -6,30 +6,11 @@ import { TimeSelect } from "@/components/TimeSelect";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { describeTask } from "@/lib/describe";
-import {
-  addDays,
-  DAY_LETTERS,
-  DAY_LONG,
-  DEFAULT_HANDOVER,
-  TEAM_LABEL,
-  dateKey,
-  formatMinutes,
-  formatServiceDate,
-  formatTime,
-  isAfterMidnight,
-  isOutsideTeamRange,
-  parseDateKey,
-  reminderLabel,
-  serviceDate,
-  teamRange,
-  validateFrequency,
-  weekdayIndex,
-  type TeamPref,
-} from "@/lib/service";
+import { addDays, DAY_LETTERS, DAY_LONG, TEAM_LABEL, dateKey, formatMinutes, formatServiceDate, formatTime, isAfterMidnight, isOutsideTeamRange, parseDateKey, reminderLabel, serviceDate, teamRange, validateFrequency, weekdayIndex, type TeamPref, minutesToTime, serviceConfig, shortHour, crossesMidnight, suggestTime } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
 import { listCashiers } from "@/lib/team";
 import { showToast } from "@/lib/toast";
-import { CATEGORIES, CATEGORY_EMOJI, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
+import { categoryEmoji, CATEGORIES, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
 
 const TEAMS: TeamPref[] = ["jour", "soir", "both"];
 const EVERY = [15, 30, 45, 60];
@@ -54,6 +35,9 @@ export function TaskForm({ initial }: { initial?: Task }) {
 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState<Category>(initial?.category ?? "Autre");
+  // Catégories du resto (sa fiche) ; une ancienne catégorie retirée depuis reste affichée pour la tâche qui l'a.
+  const restoCats: string[] = app?.categories ?? [...CATEGORIES];
+  const categories = initial?.category && !restoCats.includes(initial.category) ? [...restoCats, initial.category] : restoCats;
   const [note, setNote] = useState(initial?.note ?? "");
   const [team, setTeam] = useState<TeamPref>(initial?.team ?? "both");
   const [targetUser, setTargetUser] = useState<string>(initial?.targetUser ?? "");
@@ -73,22 +57,22 @@ export function TaskForm({ initial }: { initial?: Task }) {
   const [days, setDays] = useState<number[]>(initial?.days ?? ALL_DAYS);
   // Heure précise OU « Dans la journée » (sans heure) : les rappels démarrent alors au début de service du caissier, ou à l'heure choisie.
   const [noTime, setNoTime] = useState(initial?.noTime ?? false);
-  const [time, setTime] = useState(initial && !initial.noTime ? initial.time : "12:00");
+  const [time, setTime] = useState(initial && !initial.noTime ? initial.time : suggestTime(60));
   const [startCustom, setStartCustom] = useState(!!initial?.remindFrom);
-  const [remindFrom, setRemindFrom] = useState(initial?.remindFrom ?? "12:00");
+  const [remindFrom, setRemindFrom] = useState(initial?.remindFrom ?? suggestTime(60));
   // Fréquence des rappels.
   const [remind, setRemind] = useState(initial?.remind ?? (app?.settings.defaultRemind ?? 5));
   const [repeating, setRepeating] = useState(!!initial?.repeatEvery);
   const [every, setEvery] = useState(initial?.repeatEvery ?? 30);
   const [custom, setCustom] = useState(!!initial?.repeatEvery && !EVERY.includes(initial.repeatEvery));
   const [hasEnd, setHasEnd] = useState(!!initial?.endTime);
-  const [endTime, setEndTime] = useState(initial?.endTime ?? "18:00");
+  const [endTime, setEndTime] = useState(initial?.endTime ?? suggestTime(420));
   const [useMax, setUseMax] = useState(!!initial?.maxReminders);
   const [maxN, setMaxN] = useState(initial?.maxReminders ?? 5);
   const [untilDone, setUntilDone] = useState(initial?.untilDone ?? true);
   const [error, setError] = useState("");
 
-  const handover = app?.settings.handover ?? DEFAULT_HANDOVER;
+  const handover = app?.settings.handover ?? serviceConfig().handover;
   const outside = !noTime && isOutsideTeamRange(time, team, handover);
   const [rangeFrom, rangeTo] = teamRange(team, handover);
   const night = !noTime && isAfterMidnight(time);
@@ -101,7 +85,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
     id: initial?.id ?? "nouvelle",
     title: title.trim(),
     category,
-    time: noTime ? (startCustom ? remindFrom : "11:00") : time, // sans heure : simple repère de tri
+    time: noTime ? (startCustom ? remindFrom : minutesToTime(serviceConfig().open)) : time, // sans heure : simple repère de tri
     ...(noTime ? { noTime: true, ...(startCustom ? { remindFrom } : {}) } : {}),
     days: mode === "date" ? [weekdayIndex(parseDateKey(date))] : sortedDays,
     ...(mode === "date" ? { date } : {}),
@@ -180,9 +164,9 @@ export function TaskForm({ initial }: { initial?: Task }) {
         <legend className={label}>Catégorie <span className="font-medium normal-case text-mute">(optionnel)</span></legend>
         <div className="flex flex-wrap gap-2">
           <button type="button" aria-pressed={category === "Autre"} onClick={() => setCategory("Autre")} className={chip(category === "Autre")}>Aucune</button>
-          {CATEGORIES.filter((c) => c !== "Autre").map((c) => (
+          {categories.filter((c) => c !== "Autre").map((c) => (
             <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={chip(category === c)}>
-              {CATEGORY_EMOJI[c]} {c}
+              {categoryEmoji(c)} {c}
             </button>
           ))}
         </div>
@@ -282,7 +266,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
             <p className="text-xs font-medium text-mute">Sans heure précise : la tâche apparaît dans « Dans la journée », sous les tâches qui ont une heure.</p>
             <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Début des rappels">
               <button type="button" role="radio" aria-checked={!startCustom} onClick={() => setStartCustom(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-                Rappels dès le début du service (11h ou la relève)
+                Rappels dès le début du service ({shortHour(serviceConfig().open)} ou la relève)
               </button>
               <button type="button" role="radio" aria-checked={startCustom} onClick={() => setStartCustom(true)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
                 Rappels à partir d&apos;une heure
@@ -293,7 +277,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
         ) : (
           <>
             <TimeSelect legend="Heure de début" value={time} onChange={setTime} />
-            <p className="mt-2 text-xs font-medium text-mute">Journée de service de 11h à 2h : après minuit, la tâche reste dans la journée de la veille.</p>
+            <p className="mt-2 text-xs font-medium text-mute">Journée de service de {shortHour(serviceConfig().open)} à {shortHour(serviceConfig().end)}{crossesMidnight() ? " : après minuit, la tâche reste dans la journée de la veille" : ""}.</p>
             {night && nightDay !== undefined && (
               <p className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
                 🌙 {formatTime(time)} est après minuit : pour la journée du {DAY_LONG[nightDay]}, le rappel sonnera dans la nuit du {DAY_LONG[nightDay]} au {DAY_LONG[(nightDay + 1) % 7]}.

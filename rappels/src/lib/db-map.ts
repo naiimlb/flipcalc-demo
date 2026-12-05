@@ -1,4 +1,4 @@
-import { isPlanLetter, worksInTeam, type Handover, type PlanLetter, type Planning, type TeamPref } from "./service";
+import { DEFAULT_HANDOVER, isPlanLetter, worksInTeam, type Handover, type PlanLetter, type Planning, type TeamPref } from "./service";
 import type { Category, Closure, Profile, Reminder, Role, Settings, Task, Transfer, TransferStatus } from "./types";
 
 // Correspondance entre l'app (Task…) et les lignes de la base (supabase/schema.sql).
@@ -122,7 +122,7 @@ export const rowToProfile = (r: ProfileRow): Profile => ({
 export const rowToSettings = (r: SettingsRow | null): Settings => ({
   defaultRemind: ([0, 5, 15].includes(r?.default_remind ?? 5) ? (r?.default_remind ?? 5) : 5) as Reminder,
   notify: r?.notify ?? true,
-  handover: (r?.handover_min === 1080 ? 1080 : 1110) as Handover,
+  handover: (Number.isInteger(r?.handover_min) && (r?.handover_min as number) >= 0 && (r?.handover_min as number) < 1440 ? r?.handover_min : DEFAULT_HANDOVER) as Handover,
   schedule: r?.schedule && /^[JSR-]{7}$/.test(r.schedule) ? r.schedule : null,
   managerNotify: r?.manager_notify !== false,
   bilanLead: Number.isInteger(r?.bilan_lead_min) && (r?.bilan_lead_min ?? 15) >= 0 && (r?.bilan_lead_min ?? 15) <= 120 ? (r?.bilan_lead_min ?? 15) : 15,

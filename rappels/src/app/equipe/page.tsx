@@ -6,7 +6,7 @@ import { Sheet } from "@/components/Sheet";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
 import { correctPlanDay, fetchPlanningHistory, fetchTeamPlanning, type PlanHistoryItem, type TeamPlanCell } from "@/lib/manager-data";
-import { addDays, dateKey, DAY_SHORT, parseDateKey, serviceDate, weekdayIndex, type PlanLetter } from "@/lib/service";
+import { addDays, dateKey, DAY_SHORT, parseDateKey, serviceDate, weekdayIndex, type PlanLetter , serviceConfig } from "@/lib/service";
 import { useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
@@ -14,7 +14,7 @@ const LABEL: Record<PlanLetter, string> = { J: "☀️ Jour", S: "🌙 Soir", R:
 const WORD: Record<PlanLetter, string> = { J: "Jour", S: "Soir", R: "Repos" };
 const CELL: Record<PlanLetter | "-", string> = { J: "bg-ink text-white", S: "bg-ink text-white", R: "bg-line text-mute", "-": "border-2 border-dashed border-pink bg-pink-soft text-pink-deep" };
 const short = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
-const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(",", " à");
+const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(",", " à");
 
 /** Planning de toute l'équipe (responsable) : qui est de Jour, de Soir ou de Repos, ce qui n'est pas rempli, corrections, historique. */
 function TeamPlanning() {

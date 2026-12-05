@@ -3,7 +3,7 @@
 // fin de service, aucun suivi par caissier. Ce fichier ne dépend que de l'horloge de service (src/lib/service.ts), comme les
 // tâches : le planificateur du serveur et l'app utilisent exactement les mêmes calculs.
 import { whenText, whoText } from "./describe";
-import { DEFAULT_HANDOVER, MAX_SLOTS, formatTime, slotInstant, sortKey, teamRange, weekdayIndex, type DayPlan, type Slot, type Team, type TeamPref } from "./service";
+import { MAX_SLOTS, formatTime, serviceConfig, slotInstant, sortKey, teamRange, weekdayIndex, type DayPlan, type ServiceConfig, type Slot, type Team, type TeamPref } from "./service";
 
 export type MissionMode = "times" | "interval";
 
@@ -52,13 +52,13 @@ export function missionAppliesOn(m: Pick<Mission, "paused" | "days" | "team">, s
 }
 
 /** Les « minutes étendues » (≥ 1440 = après minuit) de tous les rappels d'une mission, triés, sans doublon. */
-export function missionExts(m: Pick<Mission, "mode" | "times" | "everyMin" | "startTime" | "endTime">): number[] {
+export function missionExts(m: Pick<Mission, "mode" | "times" | "everyMin" | "startTime" | "endTime">, c: ServiceConfig = serviceConfig()): number[] {
   const exts: number[] = [];
   if (m.mode === "times") {
-    for (const t of m.times) if (TIME_RE.test(t)) exts.push(sortKey(t));
+    for (const t of m.times) if (TIME_RE.test(t)) exts.push(sortKey(t, c));
   } else if (m.everyMin && m.startTime && m.endTime && TIME_RE.test(m.startTime) && TIME_RE.test(m.endTime)) {
-    const end = sortKey(m.endTime);
-    for (let e = sortKey(m.startTime); e <= end && exts.length < MAX_SLOTS; e += m.everyMin) exts.push(e);
+    const end = sortKey(m.endTime, c);
+    for (let e = sortKey(m.startTime, c); e <= end && exts.length < MAX_SLOTS; e += m.everyMin) exts.push(e);
   }
   return [...new Set(exts)].sort((a, b) => a - b);
 }
@@ -66,14 +66,14 @@ export function missionExts(m: Pick<Mission, "mode" | "times" | "everyMin" | "st
 /**
  * Les rappels de la mission pour la journée de service `sDate` d'une personne de l'équipe `team`.
  * On ne garde que ceux qui tombent PENDANT son service (équipe Jour : avant la relève ; équipe Soir : à partir de la relève,
- * jusqu'à 2h) : « jamais en dehors de son service ». Un rappel de 01h00 appartient à la journée de la veille.
+ * jusqu'à la fin du service) : « jamais en dehors de son service ». Après minuit, un rappel appartient à la journée de la veille.
  */
-export function missionSlots(m: Mission, sDate: Date, team: Team, handover: number = DEFAULT_HANDOVER): Slot[] {
+export function missionSlots(m: Mission, sDate: Date, team: Team, handover?: number, c: ServiceConfig = serviceConfig()): Slot[] {
   if (!missionAppliesOn(m, sDate, team)) return [];
-  const [from, to] = teamRange(team, handover);
-  return missionExts(m)
+  const [from, to] = teamRange(team, handover ?? c.handover, c);
+  return missionExts(m, c)
     .filter((ext) => ext >= from && ext <= to)
-    .map((ext) => ({ ext, at: slotInstant(sDate, ext) }));
+    .map((ext) => ({ ext, at: slotInstant(sDate, ext, c) }));
 }
 
 /** Prochain rappel (strictement après maintenant), ou null s'il n'en reste plus aujourd'hui. */
@@ -101,12 +101,12 @@ export function validateMission(m: Pick<Mission, "title" | "description" | "days
 }
 
 /** Avertissement (pas une erreur) : aucun rappel ne tomberait pendant le service de l'équipe choisie. */
-export function missionReachWarning(m: Mission, handover: number = DEFAULT_HANDOVER): string | null {
-  const exts = missionExts(m);
+export function missionReachWarning(m: Mission, handover?: number, c: ServiceConfig = serviceConfig()): string | null {
+  const exts = missionExts(m, c);
   if (exts.length === 0) return null;
   const teams: Team[] = m.team === "both" ? ["jour", "soir"] : [m.team];
   const reach = (t: Team) => {
-    const [from, to] = teamRange(t, handover);
+    const [from, to] = teamRange(t, handover ?? c.handover, c);
     return exts.some((e) => e >= from && e <= to);
   };
   if (teams.some(reach)) return null;

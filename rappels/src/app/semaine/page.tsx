@@ -5,9 +5,9 @@ import { EmptyTasks } from "@/components/EmptyTasks";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
 import { TeamBadge } from "@/components/TeamBadge";
-import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, serviceDate, timeLabel, visiblePlan, weekdayIndex } from "@/lib/service";
+import { addDays, dayPlanFor, DAY_LONG, DAY_SHORT, serviceDate, timeLabel, visiblePlan, weekdayIndex, serviceHoursLabel } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
-import { CATEGORY_EMOJI } from "@/lib/types";
+import { categoryEmoji } from "@/lib/types";
 
 function Week() {
   const state = useAppState();
@@ -31,7 +31,7 @@ function Week() {
     <>
       <Header title="Ma semaine" />
       <p className="-mt-2 mb-4 text-sm font-medium text-mute">
-        Chaque jour = une journée de service (11h → 2h). Les tâches 🌙 d&apos;après minuit sont rangées dans la journée de la veille.
+        Chaque jour = une journée de service ({serviceHoursLabel()}). Les tâches 🌙 d&apos;après minuit sont rangées dans la journée de la veille.
       </p>
       <div className="space-y-4">
         {days.map((d) => {
@@ -71,7 +71,7 @@ function Week() {
                             {p.task.title}
                           </span>
                           {p.afterMidnight && <span aria-label="après minuit" className="text-sm">🌙</span>}
-                          <span aria-hidden className="text-base">{done ? "✅" : CATEGORY_EMOJI[p.task.category]}</span>
+                          <span aria-hidden className="text-base">{done ? "✅" : categoryEmoji(p.task.category)}</span>
                         </Link>
                       </li>
                     );

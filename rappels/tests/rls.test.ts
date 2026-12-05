@@ -162,7 +162,8 @@ describe("équipes, relève et planning", () => {
     });
     await as(ids.lea, async () => {
       const set = (col: string, v: string | number) => fails(() => q(`update public.settings set ${col} = $1 where user_id = $2`, [v, ids.lea]));
-      expect(await set("handover_min", 1000)).toBe(true);
+      expect(await set("handover_min", 2000)).toBe(true); // hors de la journée
+      expect(await set("handover_min", -5)).toBe(true);
       expect(await set("handover_min", 1080)).toBe(false);
       expect(await set("handover_min", 1110)).toBe(false);
       expect(await set("schedule", "JSRJSR")).toBe(true); // 6 lettres

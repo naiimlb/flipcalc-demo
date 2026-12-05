@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { missionAppliesOn, missionScheduleLabel, missionSlots, missionUrl, nextMissionSlot, teamOfPlan } from "@/lib/missions";
-import { dateKey, dayPlanFor, formatServiceDate, serviceDate } from "@/lib/service";
+import { dateKey, dayPlanFor, formatServiceDate, serviceDate , serviceConfig } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { useMissions } from "@/lib/use-missions";
 
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h");
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h");
 
 /**
  * « Mes missions du jour » : lecture seule, sous les tâches. Une mission ne se coche pas : ni case, ni statut, ni « Fait ».

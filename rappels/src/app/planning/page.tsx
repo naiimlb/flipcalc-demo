@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
-import { addDays, dateKey, DAY_LONG, formatServiceDate, serviceDate, weekdayIndex, type DayPlan, type PlanLetter } from "@/lib/service";
+import { addDays, dateKey, DAY_LONG, formatServiceDate, serviceDate, weekdayIndex, type DayPlan, type PlanLetter, formatMinutes, serviceConfig } from "@/lib/service";
 import { updateState, useAppState, useNowMs } from "@/lib/store";
 
 const CHOICES: { value: PlanLetter; label: string }[] = [
@@ -114,7 +114,7 @@ function MyPlanning() {
       </section>
 
       <p className="mt-6 text-center text-xs text-mute">
-        Le responsable voit ton planning et est prévenu si tu changes aujourd&apos;hui ou demain. La relève (18h00 ou 18h30) est choisie par le responsable.{" "}
+        Le responsable voit ton planning et est prévenu si tu changes aujourd&apos;hui ou demain. La relève ({formatMinutes(serviceConfig().handover)}) est choisie par le responsable.{" "}
         <Link href="/" className="font-bold text-pink-deep underline">Retour</Link>
       </p>
     </>

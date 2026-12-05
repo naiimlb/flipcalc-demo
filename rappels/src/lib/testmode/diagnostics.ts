@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serverStatus } from "./api";
+import { serviceConfig } from "../service";
 
 // Diagnostic en direct : pastilles vert / orange / rouge.
 export type Level = "ok" | "warn" | "ko";
@@ -94,7 +95,8 @@ export async function loadDiagnostics(sb: SupabaseClient): Promise<{ items: Diag
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const offset = status ? new Date(status.server_now).getTime() - (t0 + t1) / 2 : 0;
   const cl = clockLevel(offset);
-  push({ id: "clock", label: "Fuseau Europe/Paris et horloge", level: status ? (tz === "Europe/Paris" ? cl.level : cl.level === "ko" ? "ko" : "warn") : "warn", detail: `Fuseau du téléphone : ${tz}${tz === "Europe/Paris" ? "" : " (l'app calcule toujours à l'heure de Paris)"}. ${status ? cl.detail : ""}` });
+  const restoTz = serviceConfig().tz;
+  push({ id: "clock", label: `Fuseau ${restoTz} et horloge`, level: status ? (tz === restoTz ? cl.level : cl.level === "ko" ? "ko" : "warn") : "warn", detail: `Fuseau du téléphone : ${tz}${tz === restoTz ? "" : ` (l'app calcule toujours à l'heure du resto : ${restoTz})`}. ${status ? cl.detail : ""}` });
 
   // File d'envoi
   if (status) {

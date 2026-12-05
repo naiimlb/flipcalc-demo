@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { doneKey, rowToTask, type DoneRow, type TaskRow } from "@/lib/db-map";
-import type { PlanLetter } from "@/lib/service";
+import { DEFAULT_SERVICE, normalizeServiceConfig, type PlanLetter, type ServiceConfig } from "@/lib/service";
 import { rowToMission, type MissionRow } from "@/lib/mission-map";
 import type { BilanReminder, ManagerSummary, Notice, RestoSummary, Target, TickDb, TickResto } from "./push-tick";
 
@@ -10,7 +10,7 @@ type TickTask = TaskRow & { for_user?: string };
 type TickData = {
   handover?: number;
   /** Les restos et leur relève (plusieurs restos dans la même base). */
-  restaurants?: { id: string; handover: number }[];
+  restaurants?: { id: string; handover: number; fuseau?: string; ouverture_min?: number; fin_service_min?: number; prep_min?: number }[];
   subs: SubRow[];
   settings: SettingRow[];
   tasks: TickTask[];
@@ -52,9 +52,14 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const missionRows = await rpc<(MissionRow & { restaurant_id?: string })[]>("push_missions", {}).then((rows) => rows ?? [], () => []);
       const muted = new Set(d.settings.filter((s) => !s.notify).map((s) => s.user_id));
       const schedule = new Map(d.settings.map((s) => [s.user_id, s.schedule]));
-      const globalHandover = d.handover === 1080 ? 1080 : 1110; // relève par défaut (ancienne base : la même pour tous)
-      restos = (d.restaurants ?? []).map((r) => ({ id: r.id, handover: Number.isInteger(r.handover) ? r.handover : globalHandover }));
-      // Chaque personne : la relève de SON resto, et seulement les missions de SON resto.
+      const globalHandover = Number.isInteger(d.handover) ? (d.handover as number) : DEFAULT_SERVICE.handover; // relève par défaut (ancienne base : la même pour tous)
+      // Chaque resto à SES horaires (fiche du resto) ; valeur absente ou invalide : celle de #hb.
+      restos = (d.restaurants ?? []).map((r) => {
+        const svc = normalizeServiceConfig({ tz: r.fuseau, open: r.ouverture_min, end: r.fin_service_min, prep: r.prep_min, handover: Number.isInteger(r.handover) ? r.handover : globalHandover });
+        return { id: r.id, handover: svc.handover, svc };
+      });
+      const svcOfResto = new Map<string, ServiceConfig>(restos.map((r) => [r.id, r.svc!]));
+      // Chaque personne : les horaires et la relève de SON resto, et seulement les missions de SON resto.
       const resto = new Map(d.settings.map((s) => [s.user_id, s.restaurant_id ?? undefined]));
       const handover = new Map(d.settings.map((s) => [s.user_id, Number.isInteger(s.handover_min) ? (s.handover_min as number) : globalHandover]));
       const missionsOf = (uid: string) => missionRows.filter((r) => !r.restaurant_id || !resto.get(uid) || r.restaurant_id === resto.get(uid)).map(rowToMission);
@@ -63,7 +68,7 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const byUser = new Map<string, Target>();
       for (const s of d.subs) {
         if (muted.has(s.user_id)) continue;
-        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions: missionsOf(s.user_id), restoId: resto.get(s.user_id), done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
+        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions: missionsOf(s.user_id), restoId: resto.get(s.user_id), done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? globalHandover, svc: svcOfResto.get(resto.get(s.user_id) ?? ""), bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
         byUser.get(s.user_id)!.subs.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key });
       }
       for (const t of d.tasks) {

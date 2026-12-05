@@ -5,11 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/Skeleton";
 import { doneKey } from "@/lib/db-map";
 import { fetchServiceOverview, fetchTeamPlanning, type FollowRow, type TeamPlanCell } from "@/lib/manager-data";
-import { addDays, dateKey, formatServiceDate, parseDateKey, planSortKey, serviceDate, teamEndAt, timeLabel } from "@/lib/service";
+import { addDays, dateKey, formatServiceDate, parseDateKey, planSortKey, serviceDate, teamEndAt, timeLabel , serviceConfig } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h");
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h");
 
 const TONE: Record<OccStatus, string> = {
   todo: "bg-line text-ink",
@@ -56,7 +56,7 @@ export function ServiceFollow({ date }: { date: string }) {
     return () => clearInterval(id);
   }, []);
 
-  const handover = app?.settings.handover ?? 1110;
+  const handover = app?.settings.handover ?? serviceConfig().handover;
   const sDate = parseDateKey(date);
 
   /** Statut affiché : une tâche pas faite dont l'équipe a fini son service devient « non faite ». */

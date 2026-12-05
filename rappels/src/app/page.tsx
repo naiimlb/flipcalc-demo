@@ -13,7 +13,7 @@ import { TeamBadge } from "@/components/TeamBadge";
 import { pendingTasks } from "@/lib/bilan";
 import { closureKey } from "@/lib/db-map";
 import { useFlip } from "@/lib/flip";
-import { addDays, claimedByOther, dateKey, dayPlanFor, formatServiceDate, formatTime, isOutsideService, isServiceLive, myTeam, nextWorkDay, serviceDate, slotInstant, teamEndAt, teamRange, TEAM_LABEL, visiblePlan } from "@/lib/service";
+import { addDays, claimedByOther, dateKey, dayPlanFor, formatMinutes, formatServiceDate, formatTime, isOutsideService, serviceHoursLabel, shortHour, isServiceLive, myTeam, nextWorkDay, serviceDate, slotInstant, teamEndAt, teamRange, TEAM_LABEL, visiblePlan , serviceConfig } from "@/lib/service";
 import { useAppState, useNowMs } from "@/lib/store";
 import { setTaskDone } from "@/lib/task-actions";
 import { isLockedForTick } from "@/lib/task-guard";
@@ -39,9 +39,9 @@ function ManagerHome() {
       {outOfHours.length > 0 && (
         <section role="status" className="mb-5 rounded-3xl bg-pink-soft p-4">
           <p className="text-[15px] font-extrabold text-pink-deep">
-            ⚠️ {outOfHours.length} tâche{outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre 02h et 10h30)
+            ⚠️ {outOfHours.length} tâche{outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre {formatMinutes(serviceConfig().end)} et {formatMinutes(serviceConfig().prep)})
           </p>
-          <p className="mt-1 text-sm text-ink/80">Les horaires sont 11h → 2h. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
+          <p className="mt-1 text-sm text-ink/80">Les horaires sont {serviceHoursLabel()}. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
           <ul className="mt-2 space-y-1">
             {outOfHours.slice(0, 4).map((t) => (
               <li key={t.id}>
@@ -104,7 +104,7 @@ function MyTasks() {
   const firstNoTimeOf = (items: typeof plan) => items.findIndex((p) => p.task.noTime); // les tâches sans heure viennent en dernier
 
   // Fin de MON service : le bilan s'enregistre tout seul et l'écran passe en mode repos jusqu'à mon prochain jour de travail.
-  //  - équipe Jour : après la relève ; - équipe Soir (fin à 2h, la journée bascule) : tant que mon prochain service n'a pas commencé.
+  //  - équipe Jour : après la relève ; - équipe Soir (fin du service, la journée bascule) : tant que mon prochain service n'a pas commencé.
   const handover = state.settings.handover;
   const team = myTeam(planning, sDate);
   const prevDay = addDays(sDate, -1);
@@ -164,7 +164,7 @@ function MyTasks() {
           <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
           <h2 className="h-street mt-1 text-3xl">✅ Service terminé</h2>
           <p className="mt-1 text-sm font-semibold text-mute">
-            {closure ? `Bilan enregistré à ${new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h")}` : "Bilan en cours d'enregistrement…"}
+            {closure ? `Bilan enregistré à ${new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h")}` : "Bilan en cours d'enregistrement…"}
           </p>
           <p className="mt-3 text-lg font-extrabold">
             <span className="text-pink">{summary.done}</span> faite{summary.done > 1 ? "s" : ""} · <span className={summary.missed ? "text-pink-deep" : ""}>{summary.missed}</span> non faite{summary.missed > 1 ? "s" : ""}
@@ -212,7 +212,7 @@ function MyTasks() {
           <div>
             <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(sDate)}</p>
             <p className="mt-0.5 text-xs font-semibold text-mute">
-              {live ? "🔥 Service en cours · 11h → 2h" : "⏳ Le service démarre à 11h"}
+              {live ? `🔥 Service en cours · ${serviceHoursLabel()}` : `⏳ Le service démarre à ${shortHour(serviceConfig().open)}`}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">

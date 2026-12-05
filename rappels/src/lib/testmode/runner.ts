@@ -1,7 +1,22 @@
+import { DEFAULT_SERVICE, serviceConfig, setServiceConfig } from "../service";
 import { clickTest, guarded, testBilan, testDetailPage, testNotification, testPostpone, testRelance, testSession, testSharing, testTransfer } from "./suite-db";
 import { testMissions } from "./suite-missions";
 import { testCalculator, testClock, testRepeated, testServiceDay } from "./suite-pure";
 import { skip, type Ctx, type TestDef, type TestResult } from "./types";
+
+/**
+ * Les vérifications du moteur comparent à des valeurs attendues écrites pour les horaires de RÉFÉRENCE (11h → 2h, relève
+ * 18h30, heure de Paris). Elles tournent donc sur ces horaires, quel que soit le resto actif, puis on remet les siens.
+ */
+async function onReferenceHours<T>(fn: () => Promise<T>): Promise<T> {
+  const mine = serviceConfig();
+  setServiceConfig(DEFAULT_SERVICE);
+  try {
+    return await fn();
+  } finally {
+    setServiceConfig(mine);
+  }
+}
 
 // Les 14 tests, dans l'ordre. Les tests « manuels » (toucher une notification) ne sont pas lancés par « Lancer tous les tests ».
 export const TESTS: TestDef[] = [
@@ -11,16 +26,16 @@ export const TESTS: TestDef[] = [
   { id: "click-open", n: 2, title: "Ouverture au clic : app ouverte", hint: "Idem, app ouverte à l'écran.", manual: true, run: (c) => guarded(() => clickTest("open")(c)) },
   { id: "detail", n: 3, title: "Page détail : Fait, Plus tard, Refuser", hint: "Crée une tâche de test et vérifie les statuts en base.", run: (c) => guarded(() => testDetailPage(c)) },
   { id: "relance", n: 4, title: "Relance automatique (accélérée)", hint: "Relances sans attendre 5 min ; arrêt dès que j'agis.", run: (c) => guarded(() => testRelance(c)) },
-  { id: "repeat", n: 5, title: "Rappel répété (sans doublon ni oubli)", hint: "Série « toutes les 30 min » rejouée par le planificateur.", run: (c) => guarded(() => testRepeated(c)) },
+  { id: "repeat", n: 5, title: "Rappel répété (sans doublon ni oubli)", hint: "Série « toutes les 30 min » rejouée par le planificateur.", run: (c) => guarded(() => onReferenceHours(() => testRepeated(c))) },
   { id: "postpone", n: 6, title: "Rappel plus tard : 10 / 15 / 30 / 60 min", hint: "Report accéléré, relance suspendue pendant le délai.", run: (c) => guarded(() => testPostpone(c)) },
   { id: "share", n: 7, title: "Partage (2 modes) vers le compte de test", hint: "Chacun la fait / Un seul s'en occupe.", needsTestUser: true, run: (c) => guarded(() => testSharing(c)) },
   { id: "bilan", n: 8, title: "Bilan de fin de service", hint: "Bilan immédiat, transmettre, laisser tomber (groupé).", run: (c) => guarded(() => testBilan(c)) },
   { id: "transfer", n: 9, title: "Transmission au prochain caissier", hint: "Arrivée, acceptation, refus, sans réponse.", needsTestUser: true, run: (c) => guarded(() => testTransfer(c)) },
   { id: "calc", n: 10, title: "Calculette de caisse", hint: "Quantités connues, totaux calculés en centimes.", run: () => guarded(testCalculator) },
-  { id: "service", n: 11, title: "Journée de service 11h–2h", hint: "Minuit, relèves, heure d'été et d'hiver.", run: (c) => guarded(() => testServiceDay(c)) },
+  { id: "service", n: 11, title: "Moteur d'horaires (référence 11h–2h)", hint: "Minuit, relèves, heure d'été et d'hiver.", run: (c) => guarded(() => onReferenceHours(() => testServiceDay(c))) },
   { id: "session", n: 12, title: "Session persistante", hint: "Session valide, refresh du jeton, expiration.", run: (c) => guarded(() => testSession(c)) },
-  { id: "clock", n: 13, title: "Simulateur d'horloge", hint: "Déclenche une fin de service à l'heure simulée.", run: (c) => guarded(() => testClock(c)) },
-  { id: "missions", n: 14, title: "Missions : rappels sans suivi", hint: "Ni case, ni relance 5 min, ni bilan ; planning et service respectés.", run: (c) => guarded(() => testMissions(c)) },
+  { id: "clock", n: 13, title: "Simulateur d'horloge", hint: "Déclenche une fin de service à l'heure simulée.", run: (c) => guarded(() => onReferenceHours(() => testClock(c))) },
+  { id: "missions", n: 14, title: "Missions : rappels sans suivi", hint: "Ni case, ni relance 5 min, ni bilan ; planning et service respectés.", run: (c) => guarded(() => onReferenceHours(() => testMissions(c))) },
 ];
 
 export type RunState = Record<string, TestResult | "running">;
@@ -68,7 +83,7 @@ export function buildReport(args: {
   const nKo = args.results.filter((r) => r.status === "ko").length;
   const nSkip = args.results.filter((r) => r.status === "skip").length;
   lines.push(`RAPPORT DE TEST${args.commit ? ` (${args.commit})` : ""}`);
-  lines.push(`Date : ${new Date(args.nowIso).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} (Paris) · par ${args.who}`);
+  lines.push(`Date : ${new Date(args.nowIso).toLocaleString("fr-FR", { timeZone: serviceConfig().tz })} (Paris) · par ${args.who}`);
   if (args.clock) lines.push(`Horloge simulée : ${args.clock}`);
   lines.push(`Bilan : ${nOk} OK · ${nKo} KO · ${nSkip} non testés`);
   lines.push("");
@@ -85,6 +100,6 @@ export function buildReport(args: {
   lines.push("");
   lines.push(`ANOMALIES (${args.anomalies.length})`);
   if (args.anomalies.length === 0) lines.push("- aucune");
-  for (const a of args.anomalies.slice(0, 30)) lines.push(`- ${new Date(a.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} · ${a.prenom ?? "—"} · ${a.kind}${a.is_test ? " (test)" : ""} · ${a.detail ?? ""}`);
+  for (const a of args.anomalies.slice(0, 30)) lines.push(`- ${new Date(a.at).toLocaleString("fr-FR", { timeZone: serviceConfig().tz })} · ${a.prenom ?? "—"} · ${a.kind}${a.is_test ? " (test)" : ""} · ${a.detail ?? ""}`);
   return lines.join("\n");
 }

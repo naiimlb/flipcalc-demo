@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/Sheet";
-import { dateKey, formatMinutes, nextShift, parseDateKey, teamStartExt, type PlannedTask, type Team } from "@/lib/service";
+import { dateKey, formatMinutes, nextShift, parseDateKey, teamStartExt, type PlannedTask, type Team, serviceConfig } from "@/lib/service";
 import type { Colleague } from "@/lib/sharing";
 import { refreshStore, useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
@@ -34,7 +34,7 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
     };
   }, [targetDate, next.team]);
 
-  const when = next.team === "soir" ? `ce soir, dès ${formatMinutes(teamStartExt("soir", state?.settings.handover ?? 1110))}` : "demain, dès 11h00";
+  const when = next.team === "soir" ? `ce soir, dès ${formatMinutes(teamStartExt("soir", state?.settings.handover ?? serviceConfig().handover))}` : `demain, dès ${formatMinutes(serviceConfig().open)}`;
   const label = next.team === "soir" ? "l'équipe Soir" : "l'équipe Jour";
 
   async function send() {

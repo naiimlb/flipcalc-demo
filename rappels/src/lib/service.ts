@@ -1,19 +1,102 @@
 import type { Task } from "./types";
 
 // ---------------------------------------------------------------------------------------------
-// Journée de service : de 11h à 2h du matin (Europe/Paris). Une heure avant 02h00 appartient à la
-// journée de service de la VEILLE. Les premières tâches (ouverture de caisse) peuvent précéder 11h.
-// Tous les calculs se font à l'heure de Paris, quel que soit le fuseau du téléphone, et gèrent
-// le passage heure d'été / heure d'hiver.
+// Journée de service : ses horaires viennent de la FICHE DU RESTO (fuseau, ouverture, fin, premières tâches, relève).
+// Si la fin est avant l'ouverture (ex. 11h → 2h), le service passe minuit : une heure avant la fin appartient à la
+// journée de service de la VEILLE. Tous les calculs se font à l'heure du resto, quel que soit le fuseau du téléphone,
+// et gèrent le passage heure d'été / heure d'hiver.
+// Côté app : le resto actif est posé une fois (setServiceConfig). Côté serveur (plusieurs restos) : chaque calcul reçoit
+// la configuration de SON resto en dernier paramètre.
 // ---------------------------------------------------------------------------------------------
-export const TZ = "Europe/Paris";
-export const SERVICE_OPEN = 11 * 60; // ouverture au public
-export const SERVICE_END = 2 * 60; // fin de la journée de service (02h00)
-export const PREP_START = 10 * 60 + 30; // plus tôt possible pour une tâche (ouverture de caisse avant 11h)
+export type ServiceConfig = {
+  /** Fuseau horaire (IANA), ex. « Europe/Paris ». */
+  tz: string;
+  /** Ouverture au public, en minutes depuis minuit. */
+  open: number;
+  /** Fin de la journée de service (avant l'ouverture = le lendemain, ex. 120 = 02h00). */
+  end: number;
+  /** Plus tôt possible pour une tâche (ouverture de caisse avant d'ouvrir). */
+  prep: number;
+  /** Relève équipe Jour → équipe Soir. */
+  handover: number;
+};
+/** Horaires par défaut : ceux de #hb (11h → 2h, premières tâches à 10h30, relève 18h30, heure de Paris). */
+export const DEFAULT_SERVICE: ServiceConfig = { tz: "Europe/Paris", open: 660, end: 120, prep: 630, handover: 1110 };
 
-export const HANDOVER_CHOICES = [1080, 1110] as const; // relève à 18h00 ou 18h30
-export type Handover = (typeof HANDOVER_CHOICES)[number];
-export const DEFAULT_HANDOVER: Handover = 1110;
+const validTz = (tz: unknown): tz is string => {
+  if (typeof tz !== "string" || !tz) return false;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const minuteOfDay = (v: unknown, d: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1440 ? (v as number) : d);
+/** Configuration propre : toute valeur absente ou invalide reprend la valeur par défaut (jamais de calcul faux). */
+export function normalizeServiceConfig(raw: Partial<Record<keyof ServiceConfig, unknown>> | null | undefined): ServiceConfig {
+  const r = raw ?? {};
+  const c: ServiceConfig = {
+    tz: validTz(r.tz) ? r.tz : DEFAULT_SERVICE.tz,
+    open: minuteOfDay(r.open, DEFAULT_SERVICE.open),
+    end: minuteOfDay(r.end, DEFAULT_SERVICE.end),
+    prep: minuteOfDay(r.prep, DEFAULT_SERVICE.prep),
+    handover: minuteOfDay(r.handover, DEFAULT_SERVICE.handover),
+  };
+  if (c.prep > c.open) c.prep = c.open; // les premières tâches ne peuvent pas être après l'ouverture
+  const endX = c.end < c.open ? c.end + 1440 : c.end;
+  if (c.handover <= c.open || c.handover >= endX) c.handover = Math.round((c.open + endX) / 2 / 15) * 15; // relève au milieu du service
+  return c;
+}
+
+let active: ServiceConfig = DEFAULT_SERVICE;
+/** Le resto actif (app) : ses horaires servent à tous les calculs qui ne précisent pas de resto. */
+export function setServiceConfig(c: Partial<Record<keyof ServiceConfig, unknown>> | null | undefined) {
+  active = normalizeServiceConfig(c);
+}
+export const serviceConfig = (): ServiceConfig => active;
+
+/** Le service passe-t-il minuit ? (fin avant l'ouverture) */
+export const crossesMidnight = (c: ServiceConfig = active) => c.end < c.open;
+/** Fin du service en « minutes étendues » (après minuit = + 24 h). */
+export const serviceEndExt = (c: ServiceConfig = active) => (crossesMidnight(c) ? c.end + 1440 : c.end);
+
+// (anciens noms, gardés pour les écrans qui affichent les horaires de #hb par défaut)
+export const TZ = DEFAULT_SERVICE.tz;
+export const SERVICE_OPEN = DEFAULT_SERVICE.open;
+export const SERVICE_END = DEFAULT_SERVICE.end;
+export const PREP_START = DEFAULT_SERVICE.prep;
+export type Handover = number;
+export const DEFAULT_HANDOVER: Handover = DEFAULT_SERVICE.handover;
+/** Relèves proposées : toutes les demi-heures, au moins 2 h après l'ouverture et 2 h avant la fin. */
+export function handoverChoices(c: ServiceConfig = active): number[] {
+  const out: number[] = [];
+  const endX = serviceEndExt(c);
+  for (let m = Math.ceil((c.open + 120) / 30) * 30; m <= Math.min(endX - 120, 1410); m += 30) out.push(m);
+  if (!out.includes(c.handover)) out.push(c.handover);
+  return out.sort((a, b) => a - b);
+}
+/** Heure courte : 660 → « 11h », 1110 → « 18h30 ». */
+export const shortHour = (min: number): string => {
+  const m = ((min % 1440) + 1440) % 1440;
+  return m % 60 === 0 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
+};
+/** « 11h → 2h » */
+export function serviceHoursLabel(c: ServiceConfig = active): string {
+  return `${shortHour(c.open)} → ${shortHour(c.end)}`;
+}
+/** Heure proposée par défaut dans un formulaire : X minutes après l'ouverture, jamais après la fin (#hb : +60 → 12:00, +420 → 18:00). */
+export function suggestTime(afterOpen: number, c: ServiceConfig = active): string {
+  const ext = Math.min(c.open + afterOpen, serviceEndExt(c) - 5);
+  const m = ((ext % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+/** Heures proposées dans les listes : des premières tâches jusqu'à la dernière heure du service (#hb : 10 h … 23 h, 0 h, 1 h). */
+export function serviceHourList(c: ServiceConfig = active): number[] {
+  const out: number[] = [];
+  for (let h = Math.floor(c.prep / 60); h * 60 < serviceEndExt(c) && out.length < 24; h++) out.push(h % 24);
+  return out;
+}
 
 export type Team = "jour" | "soir";
 export type TeamPref = Team | "both";
@@ -33,39 +116,39 @@ export const DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
 export const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 export const DAY_LONG = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 
-// ----- heure de Paris -----
-const parisFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+// ----- heure locale du resto (« paris… » : historiquement Paris ; le fuseau est celui du resto) -----
+const fmts = new Map<string, Intl.DateTimeFormat>();
+const fmtOf = (tz: string) => {
+  let f = fmts.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    fmts.set(tz, f);
+  }
+  return f;
+};
 
-export function parisParts(ms: number): { y: number; m: number; d: number; h: number; min: number } {
+export function parisParts(ms: number, tz: string = active.tz): { y: number; m: number; d: number; h: number; min: number } {
   const get: Record<string, number> = {};
-  for (const p of parisFmt.formatToParts(new Date(ms))) if (p.type !== "literal") get[p.type] = Number(p.value);
+  for (const p of fmtOf(tz).formatToParts(new Date(ms))) if (p.type !== "literal") get[p.type] = Number(p.value);
   return { y: get.year ?? 1970, m: get.month ?? 1, d: get.day ?? 1, h: get.hour ?? 0, min: get.minute ?? 0 };
 }
 
 /** Écart (ms) entre l'heure de Paris et UTC à cet instant : +1 h l'hiver, +2 h l'été. */
-function parisOffsetMs(ms: number): number {
+function parisOffsetMs(ms: number, tz: string): number {
   const t = Math.floor(ms / 60_000) * 60_000;
-  const p = parisParts(t);
+  const p = parisParts(t, tz);
   return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) - t;
 }
 
 /** Instant (ms) correspondant à une heure « murale » de Paris. */
-export function parisInstant(y: number, m: number, d: number, h: number, min: number): number {
+export function parisInstant(y: number, m: number, d: number, h: number, min: number, tz: string = active.tz): number {
   const guess = Date.UTC(y, m - 1, d, h, min);
-  return guess - parisOffsetMs(guess - parisOffsetMs(guess));
+  return guess - parisOffsetMs(guess - parisOffsetMs(guess, tz), tz);
 }
 
 /** Minutes écoulées depuis minuit, à Paris. */
-export function parisMinutes(now: Date): number {
-  const p = parisParts(now.getTime());
+export function parisMinutes(now: Date, tz: string = active.tz): number {
+  const p = parisParts(now.getTime(), tz);
   return p.h * 60 + p.min;
 }
 
@@ -96,14 +179,14 @@ export function toMinutes(time: string): number {
 }
 
 /** Après minuit (donc le lendemain du jour de service). */
-export function isAfterMidnight(time: string): boolean {
-  return toMinutes(time) < SERVICE_END;
+export function isAfterMidnight(time: string, c: ServiceConfig = active): boolean {
+  return crossesMidnight(c) && toMinutes(time) < c.end;
 }
 
 /** Clé de tri : 10h30 → 23h59 puis 00h00 → 01h55 (après minuit = + 24 h). */
-export function sortKey(time: string): number {
+export function sortKey(time: string, c: ServiceConfig = active): number {
   const m = toMinutes(time);
-  return m < SERVICE_END ? m + 24 * 60 : m;
+  return isAfterMidnight(time, c) ? m + 24 * 60 : m;
 }
 
 /** Ce qu'on affiche à la place de l'heure d'une tâche : « 12h00 », ou « Dans la journée » quand elle n'a pas d'heure précise. */
@@ -128,23 +211,23 @@ export function minutesToTime(min: number): string {
  * Jour calendaire de la journée de service en cours. À 01h30 un mardi, on est encore dans la journée du lundi.
  * Entre 02h et 11h, on renvoie la journée du jour qui commence.
  */
-export function serviceDate(now: Date): Date {
-  const p = parisParts(now.getTime());
+export function serviceDate(now: Date, c: ServiceConfig = active): Date {
+  const p = parisParts(now.getTime(), c.tz);
   const base = new Date(Date.UTC(p.y, p.m - 1, p.d));
-  return p.h * 60 + p.min < SERVICE_END ? addDays(base, -1) : base;
+  return crossesMidnight(c) && p.h * 60 + p.min < c.end ? addDays(base, -1) : base;
 }
 
 /** Vrai pendant 11h → 2h. */
-export function isServiceLive(now: Date): boolean {
-  const m = parisMinutes(now);
-  return m >= SERVICE_OPEN || m < SERVICE_END;
+export function isServiceLive(now: Date, c: ServiceConfig = active): boolean {
+  const m = parisMinutes(now, c.tz);
+  return crossesMidnight(c) ? m >= c.open || m < c.end : m >= c.open && m < c.end;
 }
 
 /** Instant réel où la tâche tombe pour la journée de service qui démarre le jour `sDate`. */
-export function occurrenceAt(task: Pick<Task, "time">, sDate: Date): Date {
+export function occurrenceAt(task: Pick<Task, "time">, sDate: Date, c: ServiceConfig = active): Date {
   const m = toMinutes(task.time);
-  const day = addDays(sDate, isAfterMidnight(task.time) ? 1 : 0);
-  return new Date(parisInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60));
+  const day = addDays(sDate, isAfterMidnight(task.time, c) ? 1 : 0);
+  return new Date(parisInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60, c.tz));
 }
 
 // ----- équipes -----
@@ -166,27 +249,27 @@ export function worksInTeam(planning: Planning, team: TeamPref): boolean {
 }
 
 /** Plage horaire (en clés de tri, bornes incluses) d'une équipe. */
-export function teamRange(team: TeamPref, handover: number): [number, number] {
-  const end = SERVICE_END + 24 * 60 - 1;
-  if (team === "jour") return [PREP_START, handover];
+export function teamRange(team: TeamPref, handover: number, c: ServiceConfig = active): [number, number] {
+  const end = serviceEndExt(c) - 1;
+  if (team === "jour") return [c.prep, handover];
   if (team === "soir") return [handover, end];
-  return [PREP_START, end];
+  return [c.prep, end];
 }
 
-export function isOutsideTeamRange(time: string, team: TeamPref, handover: number): boolean {
-  const [from, to] = teamRange(team, handover);
-  const k = sortKey(time);
+export function isOutsideTeamRange(time: string, team: TeamPref, handover: number, c: ServiceConfig = active): boolean {
+  const [from, to] = teamRange(team, handover, c);
+  const k = sortKey(time, c);
   return k < from || k > to;
 }
 
-/** Heure hors des horaires du restaurant (entre 02h00 et 10h30) : anciennes tâches à revoir. */
-export function isOutsideService(time: string): boolean {
+/** Heure hors des horaires du restaurant (entre la fin du service et les premières tâches) : anciennes tâches à revoir. */
+export function isOutsideService(time: string, c: ServiceConfig = active): boolean {
   const m = toMinutes(time);
-  return m >= SERVICE_END && m < PREP_START;
+  return crossesMidnight(c) ? m >= c.end && m < c.prep : m >= c.end || m < c.prep;
 }
 
 /** Clé de tri d'une tâche dans la journée : celles qui ont une heure d'abord, puis « Dans la journée ». */
-export const planSortKey = (t: Pick<Task, "time" | "noTime">) => (t.noTime ? 100_000 : sortKey(t.time));
+export const planSortKey = (t: Pick<Task, "time" | "noTime">, c: ServiceConfig = active) => (t.noTime ? 100_000 : sortKey(t.time, c));
 
 export type PlannedTask = {
   task: Task;
@@ -200,7 +283,7 @@ export type PlannedTask = {
  * Toutes les tâches d'une journée de service, triées dans l'ordre de la journée (sans filtre d'équipe).
  * `transferIn` : clés « tâche@journée » des tâches qu'un collègue m'a transmises ET que j'ai acceptées.
  */
-export function planForService(tasks: Task[], sDate: Date, transferIn?: ReadonlySet<string>): PlannedTask[] {
+export function planForService(tasks: Task[], sDate: Date, transferIn?: ReadonlySet<string>, c: ServiceConfig = active): PlannedTask[] {
   const dow = weekdayIndex(sDate);
   const key = dateKey(sDate);
   return tasks
@@ -214,19 +297,19 @@ export function planForService(tasks: Task[], sDate: Date, transferIn?: Readonly
     })
     .map((task) => ({
       task,
-      at: occurrenceAt(task, sDate),
+      at: occurrenceAt(task, sDate, c),
       key: `${task.id}@${key}`,
-      afterMidnight: !task.noTime && isAfterMidnight(task.time),
+      afterMidnight: !task.noTime && isAfterMidnight(task.time, c),
     }))
-    .sort((a, b) => planSortKey(a.task) - planSortKey(b.task) || a.task.title.localeCompare(b.task.title, "fr"));
+    .sort((a, b) => planSortKey(a.task, c) - planSortKey(b.task, c) || a.task.title.localeCompare(b.task.title, "fr"));
 }
 
 /**
  * Tâches qu'un caissier reçoit ce jour-là : celles de SON équipe d'après SON planning (exception du jour, sinon semaine type).
  * Planning non rempli : AUCUNE tâche. Jour de repos : aucune (sauf une tâche qu'un collègue lui a transmise et qu'il a acceptée).
  */
-export function visiblePlan(tasks: Task[], sDate: Date, schedule: string | Planning | null, transferIn?: ReadonlySet<string>): PlannedTask[] {
-  const plan = planForService(tasks, sDate, transferIn);
+export function visiblePlan(tasks: Task[], sDate: Date, schedule: string | Planning | null, transferIn?: ReadonlySet<string>, c: ServiceConfig = active): PlannedTask[] {
+  const plan = planForService(tasks, sDate, transferIn, c);
   const dp = dayPlanFor(schedule, sDate);
   const team: Team | null = dp === "J" ? "jour" : dp === "S" ? "soir" : null;
   return plan.filter((p) => transferIn?.has(p.key) === true || (team !== null && (p.task.team === "both" || p.task.team === team)));
@@ -234,8 +317,8 @@ export function visiblePlan(tasks: Task[], sDate: Date, schedule: string | Plann
 
 // ----- fin d'équipe, prochaine équipe -----
 /** Fin de l'équipe en « minutes étendues » : relève pour l'équipe Jour, 2h du matin (1560) pour l'équipe Soir. */
-export function teamEndExt(team: Team, handover: number): number {
-  return team === "jour" ? handover : SERVICE_END + 24 * 60;
+export function teamEndExt(team: Team, handover: number, c: ServiceConfig = active): number {
+  return team === "jour" ? handover : serviceEndExt(c);
 }
 
 /** Équipe de ce jour d'après mon planning (null : repos ou pas indiqué). */
@@ -258,8 +341,8 @@ export function nextWorkDay(planning: Planning, from: Date, maxDays = 28): { dat
 }
 
 /** Instant de la fin de l'équipe pour la journée de service `sDate`. */
-export function teamEndAt(team: Team, handover: number, sDate: Date): Date {
-  return slotInstant(sDate, teamEndExt(team, handover));
+export function teamEndAt(team: Team, handover: number, sDate: Date, c: ServiceConfig = active): Date {
+  return slotInstant(sDate, teamEndExt(team, handover, c), c);
 }
 
 /** Prochaine équipe : Jour → équipe Soir du même jour ; Soir → équipe Jour du lendemain (11h). */
@@ -268,8 +351,8 @@ export function nextShift(team: Team, sDate: Date): { team: Team; date: Date } {
 }
 
 /** Début de l'équipe (11h pour le Jour, la relève pour le Soir), en minutes étendues. */
-export function teamStartExt(team: Team, handover: number): number {
-  return team === "jour" ? SERVICE_OPEN : handover;
+export function teamStartExt(team: Team, handover: number, c: ServiceConfig = active): number {
+  return team === "jour" ? c.open : handover;
 }
 
 /** Mode « un seul s'en occupe » : le collègue qui l'a prise (pas moi), sinon null. */
@@ -287,27 +370,29 @@ export function reminderAt(p: PlannedTask): Date {
 export const MAX_SLOTS = 200; // garde-fou : jamais plus de 200 rappels pour une tâche et une journée
 
 /** Instant d'une heure exprimée en « minutes étendues » (≥ 1440 = après minuit, donc le lendemain du jour de service). */
-export function slotInstant(sDate: Date, ext: number): Date {
+export function slotInstant(sDate: Date, ext: number, c: ServiceConfig = active): Date {
   const day = addDays(sDate, Math.floor(ext / 1440));
   const m = ((ext % 1440) + 1440) % 1440;
-  return new Date(parisInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60));
+  return new Date(parisInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60, c.tz));
 }
 
 export type Slot = { at: Date; ext: number };
 /** Contexte d'un caissier : son équipe ce jour-là (pour « Dans la journée » et pour les rappels sans heure de fin) et la relève. */
-export type SlotCtx = { team?: Team | null; handover?: number };
+export type SlotCtx = { team?: Team | null; handover?: number; svc?: ServiceConfig };
 
 /** Début des rappels d'une tâche sans heure : l'heure choisie, sinon le début de service du caissier (11h, ou la relève pour le Soir). */
 function noTimeStartExt(task: Task, ctx?: SlotCtx): number {
-  if (task.remindFrom) return sortKey(task.remindFrom);
+  const c = ctx?.svc ?? active;
+  if (task.remindFrom) return sortKey(task.remindFrom, c);
   const team: Team = ctx?.team ?? (task.team === "soir" ? "soir" : "jour");
-  return teamStartExt(team, ctx?.handover ?? DEFAULT_HANDOVER);
+  return teamStartExt(team, ctx?.handover ?? c.handover, c);
 }
 
 /** Dernière minute possible d'un rappel sans heure de fin : la fin de l'équipe (relève pour le Jour, 2h pour le Soir). */
 function openEndExt(task: Task, ctx?: SlotCtx): number {
+  const c = ctx?.svc ?? active;
   const team: Team = ctx?.team ?? (task.team === "jour" ? "jour" : "soir");
-  return teamEndExt(team, ctx?.handover ?? DEFAULT_HANDOVER);
+  return teamEndExt(team, ctx?.handover ?? c.handover, c);
 }
 
 /**
@@ -317,14 +402,15 @@ function openEndExt(task: Task, ctx?: SlotCtx): number {
  * Les répétitions peuvent passer minuit. Calcul à l'heure de Paris : les créneaux de 11h à 2h ne croisent jamais le changement d'heure.
  */
 export function notificationSlots(task: Task, sDate: Date, ctx?: SlotCtx): Slot[] {
-  const first = task.noTime ? noTimeStartExt(task, ctx) : sortKey(task.time) - task.remind;
+  const c = ctx?.svc ?? active;
+  const first = task.noTime ? noTimeStartExt(task, ctx) : sortKey(task.time, c) - task.remind;
   const exts = [first];
   if (task.repeatEvery && task.repeatEvery >= 5) {
-    const end = task.endTime ? sortKey(task.endTime) : openEndExt(task, ctx);
+    const end = task.endTime ? sortKey(task.endTime, c) : openEndExt(task, ctx);
     for (let m = first + task.repeatEvery; m <= end && exts.length < MAX_SLOTS; m += task.repeatEvery) exts.push(m);
   }
   const capped = task.maxReminders && task.maxReminders > 0 ? exts.slice(0, task.maxReminders) : exts;
-  return capped.map((ext) => ({ ext, at: slotInstant(sDate, ext) }));
+  return capped.map((ext) => ({ ext, at: slotInstant(sDate, ext, c) }));
 }
 
 /** Erreur de saisie de la fréquence (null si tout va bien). */

@@ -1,5 +1,6 @@
 // Erreurs d'enregistrement : on garde le détail TECHNIQUE (code, message, requête) pour le diagnostic, et on affiche à
 // l'utilisateur un message honnête. « Vérifie ta connexion » n'est dit que s'il n'y a vraiment pas de réseau.
+import { serviceConfig } from "./service";
 
 /** Détail technique d'une erreur d'enregistrement (copiable depuis le mode Test). */
 export type TechError = {
@@ -79,7 +80,7 @@ export function journalLine(t: TechError): string {
 
 /** Texte complet à coller dans la conversation (bouton « Copier la dernière erreur technique »). */
 export function techReport(t: TechError, extra: { prenom?: string; appVersion?: string } = {}): string {
-  const when = new Date(t.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
+  const when = new Date(t.at).toLocaleString("fr-FR", { timeZone: serviceConfig().tz });
   return [
     "ERREUR D'ENREGISTREMENT",
     `Quand : ${when} (Paris) · ${t.at}`,

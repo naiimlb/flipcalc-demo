@@ -1,5 +1,6 @@
 // Simulateur d'horloge : « faire comme s'il était [date/heure] ». Appliqué UNIQUEMENT aux tests : l'app, les rappels et
 // le vrai planificateur gardent l'heure réelle.
+import { serviceConfig } from "../service";
 const KEY = "hb-test-clock";
 
 /** Instant simulé (ms) ou null (heure réelle). */
@@ -32,7 +33,7 @@ export function parisLocalToMs(local: string): number | null {
   // même calcul que parisInstant (service.ts), sans l'importer ici
   const guess = Date.UTC(y, mo - 1, d, h, mi);
   const off = (t: number) => {
-    const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t));
+    const p = new Intl.DateTimeFormat("en-GB", { timeZone: serviceConfig().tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t));
     const g: Record<string, number> = {};
     for (const x of p) if (x.type !== "literal") g[x.type] = Number(x.value);
     return Date.UTC(g.year!, g.month! - 1, g.day!, g.hour!, g.minute!) - Math.floor(t / 60_000) * 60_000;
@@ -42,6 +43,6 @@ export function parisLocalToMs(local: string): number | null {
 
 /** Instant → texte pour un champ « datetime-local », à l'heure de Paris. */
 export function msToParisLocal(ms: number): string {
-  const p = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+  const p = new Intl.DateTimeFormat("sv-SE", { timeZone: serviceConfig().tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
   return p.replace(" ", "T");
 }
