@@ -48,6 +48,8 @@ export type Target = {
    * jamais hors de mon service. Une mission n'entre ni dans les relances, ni dans le bilan, ni dans le suivi.
    */
   missions?: Mission[];
+  /** Resto ACTIF de la personne (plusieurs restos dans la même base : tout ce qu'elle reçoit vient de lui). */
+  restoId?: string;
   /** Tâches qu'un collègue m'a transmises et que j'ai acceptées (marquées transferOnly), pour le bilan. */
   transferTasks: Task[];
   /** Clés « tâche@journée » de ces tâches. */
@@ -77,6 +79,10 @@ export type Notices = { claims: Notice[]; outbox: Notice[] };
 export type ManagerSummary = { total: number; lines: { prenom: string; count: number }[]; managers: { userId: string; subs: PushSub[] }[] };
 /** Bilan de fin de service à relancer (le premier n'a pas été ouvert). */
 export type BilanReminder = { userId: string; serviceDate: string; team: "jour" | "soir"; subs: PushSub[] };
+/** Un resto et sa relève : le planificateur traite chaque resto à SES heures (fin d'équipe, bilan, résumé). */
+export type TickResto = { id: string; handover: number };
+/** Résumé de fin d'équipe d'UN resto (envoyé à ses seuls responsables). */
+export type RestoSummary = ManagerSummary & { restoId: string };
 export type TickDb = {
   loadTargets(serviceDates: string[]): Promise<Target[]>;
   /** Réserve un créneau : true si c'est le premier à le faire (donc le seul qui enverra). */
@@ -92,10 +98,14 @@ export type TickDb = {
   bilanClaim(userId: string, serviceDate: string, team: "jour" | "soir", remaining: number): Promise<boolean>;
   /** Seconds rappels du bilan à envoyer (10 min après le premier, bilan non ouvert) ; chacun ne sort qu'une fois. */
   bilanReminders(): Promise<BilanReminder[]>;
+  /** Les restos et leur relève (absent : un seul resto, avec la relève des personnes). */
+  restaurants?(): Promise<TickResto[]>;
+  /** Résumés de fin d'équipe, un par resto dont l'équipe vient de finir (la base vérifie l'heure de chaque resto et le « une seule fois »). */
+  managerSummaries?(serviceDate: string, team: "jour" | "soir"): Promise<RestoSummary[]>;
   /** Résumé de fin d'équipe (tâches non faites) pour les responsables ; vide si rien à signaler ou déjà envoyé. */
   managerSummary?(serviceDate: string, team: "jour" | "soir"): Promise<ManagerSummary>;
   /** Enregistre le BILAN de fin de service de chaque personne dont le planning indique cette équipe (une seule fois par personne, journée et équipe). */
-  closeService?(serviceDate: string, team: "jour" | "soir"): Promise<number>;
+  closeService?(serviceDate: string, team: "jour" | "soir", restoId?: string): Promise<number>;
   /** Journal d'anomalies (échec d'envoi, abonnement expiré…). Facultatif : un échec d'écriture ne doit jamais bloquer le planificateur. */
   anomaly?(kind: string, userId: string | null, detail: string): Promise<void>;
 };
@@ -302,29 +312,44 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
     result.bilanReminders += (await deliver(r.subs.length ? r.subs : t.subs, { title, body, tag: `bilan:${r.serviceDate}`, url: bilanUrl(r.serviceDate, r.team) }, t.userId)) > 0 ? 1 : 0;
   }
 
+  // Plusieurs restos : chacun à SES heures (relève). Sans liste (ancienne base, tests) : un seul resto, à la relève des personnes.
+  const restos: { id?: string; handover: number }[] = (await db.restaurants?.().catch(() => [])) ?? [];
+  if (restos.length === 0) restos.push({ handover: targets[0]?.handover ?? 1110 });
+  const teams = ["jour", "soir"] as Team[];
+
   // Fin de service : le BILAN de chaque personne s'enregistre tout seul à la fin de son équipe (puis l'app passe en « repos »).
   if (db.closeService) {
-    const handover = targets[0]?.handover ?? 1110;
-    for (const sDate of days) {
-      for (const team of ["jour", "soir"] as Team[]) {
-        const late = now.getTime() - teamEndAt(team, handover, sDate).getTime();
-        if (late < 0 || late >= CLOSE_WINDOW_MS) continue;
-        result.closures += await db.closeService(dateKey(sDate), team);
+    for (const r of restos) {
+      for (const sDate of days) {
+        for (const team of teams) {
+          const late = now.getTime() - teamEndAt(team, r.handover, sDate).getTime();
+          if (late < 0 || late >= CLOSE_WINDOW_MS) continue;
+          result.closures += await db.closeService(dateKey(sDate), team, r.id);
+        }
       }
     }
   }
 
   // Responsable : à la fin de chaque équipe, les tâches NON FAITES par caissier (une seule fois par équipe et journée, rien s'il ne reste rien).
-  if (db.managerSummary) {
-    const handover = targets[0]?.handover ?? 1110;
-    for (const sDate of days) {
-      for (const team of ["jour", "soir"] as Team[]) {
-        const late = now.getTime() - teamEndAt(team, handover, sDate).getTime();
-        if (late < 0 || late >= SUMMARY_WINDOW_MS) continue;
-        const sum = await db.managerSummary(dateKey(sDate), team);
-        if (sum.total === 0) continue;
-        const { title, body } = buildManagerSummaryNotification(team, sum.total, sum.lines);
-        for (const m of sum.managers) result.summaries += (await deliver(m.subs, { title, body, tag: `resume:${dateKey(sDate)}:${team}`, url: suiviUrl(dateKey(sDate)) }, m.userId)) > 0 ? 1 : 0;
+  // Chaque resto n'envoie qu'à SES responsables, avec les prénoms de SON équipe.
+  const sendSummary = async (sum: ManagerSummary, sDate: Date, team: Team) => {
+    if (sum.total === 0) return;
+    const { title, body } = buildManagerSummaryNotification(team, sum.total, sum.lines);
+    for (const m of sum.managers) result.summaries += (await deliver(m.subs, { title, body, tag: `resume:${dateKey(sDate)}:${team}`, url: suiviUrl(dateKey(sDate)) }, m.userId)) > 0 ? 1 : 0;
+  };
+  if (db.managerSummaries || db.managerSummary) {
+    const asked = new Set<string>();
+    for (const r of restos) {
+      for (const sDate of days) {
+        for (const team of teams) {
+          const late = now.getTime() - teamEndAt(team, r.handover, sDate).getTime();
+          if (late < 0 || late >= SUMMARY_WINDOW_MS) continue;
+          const key = `${dateKey(sDate)}|${team}`;
+          if (asked.has(key)) continue; // la base traite d'un coup tous les restos dont l'équipe vient de finir
+          asked.add(key);
+          if (db.managerSummaries) for (const sum of await db.managerSummaries(dateKey(sDate), team)) await sendSummary(sum, sDate, team);
+          else if (db.managerSummary) await sendSummary(await db.managerSummary(dateKey(sDate), team), sDate, team);
+        }
       }
     }
   }

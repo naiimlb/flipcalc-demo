@@ -2,13 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { doneKey, rowToTask, type DoneRow, type TaskRow } from "@/lib/db-map";
 import type { PlanLetter } from "@/lib/service";
 import { rowToMission, type MissionRow } from "@/lib/mission-map";
-import type { BilanReminder, ManagerSummary, Notice, Target, TickDb } from "./push-tick";
+import type { BilanReminder, ManagerSummary, Notice, RestoSummary, Target, TickDb, TickResto } from "./push-tick";
 
 type SubRow = { user_id: string; endpoint: string; p256dh: string; auth_key: string };
-type SettingRow = { user_id: string; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number; role?: string; manager_notify?: boolean; plan_days?: Record<string, string> };
+type SettingRow = { user_id: string; restaurant_id?: string | null; notify: boolean; schedule: string | null; handover_min?: number; bilan_lead_min?: number; role?: string; manager_notify?: boolean; plan_days?: Record<string, string> };
 type TickTask = TaskRow & { for_user?: string };
 type TickData = {
   handover?: number;
+  /** Les restos et leur relève (plusieurs restos dans la même base). */
+  restaurants?: { id: string; handover: number }[];
   subs: SubRow[];
   settings: SettingRow[];
   tasks: TickTask[];
@@ -36,6 +38,7 @@ const toNotice = (r: NoticeRow): Notice => ({
  * partagé (CRON_SECRET) : aucune clé « service_role » n'est nécessaire.
  */
 export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
+  let restos: TickResto[] = [];
   const rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
     const { data, error } = await sb.rpc(fn, { p_secret: secret, ...args });
     if (error) throw new Error(`${fn}: ${error.message}`);
@@ -46,16 +49,21 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
     async loadTargets(serviceDates) {
       const d = await rpc<TickData>("push_tick_data", { p_dates: serviceDates });
       // Les missions (rappels sans case à cocher) : si la migration n'est pas encore collée, on continue sans elles (les tâches ne doivent jamais s'arrêter).
-      const missions = await rpc<MissionRow[]>("push_missions", {}).then((rows) => (rows ?? []).map(rowToMission), () => []);
+      const missionRows = await rpc<(MissionRow & { restaurant_id?: string })[]>("push_missions", {}).then((rows) => rows ?? [], () => []);
       const muted = new Set(d.settings.filter((s) => !s.notify).map((s) => s.user_id));
       const schedule = new Map(d.settings.map((s) => [s.user_id, s.schedule]));
-      const globalHandover = d.handover === 1080 ? 1080 : 1110; // la relève est un réglage du responsable, le même pour tous
+      const globalHandover = d.handover === 1080 ? 1080 : 1110; // relève par défaut (ancienne base : la même pour tous)
+      restos = (d.restaurants ?? []).map((r) => ({ id: r.id, handover: Number.isInteger(r.handover) ? r.handover : globalHandover }));
+      // Chaque personne : la relève de SON resto, et seulement les missions de SON resto.
+      const resto = new Map(d.settings.map((s) => [s.user_id, s.restaurant_id ?? undefined]));
+      const handover = new Map(d.settings.map((s) => [s.user_id, Number.isInteger(s.handover_min) ? (s.handover_min as number) : globalHandover]));
+      const missionsOf = (uid: string) => missionRows.filter((r) => !r.restaurant_id || !resto.get(uid) || r.restaurant_id === resto.get(uid)).map(rowToMission);
       const planDays = new Map(d.settings.map((s) => [s.user_id, Object.fromEntries(Object.entries(s.plan_days ?? {}).filter(([, v]) => v === "J" || v === "S" || v === "R")) as Record<string, PlanLetter>]));
       const lead = new Map(d.settings.map((s) => [s.user_id, Number.isInteger(s.bilan_lead_min) ? (s.bilan_lead_min as number) : 15]));
       const byUser = new Map<string, Target>();
       for (const s of d.subs) {
         if (muted.has(s.user_id)) continue;
-        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions, done: new Set(), claims: new Map(), outcomes: new Map(), handover: globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
+        if (!byUser.has(s.user_id)) byUser.set(s.user_id, { userId: s.user_id, schedule: schedule.get(s.user_id) ?? null, planDays: planDays.get(s.user_id) ?? {}, subs: [], tasks: [], missions: missionsOf(s.user_id), restoId: resto.get(s.user_id), done: new Set(), claims: new Map(), outcomes: new Map(), handover: handover.get(s.user_id) ?? globalHandover, bilanLead: lead.get(s.user_id) ?? 15, transferTasks: [], transferIn: new Set() });
         byUser.get(s.user_id)!.subs.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth_key });
       }
       for (const t of d.tasks) {
@@ -90,8 +98,22 @@ export function createTickDb(sb: SupabaseClient, secret: string): TickDb {
       const r = await rpc<{ claims: NoticeRow[]; outbox?: NoticeRow[] }>("push_notices", {});
       return { claims: (r.claims ?? []).map(toNotice), outbox: (r.outbox ?? []).map(toNotice) };
     },
-    async closeService(serviceDate, team) {
+    async restaurants() {
+      return restos;
+    },
+    async closeService(serviceDate, team, restoId) {
+      // Un resto à la fois (à la fin de SON équipe) ; ancienne base : la fonction commune
+      if (restoId) return (await rpc<number>("push_close_services_resto", { p_date: serviceDate, p_team: team, p_resto: restoId })) ?? 0;
       return (await rpc<number>("push_close_services", { p_date: serviceDate, p_team: team })) ?? 0;
+    },
+    async managerSummaries(serviceDate, team) {
+      type Row = { restaurant_id: string; total: number; lines: { prenom: string; count: number }[]; managers: { user_id: string; subs: SubJson[] }[] };
+      // Ancienne base (migration « plusieurs restos » pas encore collée) : le résumé commun, comme avant.
+      const rows = await rpc<Row[]>("push_manager_summaries", { p_date: serviceDate, p_team: team }).catch(async () => {
+        const one = await rpc<Omit<Row, "restaurant_id">>("push_manager_summary", { p_date: serviceDate, p_team: team });
+        return one ? [{ ...one, restaurant_id: "" }] : [];
+      });
+      return (rows ?? []).map((r): RestoSummary => ({ restoId: r.restaurant_id, total: r.total ?? 0, lines: r.lines ?? [], managers: (r.managers ?? []).map((m) => ({ userId: m.user_id, subs: (m.subs ?? []).map((x) => ({ endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth_key })) })) }));
     },
     async managerSummary(serviceDate, team) {
       const r = await rpc<{ total: number; lines: { prenom: string; count: number }[]; managers: { user_id: string; subs: SubJson[] }[] }>("push_manager_summary", { p_date: serviceDate, p_team: team });
