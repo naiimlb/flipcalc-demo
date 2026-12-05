@@ -112,7 +112,8 @@ export type Claim = { userId: string; prenom: string };
 
 export type Role = "caissier" | "responsable";
 
-export type Profile = { id: string; email: string; prenom: string; role: Role };
+/** restoId : resto ACTIF (null = rattaché à aucun resto : l'app demande un code d'invitation). */
+export type Profile = { id: string; email: string; prenom: string; role: Role; restoId?: string | null };
 
 export type Settings = {
   /** Rappel proposé par défaut pour les nouvelles tâches. */

@@ -29,3 +29,17 @@ Objectif : chaque resto a sa marque, ses réglages et ses employés ; **un resto
 ## Preuves
 `tests/multi-resto.test.ts` : deux restos remplis dans la même base ; chaque table et chaque fonction est vérifiée dans les deux sens
 (lecture, écriture, forçage du resto, mode test, planificateur, bilans, résumés, changement de resto). `tests/tick-restos.test.ts` : chaque resto à son heure.
+
+## Étape 4 — arrivée des employés (codes d'invitation)
+- **Gestion → Équipe et accès** (responsable) : créer un code pour SON resto (rôle caissier ou responsable, valable 24 h / 7 j / 30 j,
+  pour 1, 5 ou 20 personnes), le partager (lien `…/inscription?code=XXXXXXXX`), voir et annuler les codes en cours ;
+  changer le rôle d'un membre, le retirer ou le réintégrer (jamais sur son propre compte) ; activer / couper l'**inscription sans code**.
+- **Création de compte** : d'abord le code (déjà rempli avec le lien) ; « Je n'ai pas de code » reste possible.
+  Avec un code valable, le compte arrive directement dans le bon resto avec le bon rôle.
+- **Inscription sans code** : activée pour #hb pour ne rien changer aujourd'hui. Conseillé : la couper une fois les codes distribués.
+  Coupée, un compte sans code n'est rattaché à aucun resto et l'app lui demande un code.
+- **Compte existant** : Réglages → Mon restaurant → « Rejoindre un autre resto avec un code », et passer d'un resto à l'autre
+  (un seul resto actif à la fois). Un lien d'invitation ouvert avec un compte déjà connecté mène à « Rejoindre ».
+- **Sécurité** : codes de 8 caractères sans ambiguïté (~850 milliards de possibilités), illisibles directement (fonctions SQL seulement),
+  usage unique ou limité, date d'expiration, annulables ; chaque responsable ne voit et ne gère que les codes et membres de SON resto.
+  Preuves : `tests/invitations.test.ts`.

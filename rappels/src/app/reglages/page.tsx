@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Header } from "@/components/Header";
+import { MyRestoCard } from "@/components/MyRestoCard";
 import { NotifSettings } from "@/components/NotifSettings";
 import { PaySettingsCard } from "@/components/PaySettingsCard";
 import { NotificationCard } from "@/components/NotificationCard";
@@ -199,11 +200,7 @@ export default function SettingsPage() {
           <p className="mt-2 text-xs text-mute">Une courte animation au lancement de l&apos;app (réglage propre à ce téléphone).</p>
         </section>
 
-        <section className={card}>
-          <h2 className={h2}>Le resto</h2>
-          <p className="text-[15px] font-semibold">Hashtag Bangers</p>
-          <p className="text-sm text-mute">75 Grande Rue, Roubaix · ouvert 11h – 2h</p>
-        </section>
+        <MyRestoCard />
 
         <button
           type="button"

@@ -28,7 +28,7 @@ export type TaskRow = {
   created_at?: string;
 };
 export type SettingsRow = { default_remind: number; notify: boolean; handover_min: number; schedule: string | null; bilan_lead_min?: number; manager_notify?: boolean };
-export type ProfileRow = { id: string; email: string; prenom: string; role: string };
+export type ProfileRow = { id: string; email: string; prenom: string; role: string; restaurant_id?: string | null };
 export type DoneRow = { task_id: string; service_date: string };
 
 export function rowToTask(r: TaskRow): Task {
@@ -111,7 +111,13 @@ export function closuresFromRows(rows: ClosureRow[]): Record<string, Closure> {
   return out;
 }
 
-export const rowToProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, prenom: r.prenom, role: r.role === "responsable" ? "responsable" : ("caissier" satisfies Role) });
+export const rowToProfile = (r: ProfileRow): Profile => ({
+  id: r.id,
+  email: r.email,
+  prenom: r.prenom,
+  role: r.role === "responsable" ? "responsable" : ("caissier" satisfies Role),
+  ...(r.restaurant_id !== undefined ? { restoId: r.restaurant_id } : {}),
+});
 
 export const rowToSettings = (r: SettingsRow | null): Settings => ({
   defaultRemind: ([0, 5, 15].includes(r?.default_remind ?? 5) ? (r?.default_remind ?? 5) : 5) as Reminder,

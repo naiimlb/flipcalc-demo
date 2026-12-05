@@ -2,9 +2,10 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { retryAuth, useAuth } from "@/lib/auth";
+import { retryAuth, signOut, useAuth } from "@/lib/auth";
 import { useAppState } from "@/lib/store";
 import { loginUrl, nextFromSearch, safeNext } from "@/lib/redirect";
+import { JoinResto } from "./JoinResto";
 import { Logo } from "./Logo";
 import { NumKeyboardBar } from "./NumKeyboardBar";
 import { Reminders } from "./Reminders";
@@ -33,8 +34,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Lien ouvert sans être connecté (ex. notification) : connexion, puis retour exactement sur la bonne page.
     if (toLogin) router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
-    else if (leavePublic) router.replace(nextFromSearch(window.location.search) ?? "/");
-  }, [toLogin, leavePublic, router]);
+    else if (leavePublic) {
+      // Lien d'invitation (« /inscription?code=… ») ouvert avec un compte déjà connecté : on va rejoindre ce resto.
+      const code = pathname === "/inscription" ? new URLSearchParams(window.location.search).get("code") : null;
+      router.replace(code ? `/rejoindre?code=${encodeURIComponent(code)}` : (nextFromSearch(window.location.search) ?? "/"));
+    }
+  }, [toLogin, leavePublic, router, pathname]);
 
   // Le service worker nous dit où aller quand on touche une notification alors que l'app est déjà ouverte.
   useEffect(() => {
@@ -72,6 +77,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   } else if (auth.status === "loading" || toLogin || leavePublic) {
     content = <Skeleton />;
+  } else if (signedIn && auth.profile.restoId === null && pathname !== "/rejoindre") {
+    // Compte rattaché à aucun resto (nouvel employé sans code, ou retiré de son resto) : il lui faut un code d'invitation.
+    content = (
+      <div className="pt-4">
+        <div className="mb-4 flex justify-center"><Logo height={56} /></div>
+        <h1 className="h-street text-center text-3xl">Bienvenue {auth.profile.prenom} 👋</h1>
+        <p className="mb-5 mt-2 text-center text-[15px] font-medium text-mute">Tu n&apos;es rattaché à aucun restaurant. Entre le code d&apos;invitation donné par ton responsable.</p>
+        <JoinResto />
+        <button type="button" onClick={() => void signOut()} className="mt-6 min-h-11 w-full text-sm font-bold text-mute underline">Me déconnecter (pas le bon compte ?)</button>
+      </div>
+    );
   }
 
   return (
@@ -93,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {content}
         </div>
       </div>
-      {signedIn && !isPublic && <TabBar />}
+      {signedIn && !isPublic && auth.profile.restoId !== null && <TabBar />}
     </>
   );
 }

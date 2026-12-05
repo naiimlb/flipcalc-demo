@@ -80,7 +80,9 @@ async function handleSession(userId: string | null) {
   currentUserId = userId;
   if (auth.status !== "signedIn") set({ status: "loading" });
   try {
-    const { data, error } = await getSupabase().from("profiles").select("id,email,prenom,role").eq("id", userId).single();
+    const sb = getSupabase();
+    let { data, error } = await sb.from("profiles").select("id,email,prenom,role,restaurant_id").eq("id", userId).single();
+    if (error && /restaurant_id/.test(error.message ?? "")) ({ data, error } = await sb.from("profiles").select("id,email,prenom,role").eq("id", userId).single());
     if (error || !data) throw error ?? new Error("profil introuvable");
     const profile = rowToProfile(data as ProfileRow);
     await loadStore(profile);
@@ -194,8 +196,10 @@ export async function signIn(email: string, password: string): Promise<ActionRes
  * Création de compte libre (email + mot de passe). Le prénom part dans les métadonnées : un déclencheur de la base
  * crée le profil (rôle TOUJOURS « caissier »). `needsConfirmation` : Supabase demande de confirmer l'email avant de se connecter.
  */
-export async function signUp(prenom: string, email: string, password: string): Promise<ActionResult & { needsConfirmation?: boolean }> {
-  const { data, error } = await getSupabase().auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { prenom } } });
+export async function signUp(prenom: string, email: string, password: string, code?: string): Promise<ActionResult & { needsConfirmation?: boolean }> {
+  // Le code d'invitation part aussi dans les métadonnées : la base rattache le compte au bon resto, avec le bon rôle.
+  const meta = code ? { prenom, code } : { prenom };
+  const { data, error } = await getSupabase().auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: meta } });
   if (error) return { ok: false, message: frenchError(error) };
   // Pas de session = confirmation par email exigée. Pas d'identité = email déjà utilisé (Supabase masque l'erreur dans ce mode).
   if (data.user && data.user.identities?.length === 0) return { ok: false, message: frenchError({ code: "user_already_exists" }) };
