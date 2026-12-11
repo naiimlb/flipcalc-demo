@@ -99,6 +99,16 @@ async function handleSession(userId: string | null) {
         return handleSession(null);
       }
     }
+    // Resto suspendu ou à la corbeille : « Ton resto est suspendu. » plutôt qu'un écran vide (un échec de cet appel ne bloque rien).
+    if (profile.restoId) {
+      const st = await sb.rpc("resto_statut");
+      const s = st.error ? null : (st.data as { statut?: string; nom?: string } | null);
+      if (s && (s.statut === "suspendu" || s.statut === "supprime")) {
+        resetStore();
+        if (currentUserId === userId) set({ status: "signedIn", profile: { ...profile, restoOff: { statut: s.statut, nom: s.nom ?? "" } } });
+        return;
+      }
+    }
     await loadStore(profile);
     rememberUser(userId);
     if (currentUserId === userId) set({ status: "signedIn", profile });

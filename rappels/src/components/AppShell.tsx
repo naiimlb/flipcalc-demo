@@ -8,6 +8,7 @@ import { loginUrl, nextFromSearch, safeNext } from "@/lib/redirect";
 import { JoinResto } from "./JoinResto";
 import { Logo } from "./Logo";
 import { NumKeyboardBar } from "./NumKeyboardBar";
+import { RestoOff } from "./RestoOff";
 import { Reminders } from "./Reminders";
 import { ServiceWorkerRegistration } from "./ServiceWorker";
 import { Skeleton } from "./Skeleton";
@@ -88,6 +89,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   } else if (auth.status === "loading" || toLogin || leavePublic || toSuper || awayFromSuper) {
     content = <Skeleton />;
+  } else if (signedIn && auth.profile.restoOff) {
+    content = <RestoOff statut={auth.profile.restoOff.statut} nom={auth.profile.restoOff.nom} />;
   } else if (signedIn && auth.profile.restoId === null && !isSuper && pathname !== "/rejoindre") {
     // Compte rattaché à aucun resto (nouvel employé sans code, ou retiré de son resto) : il lui faut un code d'invitation.
     content = (
@@ -120,7 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {content}
         </div>
       </div>
-      {signedIn && !isPublic && auth.profile.restoId !== null && <TabBar />}
+      {signedIn && !isPublic && auth.profile.restoId !== null && !auth.profile.restoOff && <TabBar />}
     </>
   );
 }

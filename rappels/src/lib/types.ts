@@ -124,7 +124,7 @@ export type Claim = { userId: string; prenom: string };
 export type Role = "caissier" | "responsable";
 
 /** restoId : resto ACTIF (null = rattaché à aucun resto : l'app demande un code d'invitation). */
-export type Profile = { id: string; email: string; prenom: string; role: Role; restoId?: string | null; /** Compte technique du super admin, avec une session valide (jamais rattaché à un resto). */ superAdmin?: boolean };
+export type Profile = { id: string; email: string; prenom: string; role: Role; restoId?: string | null; /** Compte technique du super admin, avec une session valide (jamais rattaché à un resto). */ superAdmin?: boolean; /** Le resto actif est suspendu ou à la corbeille : la personne n'y voit rien. */ restoOff?: { statut: "suspendu" | "supprime"; nom: string } };
 
 export type Settings = {
   /** Rappel proposé par défaut pour les nouvelles tâches. */

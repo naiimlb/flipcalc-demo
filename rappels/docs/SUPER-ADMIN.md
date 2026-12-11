@@ -73,7 +73,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 6. Code bon : la route ouvre la session du compte technique avec le mot de passe à usage unique, puis l'enregistre avec le ticket (`super_session_ouvrir`). Si l'une des deux étapes échoue, tout est refermé et rien ne reste.
 7. La page se recharge sur **`/super`**. Le mot de passe, le ticket et l'adresse interne du compte ne sortent jamais de la route.
 
-### Espace `/super` (minimal, le tableau de bord complet arrive à l'étape 13)
+### Espace `/super` (page minimale de l'étape 12, remplacée à l'étape 13 par le tableau de bord ci-dessous)
 - Fin de session, nombre d'essais ratés depuis la dernière visite, alerte « code trop court » (moins de 6 caractères).
 - Changement du code (ancien code demandé), 20 dernières lignes du journal en français, bouton **Sortir**.
 - **Sortir** ferme la session dans la base (`super_sortie`), efface les cookies et revient à `/connexion`.
@@ -101,3 +101,45 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 - `tests/super-admin.test.ts` (23) : + `is_super_account()`.
 - Navigateur (33 contrôles, Supabase simulé) : bouton, champ, essais restants, blocage, bon code, cookies courts, rechargement, redirections, changement de code, sortie, employé refusé, autre site refusé, aucune erreur JavaScript.
 - Les anciens parcours navigateur (rôles, admin, stock) passent toujours.
+
+## Étape 13 — tableau de bord et gestion des restos
+
+Migration `supabase/migrations/2026-12-16_restos.sql` (aussi dans `schema.sql`). Rejouable. **Pas encore appliquée à la vraie base** : elle l'est sur ton « Applique et déploie ».
+
+### Ce que le super admin peut faire
+| Action | Effet | Réversible ? |
+|---|---|---|
+| **Créer** | resto + code d'invitation du premier responsable (30 jours, 1 personne) | oui (corbeille) |
+| **Suspendre / Réactiver** | les membres ne voient plus rien et ne reçoivent plus de rappels | oui, sans perte |
+| **Supprimer** | le resto va à la **corbeille** : même effet que suspendu, rien n'est effacé | oui : **Restaurer** |
+| **Supprimer définitivement** | seulement depuis la corbeille, en **recopiant le nom exact** du resto | non |
+| **Régler** | mêmes cartes que le responsable (identité, logo, couleurs, horaires, règles, catégories, stock, équipe) | oui |
+
+- **#hb est protégé** : il ne peut être ni mis à la corbeille ni purgé (la fonction refuse, et un déclencheur de la base refuse même un `delete` direct). Il peut être suspendu (l'écran prévient que toute l'équipe sera bloquée).
+- Aucune purge automatique : un resto reste à la corbeille jusqu'à ce que tu le supprimes toi-même (l'écran affiche « depuis N jours »).
+- Une purge efface le resto et tout ce qui lui appartient (tâches, missions, stock, équipe, codes, réglages). **Les comptes des personnes restent** (elles n'ont simplement plus de resto). Les fichiers de logo du resto restent dans le stockage (sans gravité, ~quelques Ko).
+- Une adresse (`/r/…`) est réservée à vie tant que le resto existe, corbeille comprise ; « super » devient une adresse réservée.
+
+### Comment un resto « éteint » est coupé
+- `resto_of()`, `role_of()` et `can_manage_resto()` exigent un resto **actif**. Comme toutes les règles d'accès et fonctions passent par elles, un membre d'un resto suspendu ou à la corbeille ne lit ni n'écrit plus rien, y compris un responsable.
+- `push_tick_data` (tâches) et `push_missions` (missions) ne donnent plus rien pour ce resto : **plus aucun rappel**. Les codes d'invitation et la page d'installation (`brand_public`) ne marchent plus non plus.
+- Le membre voit **« Ton resto est suspendu. »** (ou « n'est plus disponible » à la corbeille), avec « Réessayer », « Passer à un autre resto » s'il en a un, et « Me déconnecter ». Pas de barre d'onglets. (`resto_statut()`.)
+
+### Journal
+- Chaque action ci-dessus écrit une ligne (`resto_cree`, `resto_suspendu`, `resto_reactive`, `resto_supprime`, `resto_restaure`, `resto_purge`), avec le resto concerné.
+- **Toute écriture du super admin dans un resto** (réglages, équipe, codes d'invitation) est tracée par un déclencheur : table, opération et **noms des colonnes touchées, jamais les valeurs**. Les écritures d'un responsable ordinaire ne passent pas par ce journal. Les fonctions `super_*` se journalisent elles-mêmes (pas de doublon).
+
+### Écrans
+- `/super` : alertes (essais ratés, code court), chiffres (restos actifs, suspendus, corbeille, membres), dernières actions.
+- `/super/restos` : liste, création, actions avec **confirmation** (feuille du bas), corbeille.
+- `/super/restos/[id]` : réglages d'un resto. `/super/securite` : session, changement de code, journal (100 dernières lignes).
+- Barre commune : Accueil · Restos · Sécurité · Sortir.
+
+### Preuves
+- `tests/super-restos.test.ts` (20, vrai `schema.sql`) : tout est refusé aux visiteurs, employés, responsables, à l'ancien administrateur de la plateforme et à un compte super sans session valable ; liste = chiffres seulement ; suspension → plus de lecture ni d'écriture, plus de tâches ni missions pour le planificateur, codes d'invitation refusés, marque publique absente, `resto_statut`, réactivation sans perte ; #hb inattaquable (fonction, `delete`, `update`) ; corbeille, restauration, purge (refusée hors corbeille, mauvais nom, nom approximatif) ; la purge laisse #hb, les comptes et la trace ; journal complet, sans doublon, sans valeurs, et qui ne se modifie pas.
+- Navigateur (Supabase simulé, 34 contrôles) : accueil, liste, #hb protégé, confirmations (annuler n'envoie rien), suspendre/réactiver/corbeille/restaurer, purge bloquée sans le nom exact, création avec adresse déjà prise, code responsable, réglages d'un resto, écran « resto suspendu » côté membre. + les 34 contrôles de l'entrée Admin.
+
+### Mise en service (sur ton « Applique et déploie »)
+1. Migration `2026-12-16_restos.sql`.
+2. Déploiement.
+3. Rien d'autre : aucun secret nouveau.

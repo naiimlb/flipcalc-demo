@@ -1,59 +1,40 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ErrorLine, field, ghostBtn, label, primaryBtn, Section } from "@/components/admin/ui";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Section } from "@/components/admin/ui";
 import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
-import { changeCode, fetchJournal, fetchMoi, journalText, leave, reloadTo, type JournalLine, type SuperMoi } from "@/lib/super-data";
-import { showToast } from "@/lib/toast";
+import { fetchJournal, fetchMoi, fetchRestos, journalText, reloadTo, type JournalLine, type SuperMoi, type SuperResto } from "@/lib/super-data";
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-/** Espace du super admin (page minimale de l'étape 12 : le vrai tableau de bord arrive à l'étape 13). */
-export default function SuperPage() {
-  const [moi, setMoi] = useState<SuperMoi | null>(null);
-  const [journal, setJournal] = useState<JournalLine[]>([]);
-  const [error, setError] = useState("");
-  const [ancien, setAncien] = useState("");
-  const [nouveau, setNouveau] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState("");
+function Tile({ n, label, href, tone }: { n: number; label: string; href: string; tone?: "warn" }) {
+  return (
+    <Link href={href} className={`block min-h-[88px] rounded-2xl border-2 p-3 ${tone === "warn" && n > 0 ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
+      <span className="block text-3xl font-extrabold">{n}</span>
+      <span className="block text-sm font-semibold text-mute">{label}</span>
+    </Link>
+  );
+}
 
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
+/** Accueil du super admin : l'état de la plateforme en un coup d'œil et l'accès à chaque rubrique. */
+export default function SuperPage() {
+  const [data, setData] = useState<{ moi: SuperMoi; restos: SuperResto[]; journal: JournalLine[] } | null>(null);
+  const [error, setError] = useState("");
+
   useEffect(() => {
     let alive = true;
-    Promise.all([fetchMoi(), fetchJournal(20)]).then(
-      ([m, j]) => alive && (setMoi(m), setJournal(j), setError("")),
+    Promise.all([fetchMoi(), fetchRestos(), fetchJournal(5)]).then(
+      ([moi, restos, journal]) => alive && (setData({ moi, restos, journal }), setError("")),
       (e) => alive && setError(e instanceof Error ? e.message : "Impossible de charger."),
     );
     return () => {
       alive = false;
     };
-  }, [version]);
+  }, []);
 
-  async function sortir() {
-    setBusy(true);
-    await leave();
-    reloadTo("/connexion"); // rechargement complet : plus rien de la session en mémoire
-  }
-  async function save() {
-    if (busy) return;
-    setFormError("");
-    setBusy(true);
-    try {
-      await changeCode(ancien, nouveau);
-      setAncien("");
-      setNouveau("");
-      showToast("🔑 Code changé", "Le nouveau code est actif.");
-      reload();
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Impossible pour le moment.");
-    }
-    setBusy(false);
-  }
-
-  if (error && !moi) {
+  if (error && !data) {
     return (
       <div className="pt-6 text-center">
         <p className="text-xl font-extrabold">Session terminée</p>
@@ -62,38 +43,38 @@ export default function SuperPage() {
       </div>
     );
   }
-  if (!moi) return <Skeleton />;
+  if (!data) return <Skeleton />;
+  const { moi, restos, journal } = data;
+  const count = (s: SuperResto["statut"]) => restos.filter((r) => r.statut === s).length;
+  const membres = restos.filter((r) => r.statut !== "corbeille").reduce((n, r) => n + r.nbMembres, 0);
 
   return (
     <>
       <Header title="Super admin" />
       <div className="space-y-4">
-        <Section title="Ta session" hint={`Elle se termine le ${fmt(moi.expireLe)} (${moi.sessionHeures} h maximum).`}>
-          {moi.essaisRates > 0 ? (
-            <p role="status" className="rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
-              ⚠️ {moi.essaisRates} essai{moi.essaisRates > 1 ? "s" : ""} raté{moi.essaisRates > 1 ? "s" : ""} depuis ta dernière visite.
-            </p>
-          ) : (
-            <p className="text-sm font-semibold text-mute">Aucun essai raté depuis ta dernière visite.</p>
-          )}
-          <button type="button" onClick={() => void sortir()} disabled={busy} className={`${ghostBtn} mt-3 w-full`}>Sortir</button>
+        {moi.essaisRates > 0 && (
+          <p role="status" className="rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
+            ⚠️ {moi.essaisRates} essai{moi.essaisRates > 1 ? "s" : ""} raté{moi.essaisRates > 1 ? "s" : ""} depuis ta dernière visite.{" "}
+            <Link href="/super/securite" className="underline">Voir le journal</Link>
+          </p>
+        )}
+        {moi.codeCourt && (
+          <p role="note" className="rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
+            ⚠️ Ton code d&apos;accès est court : on peut le deviner. <Link href="/super/securite" className="underline">Le changer</Link>
+          </p>
+        )}
+
+        <Section title="Les restos" hint={`Ta session se termine le ${fmt(moi.expireLe)} (${moi.sessionHeures} h maximum).`}>
+          <div className="grid grid-cols-2 gap-3">
+            <Tile n={count("actif")} label="actifs" href="/super/restos" />
+            <Tile n={count("suspendu")} label="suspendus" href="/super/restos" tone="warn" />
+            <Tile n={count("corbeille")} label="à la corbeille" href="/super/restos#corbeille" />
+            <Tile n={membres} label="membres en tout" href="/super/restos" />
+          </div>
+          <Link href="/super/restos" className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">🏢 Gérer les restos</Link>
         </Section>
 
-        <Section title="Code d'accès" hint={`Bloqué ${moi.blocageMin} min après ${moi.essaisMax} essais ratés ; entrée fermée ${moi.globalFenetreMin} min après ${moi.globalMax} essais ratés au total.`}>
-          {moi.codeCourt && (
-            <p role="note" className="mb-3 rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
-              ⚠️ Ton code est court : on peut le deviner. Choisis un code d&apos;au moins 6 caractères (idéalement une phrase).
-            </p>
-          )}
-          <label htmlFor="sa-old" className={label}>Code actuel</label>
-          <input id="sa-old" type="password" autoComplete="off" value={ancien} onChange={(e) => setAncien(e.target.value)} maxLength={64} className={field} />
-          <label htmlFor="sa-new" className={label}>Nouveau code (4 à 64 caractères)</label>
-          <input id="sa-new" type="password" autoComplete="off" value={nouveau} onChange={(e) => setNouveau(e.target.value)} maxLength={64} className={field} />
-          <ErrorLine text={formError} />
-          <button type="button" onClick={() => void save()} disabled={busy || !ancien || nouveau.length < 4} className={`${primaryBtn} mt-4`}>Changer le code</button>
-        </Section>
-
-        <Section title="Journal" hint="Les 20 dernières actions. Il ne peut être ni modifié ni effacé.">
+        <Section title="Dernières actions" hint="Rien ne peut être modifié ni effacé dans le journal.">
           {journal.length === 0 ? (
             <p className="text-sm text-mute">Rien pour le moment.</p>
           ) : (
@@ -106,6 +87,7 @@ export default function SuperPage() {
               ))}
             </ul>
           )}
+          <Link href="/super/securite" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Sécurité et journal complet →</Link>
         </Section>
       </div>
     </>
