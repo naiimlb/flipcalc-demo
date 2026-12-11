@@ -2,13 +2,14 @@
 // dans les écrans. Ce fichier est pur (serveur ET navigateur) : il valide ce que la base renvoie (jamais de CSS ni d'adresse
 // dangereuse), complète les couleurs manquantes et garantit un texte lisible.
 
-export type BrandColors = { primary: string; primaryDeep: string; primarySoft: string; ink: string; mute: string; line: string; canvas: string };
+/** `base` : la couleur choisie par le resto, seulement si l'app a dû l'assombrir pour l'ancien thème (sert à calculer l'accent du nouveau thème). */
+export type BrandColors = { primary: string; primaryDeep: string; primarySoft: string; ink: string; mute: string; line: string; canvas: string; base?: string };
 export type Brand = { slug: string | null; nom: string; sigle: string; logoUrl: string | null; colors: BrandColors };
 
-/** Thème par défaut de l'app (rose + blanc), utilisé tant qu'un resto n'a pas choisi ses couleurs. */
-export const DEFAULT_COLORS: BrandColors = { primary: "#ff1f6e", primaryDeep: "#c80a4e", primarySoft: "#ffe3ee", ink: "#141414", mute: "#62626b", line: "#f0dde5", canvas: "#fff8fb" };
-/** Marque neutre : seulement si le resto est introuvable (hors ligne au tout premier lancement, base pas encore prête). */
-export const FALLBACK_BRAND: Brand = { slug: null, nom: "Rappels", sigle: "#", logoUrl: null, colors: DEFAULT_COLORS };
+/** Couleurs neutres (gris-bleu) : celles de l'app quand aucun resto n'est choisi, et le complément d'une fiche sans couleurs. Aucun resto n'a « sa » couleur par défaut. */
+export const DEFAULT_COLORS: BrandColors = { primary: "#4b5d78", primaryDeep: "#3b495e", primarySoft: "#e9ecef", ink: "#141414", mute: "#62626b", line: "#edeff2", canvas: "#fafafb" };
+/** Marque neutre : l'app avant qu'un resto soit choisi (page de connexion d'un téléphone vierge) ou si la fiche est introuvable. Aucun resto n'a de place à part. */
+export const FALLBACK_BRAND: Brand = { slug: null, nom: "Rappels", sigle: "R", logoUrl: null, colors: DEFAULT_COLORS };
 
 /** En-tête posé par le proxy sur toutes les pages de l'espace super admin (jamais sur celles d'un resto). */
 export const SPACE_HEADER = "x-hb-space";
@@ -46,9 +47,12 @@ export function darkenForWhite(hex: string, min: number): string {
 /** Palette complète à partir de ce que la fiche contient (couleurs absentes ou invalides : calculées depuis la couleur principale). */
 export function deriveColors(raw: unknown): BrandColors {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const primary = darkenForWhite(isHex(o.primary) ? o.primary.toLowerCase() : DEFAULT_COLORS.primary, 3); // boutons : texte blanc lisible
+  const chosen = isHex(o.primary) ? o.primary.toLowerCase() : DEFAULT_COLORS.primary;
+  const primary = darkenForWhite(chosen, 3); // boutons : texte blanc lisible
   const custom = isHex(o.primary);
+  const base = isHex(o.base) ? o.base.toLowerCase() : custom && chosen !== primary ? chosen : undefined;
   return {
+    ...(base ? { base } : {}),
     primary,
     primaryDeep: darkenForWhite(isHex(o.primaryDeep) ? o.primaryDeep.toLowerCase() : custom ? mix(primary, "#000000", 0.22) : DEFAULT_COLORS.primaryDeep, 4.5), // petit texte
     primarySoft: isHex(o.primarySoft) ? o.primarySoft.toLowerCase() : custom ? mix(primary, "#ffffff", 0.88) : DEFAULT_COLORS.primarySoft,
@@ -58,6 +62,44 @@ export function deriveColors(raw: unknown): BrandColors {
     canvas: isHex(o.canvas) ? o.canvas.toLowerCase() : custom ? mix(primary, "#ffffff", 0.97) : DEFAULT_COLORS.canvas,
   };
 }
+
+// ----- accent (thèmes sombre et clair) -----
+/** Surfaces des deux thèmes (mêmes valeurs que globals.css) : l'accent est vérifié contre elles. */
+export const SURFACES = { dark: { bg: "#101113", surface: "#16181b", surface2: "#1c1f23" }, light: { bg: "#f7f7f8", surface: "#ffffff", surface2: "#f1f2f4" } } as const;
+const NEAR_BLACK = "#101113";
+export type Accent = {
+  /** Fond des boutons et des éléments actifs. */
+  fill: string;
+  /** Texte posé sur `fill` (≥ 4,5:1). */
+  on: string;
+  /** Accent en petit texte sur fond sombre / sur fond clair (≥ 4,5:1 sur toutes les surfaces du thème). */
+  inkDark: string;
+  inkLight: string;
+};
+/** Éclaircit `hex` jusqu'à ce qu'il soit lisible (≥ `min`) sur `bg`. */
+function lightenFor(hex: string, bg: string, min: number): string {
+  let c = hex;
+  for (let i = 0; i < 40 && contrast(c, bg) < min; i++) c = mix(c, "#ffffff", 0.08);
+  return c;
+}
+function darkenFor(hex: string, bg: string, min: number): string {
+  let c = hex;
+  for (let i = 0; i < 40 && contrast(c, bg) < min; i++) c = mix(c, "#000000", 0.08);
+  return c;
+}
+/** Accent complet à partir de la couleur choisie par le resto : boutons lisibles, petit texte lisible dans les DEUX thèmes. */
+export function deriveAccent(chosen: string): Accent {
+  const hex = isHex(chosen) ? chosen.toLowerCase() : DEFAULT_COLORS.primary;
+  // Couleur claire : texte foncé dessus. Sinon texte blanc, sur un fond assombri juste ce qu'il faut (≥ 4,5:1).
+  const light = lum(hex) > 0.4;
+  return {
+    fill: light ? hex : darkenForWhite(hex, 4.5),
+    on: light ? NEAR_BLACK : "#ffffff",
+    inkDark: lightenFor(hex, SURFACES.dark.surface2, 4.5),
+    inkLight: darkenFor(hex, SURFACES.light.surface2, 4.5),
+  };
+}
+export const accentOf = (b: Brand): Accent => deriveAccent(b.colors.base ?? b.colors.primary);
 
 // ----- fiche → marque -----
 /** Adresse de logo acceptée : https://… ou chemin du site (/…). Jamais « javascript: », « data: » ni « // ». */
@@ -79,7 +121,8 @@ export function parseBrand(row: BrandRow): Brand {
 // ----- application dans la page -----
 export function brandCssVars(b: Brand): Record<string, string> {
   const c = b.colors;
-  return { "--color-pink": c.primary, "--color-pink-deep": c.primaryDeep, "--color-pink-soft": c.primarySoft, "--color-ink": c.ink, "--color-mute": c.mute, "--color-line": c.line, "--color-canvas": c.canvas };
+  const a = accentOf(b);
+  return { "--color-accent": a.fill, "--color-on-accent": a.on, "--color-accent-ink-dark": a.inkDark, "--color-accent-ink-light": a.inkLight, "--color-pink": c.primary, "--color-pink-deep": c.primaryDeep, "--color-pink-soft": c.primarySoft, "--color-ink": c.ink, "--color-mute": c.mute, "--color-line": c.line, "--color-canvas": c.canvas };
 }
 /** Taille du sigle dans l'écran de démarrage : un sigle court est plus grand. */
 export const splashSigleSize = (sigle: string) => (sigle.length <= 2 ? 52 : sigle.length === 3 ? 46 : 32);

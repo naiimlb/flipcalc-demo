@@ -65,7 +65,7 @@ export function SplashController({ ready, prenom }: { ready: boolean; prenom: st
   if (!greeting) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4" style={{ top: "max(env(safe-area-inset-top), 0.75rem)" }} role="status" aria-live="polite">
-      <p className="greet rounded-full bg-ink px-4 py-2 text-sm font-extrabold text-white shadow-card">Salut {greeting} 👋</p>
+      <p className="greet rounded-card border border-hairline-strong bg-surface-2 px-4 py-2 text-small font-medium text-fg shadow-float">Bonjour {greeting}</p>
     </div>
   );
 }

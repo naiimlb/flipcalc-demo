@@ -1,24 +1,32 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { retryAuth, signOut, useAuth } from "@/lib/auth";
 import { useAppState } from "@/lib/store";
 import { loginUrl, nextFromSearch, safeNext } from "@/lib/redirect";
+import { useSidebarPref } from "@/lib/sidebar";
+import { CommandPalette } from "./CommandPalette";
 import { JoinResto } from "./JoinResto";
 import { Logo } from "./Logo";
 import { NumKeyboardBar } from "./NumKeyboardBar";
 import { RestoOff } from "./RestoOff";
 import { Reminders } from "./Reminders";
 import { ServiceWorkerRegistration } from "./ServiceWorker";
+import { Sidebar } from "./Sidebar";
+import { ShortcutsHelp, useGlobalShortcuts } from "./Shortcuts";
 import { Skeleton } from "./Skeleton";
 import { SplashController } from "./SplashController";
 import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
+import { MobileHeader, Topbar } from "./Topbar";
 import { Toast } from "./Toast";
 
 // /super/entree : l'entrée du super admin, séparée de la connexion des restos (aucun lien vers elle dans l'app).
 const SUPER_ENTRY = "/super/entree";
+// Écrans déjà refaits dans le nouveau design : ils profitent de toute la largeur (PC, tablette). Les autres restent dans leur colonne
+// étroite d'avant, à côté du menu, jusqu'à leur refonte (étapes suivantes) : cette liste disparaît à la fin.
+const WIDE_PATHS = ["/"];
 const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r", SUPER_ENTRY];
 
 /** Protège toutes les pages : sans connexion, redirection vers l'écran de connexion. */
@@ -27,6 +35,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const prenom = useAppState()?.profile.prenom;
+  const sidebarPref = useSidebarPref();
+  const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  const openSearch = useCallback(() => setPalette(true), []);
+  const openHelp = useCallback(() => setHelp(true), []);
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const signedIn = auth.status === "signedIn";
@@ -109,26 +122,40 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
+  const showNav = signedIn && !isPublic && auth.profile.restoId !== null && !auth.profile.restoOff;
+  useGlobalShortcuts(showNav, openSearch, openHelp);
+  const wide = WIDE_PATHS.includes(pathname) || (isPublic && !onSuperEntry && !restoPage);
+  const column = wide ? "mx-auto w-full max-w-[1200px]" : "mx-auto w-full max-w-[430px] md:max-w-[560px]";
+
   return (
-    <>
+    <div className="app-shell" data-sb={sidebarPref}>
       <ServiceWorkerRegistration />
       <SplashController ready={auth.status !== "loading"} prenom={signedIn ? (prenom ?? null) : null} />
       {signedIn && <Reminders />}
       <Toast />
       {signedIn && <SyncIndicator />}
       <NumKeyboardBar />
-      <div className="pt-safe kb-pad mx-auto min-h-dvh max-w-[430px] px-4 pb-32">
-        {auth.status === "signedIn" && auth.offline && (
-          <p role="status" className="mb-4 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">
-            📡 Hors ligne : tu vois tes dernières données. Tu restes connecté ; tes modifications ne seront enregistrées qu&apos;avec du réseau.
-          </p>
-        )}
-        {/* Chaque page arrive en fondu avec un très léger glissement (les formulaires un peu plus bas, comme une feuille). */}
-        <div key={pathname} className={pathname === "/caisse" ? "page-fade" : pathname.startsWith("/tache/") ? "page-enter-up" : "page-enter"}>
-          {content}
+      {showNav && <Sidebar />}
+      <div className={showNav ? "md:pl-[var(--sidebar-w)]" : ""}>
+        {showNav && <Topbar onSearch={openSearch} />}
+        <div className={`pt-safe kb-pad px-4 pb-32 md:pb-12 ${showNav ? "md:px-6 md:pt-6 lg:px-8" : ""}`}>
+          {auth.status === "signedIn" && auth.offline && (
+            <p role="status" className={`${column} mb-4 rounded-card border border-warn/30 bg-warn/10 px-3 py-2.5 text-small text-fg`}>
+              Hors ligne : tu vois tes dernières données. Tu restes connecté ; tes modifications ne seront enregistrées qu&apos;avec du réseau.
+            </p>
+          )}
+          <div className={column}>
+            {showNav && wide && <MobileHeader onSearch={openSearch} />}
+            {/* Chaque page arrive en fondu avec un très léger glissement (les formulaires un peu plus bas, comme une feuille). */}
+            <div key={pathname} className={pathname === "/caisse" ? "page-fade" : pathname.startsWith("/tache/") ? "page-enter-up" : "page-enter"}>
+              {content}
+            </div>
+          </div>
         </div>
       </div>
-      {signedIn && !isPublic && auth.profile.restoId !== null && !auth.profile.restoOff && <TabBar />}
-    </>
+      {showNav && <TabBar />}
+      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
+    </div>
   );
 }

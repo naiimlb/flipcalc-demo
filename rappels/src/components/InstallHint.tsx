@@ -1,5 +1,6 @@
 "use client";
 
+import { Smartphone } from "lucide-react";
 import { useState } from "react";
 import { useInstallState } from "@/lib/install";
 
@@ -21,9 +22,11 @@ export function InstallHint({ dismissible = false }: { dismissible?: boolean }) 
   });
   if (!install || !install.ios || install.standalone || hidden) return null;
   return (
-    <section role="note" className="mb-5 rounded-3xl border-2 border-pink bg-white p-4 shadow-card">
-      <p className="text-[15px] font-extrabold">📲 Pour rester connecté</p>
-      <p className="mt-1 text-sm leading-snug text-ink/80">
+    <section role="note" className="mb-5 flex gap-3 rounded-control border border-hairline-strong bg-surface-2 p-3">
+      <Smartphone aria-hidden size={20} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent-ink" />
+      <div className="min-w-0 flex-1">
+      <p className="text-small font-medium text-fg">Pour rester connecté</p>
+      <p className="mt-1 text-small text-muted">
         Ajoute l&apos;app à ton écran d&apos;accueil (<b>Partager</b> puis <b>Sur l&apos;écran d&apos;accueil</b>), puis connecte-toi depuis l&apos;app pour rester connecté.
       </p>
       {dismissible && (
@@ -37,11 +40,12 @@ export function InstallHint({ dismissible = false }: { dismissible?: boolean }) 
             }
             setHidden(true);
           }}
-          className="mt-2 min-h-11 rounded-full border-2 border-pink px-4 text-sm font-extrabold text-pink-deep"
+          className="mt-2 min-h-11 rounded-control border border-hairline-strong px-4 text-small font-medium text-fg hover:bg-surface"
         >
           J&apos;ai compris
         </button>
       )}
+      </div>
     </section>
   );
 }

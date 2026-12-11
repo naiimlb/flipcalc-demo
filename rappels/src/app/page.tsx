@@ -3,14 +3,15 @@
 import { StockEntry } from "@/components/stock/StockEntry";
 import Link from "next/link";
 import { Fragment } from "react";
+import { CalendarDays, CheckCircle2, Flame, Moon, MoonStar, Plus, Hourglass, ClipboardList, Clock } from "lucide-react";
 import { EmptyTasks } from "@/components/EmptyTasks";
-import { Header } from "@/components/Header";
 import { InstallHint } from "@/components/InstallHint";
 import { MyMissions } from "@/components/MyMissions";
-import { ServiceFollow } from "@/components/ServiceFollow";
+import { FollowStats, ServiceFollow, useFollowCounts, useServiceFollow } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
 import { TaskRow } from "@/components/TaskRow";
 import { TeamBadge } from "@/components/TeamBadge";
+import { Alert, ButtonLink, Card, EmptyState, PageHeader, Progress, SectionTitle } from "@/components/ui";
 import { pendingTasks } from "@/lib/bilan";
 import { closureKey } from "@/lib/db-map";
 import { useFlip } from "@/lib/flip";
@@ -21,55 +22,62 @@ import { isLockedForTick } from "@/lib/task-guard";
 import { acceptedTransferKeys } from "@/lib/transfers";
 import { OCC_LABEL } from "@/lib/types";
 
-/** Accueil du RESPONSABLE : le suivi du service en cours (qui en est où), et les raccourcis pour gérer tâches et planning. */
+/** Accueil du RESPONSABLE : les chiffres du service en cours, mes tâches et le suivi de l'équipe, côte à côte sur grand écran. */
 function ManagerHome() {
   const state = useAppState();
   const nowMs = useNowMs();
   if (!state || nowMs === null) return <Skeleton />;
+  return <ManagerHomeReady state={state} nowMs={nowMs} />;
+}
+
+function ManagerHomeReady({ state, nowMs }: { state: NonNullable<ReturnType<typeof useAppState>>; nowMs: number }) {
   const sDate = serviceDate(new Date(nowMs));
+  const day = dateKey(sDate);
+  const follow = useServiceFollow(day);
+  const counts = useFollowCounts(day, follow.rows);
   const outOfHours = state.tasks.filter((t) => isOutsideService(t.time));
-  const btn = "flex min-h-14 flex-1 items-center justify-center rounded-full text-[15px] font-extrabold";
   return (
     <>
-      <Header title={`Salut ${state.profile.prenom} 👋`} />
+      <PageHeader
+        title={`Bonjour ${state.profile.prenom}`}
+        subtitle={`Journée du ${formatServiceDate(sDate)} · ${serviceHoursLabel()}`}
+        actions={
+          <>
+            <ButtonLink href="/tache/nouvelle" variant="primary" icon={Plus}>Nouvelle tâche</ButtonLink>
+            <ButtonLink href="/equipe" icon={CalendarDays}>Planning équipe</ButtonLink>
+          </>
+        }
+      />
       <InstallHint dismissible />
-      <StockEntry />
-      <div className="mb-5 flex gap-3">
-        <Link href="/tache/nouvelle" className={`${btn} bg-pink text-white shadow-pop`}>+ Nouvelle tâche</Link>
-        <Link href="/equipe" className={`${btn} border-2 border-pink bg-white text-pink-deep`}>📅 Planning équipe</Link>
-      </div>
       {outOfHours.length > 0 && (
-        <section role="status" className="mb-5 rounded-3xl bg-pink-soft p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">
-            ⚠️ {outOfHours.length} tâche{outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre {formatMinutes(serviceConfig().end)} et {formatMinutes(serviceConfig().prep)})
-          </p>
-          <p className="mt-1 text-sm text-ink/80">Les horaires sont {serviceHoursLabel()}. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
-          <ul className="mt-2 space-y-1">
-            {outOfHours.slice(0, 4).map((t) => (
-              <li key={t.id}>
-                <Link href={`/tache/${t.id}`} className="inline-flex min-h-11 items-center text-[15px] font-bold text-pink-deep underline">
-                  {formatTime(t.time)} · {t.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="mb-4">
+          <Alert tone="warn" title={`${outOfHours.length} tâche${outOfHours.length > 1 ? "s ont" : " a"} une heure hors des horaires (entre ${formatMinutes(serviceConfig().end)} et ${formatMinutes(serviceConfig().prep)})`}>
+            <p>Les horaires sont {serviceHoursLabel()}. Corrige l&apos;heure (rien n&apos;est supprimé) :</p>
+            <ul className="mt-1">
+              {outOfHours.slice(0, 4).map((t) => (
+                <li key={t.id}>
+                  <Link href={`/tache/${t.id}`} className="inline-flex min-h-11 items-center text-accent-ink underline-offset-4 hover:underline">
+                    {formatTime(t.time)} · {t.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        </div>
       )}
-      <section aria-label="Mes tâches" className="mb-8">
-        <div className="mb-3 flex items-end justify-between gap-2">
-          <h2 className="h-street text-2xl">Mes tâches</h2>
-          <Link href="/planning" className="inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">Mon planning</Link>
-        </div>
-        <MyTasks />
-      </section>
-      <div className="mb-3 flex items-end justify-between gap-2">
-        <div>
-          <h2 className="h-street text-2xl">Suivi du service</h2>
-          <p className="text-[13px] font-semibold text-mute">Journée du {formatServiceDate(sDate)}</p>
-        </div>
-        <Link href={`/suivi?j=${dateKey(sDate)}`} className="inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">Autres jours</Link>
+      <div className="mb-6">
+        <FollowStats counts={counts} loading={!follow.rows} />
       </div>
-      {state.tasks.length === 0 ? <EmptyTasks fab={false} /> : <ServiceFollow date={dateKey(sDate)} />}
+      <div className="grid gap-8 md:grid-cols-2 md:items-start">
+        <section aria-label="Mes tâches" className="min-w-0">
+          <SectionTitle action={<Link href="/planning" className="inline-flex min-h-11 items-center text-small font-medium text-accent-ink underline-offset-4 hover:underline">Mon planning</Link>}>Mes tâches</SectionTitle>
+          <MyTasks />
+        </section>
+        <section aria-label="Suivi du service" className="min-w-0">
+          <SectionTitle action={<Link href={`/suivi?j=${day}`} className="inline-flex min-h-11 items-center text-small font-medium text-accent-ink underline-offset-4 hover:underline">Autres jours</Link>}>Suivi du service</SectionTitle>
+          {state.tasks.length === 0 ? <EmptyTasks fab={false} /> : <ServiceFollow date={day} data={follow} hideSummary />}
+        </section>
+      </div>
     </>
   );
 }
@@ -135,21 +143,21 @@ function MyTasks() {
   };
 
   const listOf = (items: typeof plan) => (
-    <ul ref={flipRef} className="space-y-3">
+    <ul ref={flipRef} className="space-y-2">
       {items.map((p, i) => {
         const late = live && !p.task.transferOnly && !p.task.noTime ? nowMs - p.at.getTime() : 0;
         return (
           <Fragment key={p.key}>
             {i === firstAfterMidnightOf(items) && (
-              <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
-                <span className="h-px flex-1 bg-line" />🌙 Après minuit
-                <span className="h-px flex-1 bg-line" />
+              <li aria-hidden className="flex items-center gap-3 pt-2 text-caption text-subtle">
+                <span className="h-px flex-1 bg-hairline" />Après minuit
+                <span className="h-px flex-1 bg-hairline" />
               </li>
             )}
             {i === firstNoTimeOf(items) && (
-              <li aria-hidden className="flex items-center gap-3 pt-2 text-xs font-extrabold uppercase tracking-wide text-mute">
-                <span className="h-px flex-1 bg-line" />🕐 Dans la journée
-                <span className="h-px flex-1 bg-line" />
+              <li aria-hidden className="flex items-center gap-3 pt-2 text-caption text-subtle">
+                <span className="h-px flex-1 bg-hairline" />Dans la journée
+                <span className="h-px flex-1 bg-hairline" />
               </li>
             )}
             <TaskRow planned={p} index={i} done={!!state.done[p.key]} lateBy={late} onToggle={() => toggle(p)} takenBy={takenBy(p.key)} outcomeLabel={outcomeLabel(p.key)} />
@@ -159,41 +167,43 @@ function MyTasks() {
     </ul>
   );
 
+  const detailsCls = "mt-4 rounded-card border border-hairline bg-surface p-4";
+  const summaryCls = "min-h-11 cursor-pointer content-center text-small font-medium text-fg";
+
   if (over && closedTeam) {
     return (
       <>
         <StockEntry />
-        <section aria-label="Service terminé" className="rounded-3xl bg-white p-5 shadow-card">
-          <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
-          <h2 className="h-street mt-1 text-3xl">✅ Service terminé</h2>
-          <p className="mt-1 text-sm font-semibold text-mute">
+        <Card as="section" aria-label="Service terminé">
+          <p className="text-small text-muted">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
+          <h2 className="mt-1 flex items-center gap-2 text-title font-semibold text-fg"><CheckCircle2 aria-hidden size={22} strokeWidth={1.5} className="text-ok" />Service terminé</h2>
+          <p className="mt-1 text-small text-muted">
             {closure ? `Bilan enregistré à ${new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h")}` : "Bilan en cours d'enregistrement…"}
           </p>
-          <p className="mt-3 text-lg font-extrabold">
-            <span className="text-pink">{summary.done}</span> faite{summary.done > 1 ? "s" : ""} · <span className={summary.missed ? "text-pink-deep" : ""}>{summary.missed}</span> non faite{summary.missed > 1 ? "s" : ""}
-            {summary.other > 0 && <span className="text-mute"> · {summary.other} refusée{summary.other > 1 ? "s" : ""}, transmise{summary.other > 1 ? "s" : ""} ou abandonnée{summary.other > 1 ? "s" : ""}</span>}
+          <p className="mt-3 text-body text-fg">
+            <span className="tnum font-semibold text-ok">{summary.done}</span> faite{summary.done > 1 ? "s" : ""} · <span className={`tnum font-semibold ${summary.missed ? "text-danger" : ""}`}>{summary.missed}</span> non faite{summary.missed > 1 ? "s" : ""}
+            {summary.other > 0 && <span className="text-muted"> · {summary.other} refusée{summary.other > 1 ? "s" : ""}, transmise{summary.other > 1 ? "s" : ""} ou abandonnée{summary.other > 1 ? "s" : ""}</span>}
           </p>
           {summary.missedTitles.length > 0 && (
-            <p className="mt-1 text-[13px] font-medium text-mute">Non faites : {summary.missedTitles.slice(0, 3).join(" · ")}{summary.missedTitles.length > 3 ? ` · +${summary.missedTitles.length - 3}` : ""}</p>
+            <p className="mt-1 text-small text-muted">Non faites : {summary.missedTitles.slice(0, 3).join(" · ")}{summary.missedTitles.length > 3 ? ` · +${summary.missedTitles.length - 3}` : ""}</p>
           )}
-          <Link href={`/bilan?j=${dateKey(closedDay)}&e=${closedTeam}`} className="mt-4 flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Voir le bilan</Link>
-        </section>
-        <section aria-label="Mode repos" className="mt-4 rounded-3xl bg-pink-soft p-5 text-center" role="status">
-          <p className="text-lg font-extrabold">😴 Mode repos</p>
-          <p className="mt-1 text-[15px] font-semibold text-ink/80">
-            {nextText ? <>Tes tâches reviennent à ton prochain jour de travail :<br /><span className="font-extrabold text-pink-deep first-letter:uppercase">{nextText}</span></> : "Remplis ton planning pour voir ton prochain jour de travail."}
-          </p>
-          <Link href="/planning" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline">📅 Mon planning</Link>
+          <ButtonLink href={`/bilan?j=${dateKey(closedDay)}&e=${closedTeam}`} icon={ClipboardList} full className="mt-4">Voir le bilan</ButtonLink>
+        </Card>
+        <section aria-label="Mode repos" className="mt-4" role="status">
+          <EmptyState icon={MoonStar} title="Mode repos" text={nextText ? "Tes tâches reviennent à ton prochain jour de travail." : "Remplis ton planning pour voir ton prochain jour de travail."}>
+            {nextText && <p className="w-full text-body font-medium text-fg first-letter:uppercase">{nextText}</p>}
+            <ButtonLink href="/planning" icon={CalendarDays}>Mon planning</ButtonLink>
+          </EmptyState>
         </section>
         {afterNight && plan.length > 0 && (
-          <details className="mt-4 rounded-3xl bg-white p-4 shadow-card">
-            <summary className="min-h-11 cursor-pointer content-center text-sm font-extrabold uppercase tracking-wide">Tes tâches de ce service ({plan.length})</summary>
+          <details className={detailsCls}>
+            <summary className={summaryCls}>Tes tâches de ce service ({plan.length})</summary>
             <div className="mt-3">{listOf(plan)}</div>
           </details>
         )}
         {closedPlan.length > 0 && (
-          <details className="mt-4 rounded-3xl bg-white p-4 shadow-card">
-            <summary className="min-h-11 cursor-pointer content-center text-sm font-extrabold uppercase tracking-wide">Revoir les tâches du service ({closedPlan.length})</summary>
+          <details className={detailsCls}>
+            <summary className={summaryCls}>Revoir les tâches du service ({closedPlan.length})</summary>
             <div className="mt-3">{listOf(closedPlan)}</div>
           </details>
         )}
@@ -205,60 +215,50 @@ function MyTasks() {
     <>
       <StockEntry />
       {planningEmpty && (
-        <Link href="/planning" className="mb-4 block rounded-3xl bg-pink-soft p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">📅 Remplis ton planning pour recevoir tes tâches</p>
-          <p className="mt-0.5 text-[13px] text-ink/80">Sans planning, aucune tâche ne t&apos;arrive. Touche pour le remplir.</p>
-        </Link>
+        <div className="mb-4">
+          <Alert tone="warn" title="Remplis ton planning pour recevoir tes tâches" action={<Link href="/planning" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink hover:underline">Ouvrir</Link>}>
+            Sans planning, aucune tâche ne t&apos;arrive.
+          </Alert>
+        </div>
       )}
 
-      <section aria-label="Progression" className="mb-5 rounded-3xl bg-white p-4 shadow-card">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-sm font-bold text-mute">Journée du {formatServiceDate(sDate)}</p>
-            <p className="mt-0.5 text-xs font-semibold text-mute">
-              {live ? `🔥 Service en cours · ${serviceHoursLabel()}` : `⏳ Le service démarre à ${shortHour(serviceConfig().open)}`}
+      <Card as="section" aria-label="Progression" className="mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-small text-muted">Journée du {formatServiceDate(sDate)}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-small text-subtle">
+              {live ? <Flame aria-hidden size={14} strokeWidth={1.5} className="text-accent-ink" /> : <Hourglass aria-hidden size={14} strokeWidth={1.5} />}
+              {live ? `Service en cours · ${serviceHoursLabel()}` : `Le service démarre à ${shortHour(serviceConfig().open)}`}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Link href={`/bilan?j=${dateKey(sDate)}`} aria-label="Bilan du service" className="flex min-h-11 items-center rounded-full border-2 border-line px-3 text-xs font-extrabold">📋 Bilan</Link>
+            <ButtonLink href={`/bilan?j=${dateKey(sDate)}`} aria-label="Bilan du service" icon={ClipboardList}>Bilan</ButtonLink>
             <Link href="/planning" aria-label="Mon planning" className="flex min-h-11 items-center">
-              {dp && dp !== "-" ? <TeamBadge plan={dp} /> : <span className="rounded-full border-2 border-pink px-3 py-1 text-xs font-extrabold text-pink-deep">Mon planning</span>}
+              {dp && dp !== "-" ? <TeamBadge plan={dp} /> : <span className="text-small font-medium text-accent-ink">Mon planning</span>}
             </Link>
           </div>
         </div>
-        <div className="mt-3 flex items-end justify-between">
-          <p className="h-street text-4xl">
-            <span className="text-pink">{doneCount}</span>/{mine.length} <span className="text-2xl">faites</span>
+        <div className="mt-4 flex items-end justify-between">
+          <p className="tnum text-stat font-semibold text-fg">
+            {doneCount}<span className="text-muted">/{mine.length}</span> <span className="text-body font-normal text-muted">faites</span>
           </p>
           {lateCount > 0 && (
-            <span key={lateCount} className="badge-pulse rounded-full bg-ink px-3 py-1 text-xs font-extrabold text-white">
-              {lateCount} en retard
+            <span key={lateCount} className="badge-pulse inline-flex items-center gap-1 rounded-control border border-danger/30 bg-danger/10 px-2 py-0.5 text-caption font-medium text-danger">
+              <Clock aria-hidden size={12} strokeWidth={1.5} />{lateCount} en retard
             </span>
           )}
         </div>
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={mine.length}
-          aria-valuenow={doneCount}
-          aria-label={`${doneCount} tâches faites sur ${mine.length}`}
-          className="mt-3 h-4 overflow-hidden rounded-full bg-pink-soft"
-        >
-          {/* La barre se remplit en glissant (transform) : aucun recalcul de mise en page. */}
-          <div className="h-full w-full rounded-full bg-pink transition-transform duration-[var(--dur-slow)] ease-[var(--ease-out)]" style={{ transform: `translateX(${percent - 100}%)` }} />
+        <div className="mt-3">
+          <Progress value={percent} label={`${doneCount} tâches faites sur ${mine.length}`} />
         </div>
-        {mine.length > 0 && doneCount === mine.length && (
-          <p className="mt-3 text-sm font-extrabold text-pink-deep">Service bouclé, bien joué 🔥</p>
-        )}
-      </section>
+        {mine.length > 0 && doneCount === mine.length && <p className="mt-3 text-small font-medium text-ok">Service bouclé, bien joué.</p>}
+      </Card>
 
       {plan.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card" role="status">
-          {dp === "R" && <p className="text-lg font-extrabold">Tu es de repos aujourd&apos;hui 😴</p>}
-          <p className={dp === "R" ? "mt-1 text-sm text-mute" : "text-lg font-extrabold leading-snug"}>Aucune tâche pour l&apos;instant. Repose-toi ou vérifie ton planning.</p>
-          {nextText && dp === "R" && <p className="mt-2 text-sm font-semibold text-ink/80">Prochain jour de travail : <span className="font-extrabold text-pink-deep">{nextText}</span></p>}
-          <Link href="/planning" className="mt-4 inline-flex min-h-12 items-center rounded-full border-2 border-pink bg-white px-5 text-sm font-extrabold text-pink-deep">📅 Mon planning</Link>
-        </div>
+        <EmptyState icon={dp === "R" ? Moon : ClipboardList} title={dp === "R" ? "Tu es de repos aujourd'hui" : "Aucune tâche pour l'instant"} text={dp === "R" ? "Aucune tâche pour l'instant. Repose-toi ou vérifie ton planning." : "Repose-toi ou vérifie ton planning."}>
+          {nextText && dp === "R" && <p className="w-full text-body text-muted">Prochain jour de travail : <span className="font-medium text-fg">{nextText}</span></p>}
+          <ButtonLink href="/planning" icon={CalendarDays}>Mon planning</ButtonLink>
+        </EmptyState>
       ) : (
         listOf(plan)
       )}
@@ -270,13 +270,14 @@ function MyTasks() {
 /** Accueil du CAISSIER : les tâches qui lui arrivent d'après son planning. Il ne crée rien : il agit sur ce qu'il reçoit. */
 function CashierToday() {
   const state = useAppState();
-  if (!state) return <Skeleton />;
+  const nowMs = useNowMs();
+  if (!state || nowMs === null) return <Skeleton />;
   return (
-    <>
-      <Header title={`Salut ${state.profile.prenom} 👋`} />
+    <div className="max-w-[720px]">
+      <PageHeader title={`Bonjour ${state.profile.prenom}`} subtitle={`Journée du ${formatServiceDate(serviceDate(new Date(nowMs)))} · ${serviceHoursLabel()}`} />
       <InstallHint dismissible />
       <MyTasks />
-    </>
+    </div>
   );
 }
 

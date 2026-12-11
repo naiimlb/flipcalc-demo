@@ -5,7 +5,7 @@ import { BRAND_CACHE_KEY, brandCssVars, FALLBACK_BRAND, parseBrand, readBrand, s
 import { RESTO_COOKIE, isSlug } from "./resto-slug";
 import { getSupabase } from "./supabase";
 
-/** Marque lue par le serveur (resto par défaut) : sert au premier affichage, avant que la personne soit connectée. */
+/** Marque lue par le serveur (resto de ce téléphone, sinon identité neutre) : sert au premier affichage, avant que la personne soit connectée. */
 export const BrandContext = createContext<Brand>(FALLBACK_BRAND);
 
 /** Marque imposée à tout un espace (super admin) : prime sur celle mémorisée sur le téléphone. */
@@ -28,7 +28,7 @@ function snapshot(): Brand | null {
   return live;
 }
 
-/** La marque à afficher : celle du resto actif si on la connaît, sinon celle du resto par défaut lue par le serveur. */
+/** La marque à afficher : celle du resto actif si on la connaît, sinon celle lue par le serveur (resto de ce téléphone ou identité neutre). */
 export function useBrand(): Brand {
   const initial = useContext(BrandContext);
   const forced = useContext(ForcedBrandContext);
@@ -47,8 +47,6 @@ export function setBrand(b: Brand) {
   } catch {
     /* sans gravité */
   }
-  const theme = document.querySelector('meta[name="theme-color"]');
-  if (theme) theme.setAttribute("content", b.colors.canvas);
   listeners.forEach((l) => l());
 }
 

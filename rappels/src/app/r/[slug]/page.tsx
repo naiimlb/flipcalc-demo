@@ -5,6 +5,7 @@ import { fetchBrand } from "@/lib/brand-server";
 import { isSlug, restoPaths } from "@/lib/resto-slug";
 import { restoMetadata } from "@/lib/resto-metadata";
 import { isCodeShape, normalizeCode } from "@/lib/invite-code";
+import { DEFAULT_THEME_PREF, resolveTheme, THEME_BG } from "@/lib/theme";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ code?: string }> };
 
@@ -21,9 +22,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export async function generateViewport({ params }: Props): Promise<Viewport> {
-  const { slug } = await params;
-  const brand = await load(slug);
-  return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: (brand ?? (await fetchBrand())).colors.canvas };
+  await params;
+  return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: THEME_BG[resolveTheme(DEFAULT_THEME_PREF, false)] };
 }
 
 /** Page d'accueil d'un resto : installer l'app (avec SON nom et SON icône) et, avec un lien d'invitation, créer son compte. */

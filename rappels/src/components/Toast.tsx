@@ -19,7 +19,7 @@ export function Toast() {
   if (!toast) return null;
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-50 mx-auto max-w-[430px] px-3"
+      className="pointer-events-none fixed inset-x-0 z-50 mx-auto max-w-[430px] px-3 md:!bottom-6 md:left-auto md:right-6 md:mx-0 md:w-[380px] md:px-0"
       style={top ? { top: "max(env(safe-area-inset-top), 0.75rem)" } : { bottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}
       role="status"
       aria-live="polite"

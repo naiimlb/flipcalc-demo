@@ -1,24 +1,19 @@
 "use client";
 
+import { Calculator, CalendarDays, LayoutGrid, ListChecks, Settings, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Icon } from "@/components/ui";
 import { useAppState } from "@/lib/store";
 
-const icon = (d: ReactNode) => (
-  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {d}
-  </svg>
-);
+type Tab = { href: string; label: string; icon: LucideIcon; match?: string[] };
+const T_TODAY: Tab = { href: "/", label: "Aujourd'hui", icon: ListChecks };
+const T_CASH: Tab = { href: "/caisse", label: "Caisse", icon: Calculator };
+const T_PLAN: Tab = { href: "/planning", label: "Planning", icon: CalendarDays };
+const T_SETTINGS: Tab = { href: "/reglages", label: "Réglages", icon: Settings };
 
-type Tab = { href: string; label: string; icon: ReactNode; match?: string[] };
-const T_TODAY: Tab = { href: "/", label: "Aujourd'hui", icon: icon(<><path d="M9 11l3 3 8-8" /><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></>) };
-const T_CASH: Tab = { href: "/caisse", label: "Caisse", icon: icon(<><rect x="5" y="2.5" width="14" height="19" rx="3" /><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" /></>) };
-const T_PLAN: Tab = { href: "/planning", label: "Planning", icon: icon(<><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M3 10h18M8 2v4M16 2v4M8 15l2.5 2.5L16 13" /></>) };
-const T_SETTINGS: Tab = { href: "/reglages", label: "Réglages", icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>) };
-
-const T_PAY: Tab = { href: "/paie", label: "Paie", icon: icon(<><rect x="3" y="6" width="18" height="12" rx="3" /><circle cx="12" cy="12" r="2.6" /><path d="M6.5 9.5v.01M17.5 14.5v.01" /></>) };
-const T_MANAGE: Tab = { href: "/gestion", label: "Gestion", match: ["/gestion", "/taches", "/tache", "/missions", "/membres", "/equipe", "/suivi", "/test", "/planning", "/semaine", "/stock"], icon: icon(<><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></>) };
+const T_PAY: Tab = { href: "/paie", label: "Paie", icon: Wallet };
+const T_MANAGE: Tab = { href: "/gestion", label: "Gestion", match: ["/gestion", "/taches", "/tache", "/missions", "/membres", "/equipe", "/suivi", "/test", "/planning", "/semaine", "/stock"], icon: LayoutGrid };
 
 // 5 onglets au plus pour tout le monde.
 // Caissier : ses tâches, la caisse, SON planning (la semaine s'y ouvre), sa paie.
@@ -27,6 +22,7 @@ const CASHIER_TABS: Tab[] = [T_TODAY, T_CASH, T_PLAN, T_PAY, T_SETTINGS];
 // la caisse et SA paie, qui reste à un toucher. (L'accès est AUSSI refusé côté serveur et par la base : cacher un bouton ne protège rien.)
 const MANAGER_TABS: Tab[] = [{ ...T_TODAY, label: "Accueil" }, T_MANAGE, T_CASH, T_PAY, T_SETTINGS];
 
+/** Barre du bas du téléphone (cachée dès la tablette : la barre latérale prend le relais). */
 export function TabBar() {
   const pathname = usePathname();
   const isManager = useAppState()?.profile.role === "responsable";
@@ -39,14 +35,11 @@ export function TabBar() {
   };
   const activeIndex = tabs.findIndex(isActive);
   return (
-    <nav
-      aria-label="Navigation"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur"
-    >
-      <ul className="relative mx-auto flex max-w-[430px]">
-        {/* Indicateur d'onglet actif : il GLISSE d'un onglet à l'autre (transform uniquement). */}
-        <li aria-hidden className="pointer-events-none absolute left-0 top-1.5 flex h-[34px] justify-center" style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(activeIndex, 0) * 100}%)`, opacity: activeIndex < 0 ? 0 : 1, transition: "transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast) linear" }}>
-          <span className="h-full w-[3.5rem] rounded-full bg-pink-soft" />
+    <nav aria-label="Navigation" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-bg/95 backdrop-blur md:hidden">
+      <ul className="relative mx-auto flex max-w-[640px]">
+        {/* Repère de l'onglet actif : un trait fin qui GLISSE d'un onglet à l'autre (transform uniquement). */}
+        <li aria-hidden className="pointer-events-none absolute left-0 top-0 flex h-0.5 justify-center" style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(activeIndex, 0) * 100}%)`, opacity: activeIndex < 0 ? 0 : 1, transition: "transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast) linear" }}>
+          <span className="h-full w-10 rounded-full bg-accent" />
         </li>
         {tabs.map((t, i) => {
           const active = i === activeIndex;
@@ -55,9 +48,9 @@ export function TabBar() {
               <Link
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 pt-1.5 text-[10.5px] font-bold transition-colors duration-[var(--dur-base)] ${active ? "text-pink-deep" : "text-mute"}`}
+                className={`flex min-h-14 flex-col items-center justify-center gap-1 pt-1 text-caption font-medium transition-colors duration-[var(--dur-base)] ${active ? "text-fg" : "text-subtle"}`}
               >
-                <span className="px-3.5 py-0.5">{t.icon}</span>
+                <Icon icon={t.icon} size={22} className={active ? "text-accent-ink" : ""} />
                 {t.label}
               </Link>
             </li>

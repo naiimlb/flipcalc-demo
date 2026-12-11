@@ -10,13 +10,13 @@ Principe : **une animation aide à comprendre ce qui se passe, jamais ne ralenti
 | `--ease-out`, `--ease-in`, `--ease-soft`, `--ease-pop` | courbes (arrivée, sortie, douce, léger « pop ») | |
 | `--move-sm`, `--move-md`, `--sheet-move` | distances de glissement | 6 px, 14 px, 100 % |
 | `--pop-from`, `--press-scale`, `--stagger` | départ du pop, échelle d'un bouton enfoncé, décalage entre cartes | 0,55 · 0,97 · 30 ms |
-| `--splash-min`, `--splash-max`, `--splash-exit`, `--greet` | écran de présentation (mini / maxi / sortie) et « Salut Prénom » | 1100 · 2000 · 280 · 1800 ms |
+| `--splash-min`, `--splash-max`, `--splash-exit`, `--greet` | écran de présentation (mini / maxi / sortie) et « Bonjour Prénom » | 1100 · 2000 · 280 · 1800 ms |
 
 **« Réduire les animations » (iPhone → Accessibilité → Mouvement)** : le même bloc est redéfini sans aucun déplacement (distances à 0, pas de zoom, pas de rebond), les durées passent à 80–120 ms (fondus très courts) et l'écran de présentation dure ~0,4 s (max 0,8 s).
 
 ## Écran de présentation
 - Posé par le **serveur** dans le HTML (rose #FF1F6E plein écran) : visible dès le premier affichage, **aucun flash blanc** ; l'animation est en CSS pur. Logo #HB (zoom + fondu), trait qui se dessine, « HASHTAGBANGERS », « Ton service, sous contrôle. ».
-- Il se ferme **dès que l'app est prête** (session vérifiée, données chargées pendant l'animation), pas avant `--splash-min`, **jamais après `--splash-max`**, ou **au toucher**. Sortie : fondu + glissement vers le haut, puis « Salut {prénom} 👋 » qui s'efface seul. Sécurité : si le JavaScript ne répondait pas, il se retire seul.
+- Il se ferme **dès que l'app est prête** (session vérifiée, données chargées pendant l'animation), pas avant `--splash-min`, **jamais après `--splash-max`**, ou **au toucher**. Sortie : fondu + glissement vers le haut, puis « Bonjour {prénom} » qui s'efface seul. Sécurité : si le JavaScript ne répondait pas, il se retire seul.
 - **Seulement au vrai lancement** : un petit script lu avant l'affichage ne le montre que sur `/`, `/connexion`, `/inscription`, `/mot-de-passe-oublie`, une seule fois par session. **Ouvrir une notification** (`/taches/…`, `/bilan`…) saute l'écran. Réglage : **Réglages → Ouverture de l'app → Afficher l'écran de présentation** (par appareil).
 - iPhone : écrans de lancement roses (`public/splash/*.png`, 13 modèles, générés par `node scripts/generate-splash.mjs`) + `background_color` rose du manifest.
 

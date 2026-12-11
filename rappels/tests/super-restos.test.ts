@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const STUB = `
   create schema extensions; create extension pgcrypto schema extensions;
@@ -23,10 +23,8 @@ const STUB = `
 `;
 // Codes de test fabriqués à l'exécution (aucun vrai code n'est écrit dans le dépôt).
 const CODE = [7, 3, 1, 9].join("");
-const NEW_CODE = ["k", "4", "z", "8", "w", "2"].join("");
 const SECRET = "porte";
 const DEV_A = "a".repeat(32);
-const DEV_B = "b".repeat(32);
 
 let db: PGlite;
 const ids = { hb: "", sam: "", lea: "", sup: "" };
@@ -47,7 +45,6 @@ const call = (uid: string | null, sid: string | null, sql: string, p?: unknown[]
 type Entree = { ok: boolean; raison?: string; restants?: number; jusqu_a?: string; email?: string; password?: string; ticket?: string };
 const entree = async (code: string | null, dev = DEV_A, secret: string | null = SECRET) =>
   (await call(null, null, "select public.super_entree($1, $2, $3) as r", [secret, code, dev])).rows[0]!.r as Entree;
-const isSuper = async (uid: string, sid: string | null) => (await call(uid, sid, "select public.is_super_admin() as s")).rows[0]!.s as boolean;
 const journal = async () => (await q("select action, details from public.super_journal order by id")).rows as { action: string; details: Record<string, unknown> }[];
 const uuid = async () => (await one("select gen_random_uuid() as u")).u as string;
 /** Entrée réussie + session enregistrée : renvoie l'identifiant de session. */

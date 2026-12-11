@@ -3,15 +3,16 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { brandCssVars, contrast, DEFAULT_COLORS, deriveColors, FALLBACK_BRAND, parseBrand, readBrand, safeLogoUrl, serializeBrand, splashSigleSize, BRAND_GATE_SCRIPT } from "@/lib/brand";
+import { accentOf, brandCssVars, contrast, deriveAccent, SURFACES, DEFAULT_COLORS, deriveColors, FALLBACK_BRAND, parseBrand, readBrand, safeLogoUrl, serializeBrand, splashSigleSize, BRAND_GATE_SCRIPT } from "@/lib/brand";
 
+const HB_COLORS = { primary: "#ff1f6e", primaryDeep: "#c80a4e", primarySoft: "#ffe3ee", ink: "#141414", mute: "#62626b", line: "#f0dde5", canvas: "#fff8fb" };
 const HB_ROW = { slug: "hb", nom: "Hashtag Bangers", sigle: "#HB", logo_url: null, couleurs: { primary: "#ff1f6e", primaryDeep: "#c80a4e", primarySoft: "#ffe3ee", ink: "#141414", mute: "#62626b", line: "#f0dde5", canvas: "#fff8fb" } };
 
 describe("marque de #hb : exactement les couleurs et le nom d'avant", () => {
   it("la fiche #hb redonne la palette rose et blanc, sans aucune retouche", () => {
     const b = parseBrand(HB_ROW);
-    expect(b).toEqual({ slug: "hb", nom: "Hashtag Bangers", sigle: "#HB", logoUrl: null, colors: DEFAULT_COLORS });
-    expect(brandCssVars(b)).toEqual({ "--color-pink": "#ff1f6e", "--color-pink-deep": "#c80a4e", "--color-pink-soft": "#ffe3ee", "--color-ink": "#141414", "--color-mute": "#62626b", "--color-line": "#f0dde5", "--color-canvas": "#fff8fb" });
+    expect(b).toEqual({ slug: "hb", nom: "Hashtag Bangers", sigle: "#HB", logoUrl: null, colors: HB_COLORS });
+    expect(brandCssVars(b)).toEqual({ "--color-accent": "#e21b61", "--color-on-accent": "#ffffff", "--color-accent-ink-dark": "#ff317a", "--color-accent-ink-light": "#c71956", "--color-pink": "#ff1f6e", "--color-pink-deep": "#c80a4e", "--color-pink-soft": "#ffe3ee", "--color-ink": "#141414", "--color-mute": "#62626b", "--color-line": "#f0dde5", "--color-canvas": "#fff8fb" });
   });
 });
 
@@ -21,7 +22,7 @@ describe("un autre resto : palette complétée, texte toujours lisible", () => {
     expect(c.primary).toBe("#1f6eff");
     expect(contrast(c.primaryDeep, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     for (const k of ["primaryDeep", "primarySoft", "line", "canvas"] as const) expect(c[k]).toMatch(/^#[0-9a-f]{6}$/);
-    expect(c.canvas).not.toBe(DEFAULT_COLORS.canvas); // clair, teinté de bleu : pas le rose de #hb
+    expect(c.canvas).not.toBe(DEFAULT_COLORS.canvas); // clair, teinté de bleu : pas le gris neutre
     expect(c.ink).toBe(DEFAULT_COLORS.ink);
   });
   it("une couleur trop claire pour du texte blanc est assombrie automatiquement", () => {
@@ -124,5 +125,31 @@ describe("brand_public (sans compte)", () => {
     await db.exec(sql);
     await db.exec(sql);
     expect(sql).not.toMatch(/\b(delete|drop|truncate|update|insert)\b/i);
+  });
+});
+
+
+describe("accent du nouveau thème : lisible quelle que soit la couleur choisie, en sombre comme en clair", () => {
+  const CHOIX = ["#ff1f6e", "#ffee00", "#ffffff", "#000000", "#1f6eff", "#00e676", "#ff9100", "#7c4dff", "#808080", "#0a0a2a", "#c0ffee"];
+  it.each(CHOIX)("couleur %s : texte du bouton ≥ 4,5:1 ; petit texte ≥ 4,5:1 sur toutes les surfaces des deux thèmes", (hex) => {
+    const a = deriveAccent(hex);
+    expect(contrast(a.on, a.fill), "texte sur le bouton").toBeGreaterThanOrEqual(4.5);
+    for (const s of Object.values(SURFACES.dark)) expect(contrast(a.inkDark, s), `texte accent sur ${s} (sombre)`).toBeGreaterThanOrEqual(4.5);
+    for (const s of Object.values(SURFACES.light)) expect(contrast(a.inkLight, s), `texte accent sur ${s} (clair)`).toBeGreaterThanOrEqual(4.5);
+  });
+  it("le rose de #hb reste du rose (juste assez foncé pour le texte blanc) ; une couleur claire garde sa teinte avec un texte foncé", () => {
+    expect(deriveAccent("#ff1f6e").fill).toBe("#e21b61");
+    expect(deriveAccent("#ffee00")).toMatchObject({ fill: "#ffee00", on: "#101113" });
+  });
+  it("la couleur choisie par le resto (même assombrie pour l'ancien thème) sert de base à l'accent", () => {
+    const b = parseBrand({ nom: "Jaune", couleurs: { primary: "#ffee00" } });
+    expect(b.colors.base).toBe("#ffee00");
+    expect(accentOf(b).fill).toBe("#ffee00");
+    expect(readBrand(serializeBrand(b))?.colors.base).toBe("#ffee00"); // la mémoire du téléphone la garde
+    expect(parseBrand(HB_ROW).colors.base).toBeUndefined();
+  });
+  it("accent invalide : retombe sur la couleur neutre par défaut, jamais de CSS injecté", () => {
+    expect(deriveAccent("red")).toEqual(deriveAccent(DEFAULT_COLORS.primary));
+    for (const v of Object.values(brandCssVars(parseBrand({ nom: "X", couleurs: { primary: "#abc;background:red" } })))) expect(v).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

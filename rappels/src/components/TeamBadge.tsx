@@ -1,13 +1,15 @@
+import { Moon, Sun } from "lucide-react";
 import type { DayPlan } from "@/lib/service";
-
-const LABEL: Record<Exclude<DayPlan, "-">, string> = { J: "☀️ Jour", S: "🌙 Soir", R: "😴 Repos" };
+import { Badge } from "@/components/ui";
 
 /** Pastille de l'équipe du jour (Jour / Soir / Repos). */
 export function TeamBadge({ plan }: { plan: DayPlan | null }) {
   if (!plan || plan === "-") return null;
+  if (plan === "R") return <Badge>Repos</Badge>;
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${plan === "R" ? "bg-line text-mute" : "bg-ink text-white"}`}>
-      {LABEL[plan]}
-    </span>
+    <Badge tone={plan === "J" ? "warn" : "accent"}>
+      {plan === "J" ? <Sun size={12} strokeWidth={1.5} aria-hidden /> : <Moon size={12} strokeWidth={1.5} aria-hidden />}
+      {plan === "J" ? "Jour" : "Soir"}
+    </Badge>
   );
 }

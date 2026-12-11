@@ -12,7 +12,7 @@ export function Logo({ height = 40 }: { height?: number }) {
     return (
       <span
         aria-label={brand.nom}
-        className="inline-flex items-center justify-center rounded-xl bg-pink font-extrabold text-white"
+        className="inline-flex items-center justify-center rounded-control bg-accent font-semibold tracking-[-0.02em] text-on-accent"
         style={{ height, minWidth: height * 1.3, fontSize: height * (brand.sigle.length > 3 ? 0.32 : 0.45), paddingInline: height * 0.15 }}
       >
         {brand.sigle}

@@ -21,7 +21,7 @@ export function PasswordInput(props: { value: string; onChange: (v: string) => v
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        className="absolute right-1 top-1/2 min-h-11 -translate-y-1/2 rounded-full px-4 text-sm font-extrabold text-pink-deep"
+        className="absolute inset-y-0 right-0 flex min-w-11 items-center justify-center rounded-control px-4 text-small font-medium text-accent-ink hover:text-fg"
       >
         {show ? "Cacher" : "Voir"}
       </button>

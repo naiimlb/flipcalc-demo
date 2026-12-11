@@ -100,8 +100,8 @@ export function Sheet({
   // animations de la page. Sans cela, la barre du bas passait par-dessus ses boutons « Enregistrer ».
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true" aria-label={label}>
-      <div ref={backdrop} data-closing={closing || undefined} className="sheet-backdrop absolute inset-0 bg-ink/50" onClick={close} />
+    <div className="fixed inset-0 z-50 flex items-end md:items-center md:justify-center" role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={backdrop} data-closing={closing || undefined} className="sheet-backdrop absolute inset-0 bg-[var(--overlay)]" onClick={close} />
       <div
         ref={panel}
         tabIndex={-1}
@@ -109,9 +109,9 @@ export function Sheet({
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        className="sheet-panel relative mx-auto max-h-[90dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white p-5 pb-8 shadow-pop outline-none"
+        className="sheet-panel relative mx-auto max-h-[90dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-dialog border border-b-0 border-hairline bg-surface p-5 pb-8 text-fg outline-none md:max-w-[480px] md:rounded-dialog md:border-b md:pb-5 md:shadow-float"
       >
-        <div aria-hidden className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
+        <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-hairline-strong md:hidden" />
         {children}
       </div>
     </div>,
@@ -125,7 +125,7 @@ export function Sheet({
  */
 export function SheetFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sheet-footer sticky bottom-0 z-10 -mx-5 -mb-8 mt-4 space-y-3 border-t border-line bg-white px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3">
+    <div className="sheet-footer sticky bottom-0 z-10 -mx-5 -mb-8 mt-4 space-y-3 border-t border-hairline bg-surface px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3 md:-mb-5 md:pb-4">
       {children}
     </div>
   );
