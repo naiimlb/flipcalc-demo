@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Header } from "@/components/Header";
+import { Inbox, Moon, PartyPopper, Send, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/Skeleton";
+import { Confirm } from "@/components/stock/Confirm";
+import { Alert, Badge, Button, ButtonLink, Card, CategoryIcon, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
 import { closureKey } from "@/lib/db-map";
 import { TransferSheet } from "@/components/TransferSheet";
 import { pendingTasks, type BilanInput } from "@/lib/bilan";
@@ -13,15 +15,14 @@ import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { acceptedTransferKeys, openBilan } from "@/lib/transfers";
-import { categoryEmoji, OCC_LABEL, type OccStatus } from "@/lib/types";
-
-const btn = "min-h-12 rounded-full px-4 text-[15px] font-extrabold disabled:opacity-50";
+import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
 function Bilan() {
   const state = useAppState();
   const params = useSearchParams();
   const [sheet, setSheet] = useState<PlannedTask[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<{ all: true } | { one: PlannedTask } | null>(null);
   const opened = useRef<string | null>(null);
 
   const asked = params.get("j");
@@ -67,102 +68,114 @@ function Bilan() {
     return rows[0]!.wholeTeam ? "en attente (toute l'équipe)" : `en attente de ${rows[0]!.toPrenom}`;
   };
 
-  async function dropAll(list: PlannedTask[], what: string) {
-    if (!window.confirm(`${what} ? Elles restent dans l'historique comme « abandonnées ».`)) return;
+  async function dropAll(list: PlannedTask[]) {
     setBusy(true);
     let ok = 0;
     for (const p of list) if (await abandonTask(p.task, date)) ok++;
     await refreshStore(true);
     setBusy(false);
-    if (ok) showToast("🗑️ Abandonnées", `${ok} tâche${ok > 1 ? "s" : ""} laissée${ok > 1 ? "s" : ""} tomber. Tout est dans l'historique.`);
+    if (ok) showToast("Abandonnées", `${ok} tâche${ok > 1 ? "s" : ""} laissée${ok > 1 ? "s" : ""} tomber. Tout est dans l'historique.`);
   }
 
   async function dropOne(p: PlannedTask) {
-    if (!window.confirm(`Laisser tomber « ${p.task.title} » ? Elle reste dans l'historique comme « abandonnée ».`)) return;
     setBusy(true);
     if (await abandonTask(p.task, date)) {
       await refreshStore(true);
-      showToast("🗑️ Abandonnée", "Elle reste dans l'historique.");
+      showToast("Abandonnée", "Elle reste dans l'historique.");
     }
     setBusy(false);
   }
 
+  const closedAt = closure ? new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h") : "";
+
   return (
     <>
-      <Header title="Bilan du service" />
-      <p className="-mt-3 mb-4 text-sm font-bold text-mute">
-        {TEAM_LABEL[team]} · journée du {formatServiceDate(sDate)}
-      </p>
+      <PageHeader
+        title="Bilan du service"
+        subtitle={`${TEAM_LABEL[team]} · journée du ${formatServiceDate(sDate)}`}
+        actions={<ButtonLink href="/historique" variant="secondary">Voir l&apos;historique</ButtonLink>}
+      />
 
       {closure && (
-        <p role="status" className="mb-4 rounded-2xl bg-pink-soft p-3 text-[14px] font-bold text-pink-deep">
-          ✅ Bilan enregistré à {new Date(closure.closedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h")} : {closure.done} faite{closure.done > 1 ? "s" : ""} · {closure.missed} non faite{closure.missed > 1 ? "s" : ""}
-          {closure.declined + closure.handed + closure.abandoned > 0 ? ` · ${closure.declined + closure.handed + closure.abandoned} refusée(s), transmise(s) ou abandonnée(s)` : ""}
-        </p>
-      )}
-
-      {pending.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Tout est fait 🔥</p>
-          <p className="mt-1 text-sm text-mute">Aucune tâche non faite pour ton équipe.</p>
+        <div className="mb-4">
+          <Alert tone="ok">
+            Bilan enregistré à {closedAt} : {closure.done} faite{closure.done > 1 ? "s" : ""} · {closure.missed} non faite{closure.missed > 1 ? "s" : ""}
+            {closure.declined + closure.handed + closure.abandoned > 0 ? ` · ${closure.declined + closure.handed + closure.abandoned} refusée(s), transmise(s) ou abandonnée(s)` : ""}
+          </Alert>
         </div>
-      ) : (
-        <>
-          <section className="mb-4 rounded-3xl bg-white p-4 shadow-card" aria-label="Actions groupées">
-            <p className="h-street text-3xl">
-              <span className="text-pink">{pending.length}</span> non faite{pending.length > 1 ? "s" : ""}
-            </p>
-            <div className="mt-3 space-y-2">
-              <button type="button" disabled={busy} onClick={() => setSheet(pending)} className={`${btn} w-full bg-pink text-white shadow-pop`}>📤 Tout transmettre à la prochaine équipe</button>
-              <button type="button" disabled={busy} onClick={() => dropAll(pending, `Laisser tomber les ${pending.length} tâches non faites`)} className={`${btn} w-full border-2 border-ink/15 bg-white text-pink-deep`}>🗑️ Tout laisser tomber</button>
-            </div>
-          </section>
+      )}
 
-          <ul className="space-y-3">
-            {pending.map((p) => (
-              <li key={p.key} className="rounded-3xl bg-white p-4 shadow-card">
-                <Link href={`/taches/${p.task.id}?j=${date}`} className="block" aria-label={`Détail : ${p.task.title}`}>
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-extrabold tabular-nums text-pink-deep">{timeLabel(p.task)}</span>
-                    {p.afterMidnight && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-white">🌙 nuit</span>}
-                    {p.task.transferOnly && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise</span>}
-                  </p>
-                  <p className="text-[17px] font-bold leading-snug">{p.task.title}</p>
-                  <p className="mt-0.5 text-[13px] font-medium text-mute">{categoryEmoji(p.task.category)} {p.task.category}</p>
-                </Link>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button type="button" disabled={busy} onClick={() => setSheet([p])} className={`${btn} bg-pink text-[14px] text-white`}>📤 Transmettre au prochain caissier</button>
-                  <button type="button" disabled={busy} onClick={() => dropOne(p)} className={`${btn} border-2 border-line bg-white text-[14px]`}>🗑️ Laisser tomber</button>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="min-w-0">
+          {pending.length === 0 ? (
+            <EmptyState icon={PartyPopper} title="Tout est fait" text="Aucune tâche non faite pour ton équipe." />
+          ) : (
+            <>
+              <Card className="mb-4" aria-label="Actions groupées">
+                <p className="tnum text-display font-semibold text-fg">
+                  <span className="text-accent-ink">{pending.length}</span> non faite{pending.length > 1 ? "s" : ""}
+                </p>
+                <div className="mt-3 grid gap-2 sm:max-w-md">
+                  <Button variant="primary" icon={Send} disabled={busy} onClick={() => setSheet(pending)}>Tout transmettre à la prochaine équipe</Button>
+                  <Button variant="secondary" icon={Trash2} disabled={busy} onClick={() => setAsk({ all: true })}>Tout laisser tomber</Button>
                 </div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-center text-[13px] text-mute">Si tu ne fais rien, elles restent dans l&apos;historique comme « non faites ».</p>
-        </>
-      )}
+              </Card>
 
-      {treated.length > 0 && (
-        <section className="mt-6" aria-label="Déjà traitées">
-          <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide">Déjà traitées</h2>
-          <ul className="space-y-2">
-            {treated.map((x) => (
-              <li key={x.key} className="rounded-2xl bg-white/80 p-3 text-[15px]">
-                <Link href={`/taches/${x.task!.id}?j=${date}`} className="block">
-                  <span className="font-bold">{x.task!.title}</span>
-                  <span className="ml-2 rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">{OCC_LABEL[x.status]}</span>
-                  <span className="mt-0.5 block text-[13px] text-mute">
-                    {x.status === "handed" ? `À ${nextLabel} · ${transferInfo(x.task!.id)}` : x.reason ?? ""}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              <ul className="space-y-3">
+                {pending.map((p) => (
+                  <li key={p.key}>
+                    <Card>
+                      <Link href={`/taches/${p.task.id}?j=${date}`} className="block" aria-label={`Détail : ${p.task.title}`}>
+                        <p className="flex flex-wrap items-center gap-2">
+                          <span className="tnum text-heading font-semibold text-fg">{timeLabel(p.task)}</span>
+                          {p.afterMidnight && <Badge tone="neutral"><Moon size={12} strokeWidth={1.5} aria-hidden /> nuit</Badge>}
+                          {p.task.transferOnly && <Badge tone="accent"><Inbox size={12} strokeWidth={1.5} aria-hidden /> transmise</Badge>}
+                        </p>
+                        <p className="mt-0.5 text-body font-medium text-fg">{p.task.title}</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-small text-muted"><CategoryIcon category={p.task.category} size={14} /> {p.task.category}</p>
+                      </Link>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <Button variant="primary" icon={Send} disabled={busy} onClick={() => setSheet([p])}>Transmettre au prochain caissier</Button>
+                        <Button variant="secondary" icon={Trash2} disabled={busy} onClick={() => setAsk({ one: p })}>Laisser tomber</Button>
+                      </div>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-small text-subtle">Si tu ne fais rien, elles restent dans l&apos;historique comme « non faites ».</p>
+            </>
+          )}
+        </div>
 
-      <Link href="/historique" className="mt-6 flex min-h-12 items-center justify-center rounded-full text-sm font-bold text-pink-deep underline underline-offset-4">Voir l&apos;historique</Link>
+        {treated.length > 0 && (
+          <section aria-label="Déjà traitées" className="min-w-0">
+            <SectionTitle>Déjà traitées</SectionTitle>
+            <ul className="space-y-2">
+              {treated.map((x) => (
+                <li key={x.key}>
+                  <Link href={`/taches/${x.task!.id}?j=${date}`} className="block rounded-card border border-hairline bg-surface p-3 transition-colors hover:bg-surface-2">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-body font-medium text-fg">{x.task!.title}</span>
+                      <Badge tone="neutral">{OCC_LABEL[x.status]}</Badge>
+                    </span>
+                    <span className="mt-0.5 block text-small text-muted">
+                      {x.status === "handed" ? `À ${nextLabel} · ${transferInfo(x.task!.id)}` : x.reason ?? ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
 
       {sheet && <TransferSheet tasks={sheet} date={date} team={team} onClose={() => setSheet(null)} />}
+      {ask && "all" in ask && (
+        <Confirm danger title="Tout laisser tomber ?" text={`Les ${pending.length} tâches non faites restent dans l'historique comme « abandonnées ».`} yes="Laisser tomber" onYes={() => dropAll(pending)} onClose={() => setAsk(null)} />
+      )}
+      {ask && "one" in ask && (
+        <Confirm danger title="Laisser tomber cette tâche ?" text={`« ${ask.one.task.title} » reste dans l'historique comme « abandonnée ».`} yes="Laisser tomber" onYes={() => dropOne(ask.one)} onClose={() => setAsk(null)} />
+      )}
     </>
   );
 }

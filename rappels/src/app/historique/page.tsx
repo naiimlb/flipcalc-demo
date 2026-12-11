@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Header } from "@/components/Header";
+import { History as HistoryIcon } from "lucide-react";
 import { Skeleton } from "@/components/Skeleton";
+import { OCC_TONE } from "@/components/ServiceFollow";
+import { Badge, BackLink, Card, EmptyState, PageHeader } from "@/components/ui";
 import { historyStatus, shiftOver } from "@/lib/bilan";
 import { addDays, dateKey, formatServiceDate, planForService, serviceDate, timeLabel, visiblePlan } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
@@ -10,16 +12,6 @@ import { acceptedTransferKeys } from "@/lib/transfers";
 import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
 const DAYS = 14;
-const TONE: Record<OccStatus, string> = {
-  todo: "bg-pink-soft text-pink-deep",
-  seen: "bg-pink-soft text-pink-deep",
-  postponed: "bg-pink-soft text-pink-deep",
-  done: "bg-pink text-white",
-  declined: "bg-ink text-white",
-  handed: "bg-ink text-white",
-  abandoned: "bg-ink text-white",
-  missed: "border-2 border-pink-deep bg-white text-pink-deep",
-};
 
 /** Historique des 14 derniers jours de service : faite, refusée, transmise, abandonnée ou non faite. */
 function History() {
@@ -47,40 +39,38 @@ function History() {
 
   return (
     <>
-      <Header title="Historique" />
+      <div className="mb-3"><BackLink href="/bilan" label="Retour au bilan" /></div>
+      <PageHeader title="Historique" subtitle={`Les ${DAYS} derniers jours de service`} />
       {days.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Rien pour l&apos;instant</p>
-          <p className="mt-1 text-sm text-mute">Les {DAYS} derniers jours apparaîtront ici.</p>
-        </div>
+        <EmptyState icon={HistoryIcon} title="Rien pour l'instant" text={`Les ${DAYS} derniers jours apparaîtront ici.`} />
       ) : (
-        <div className="space-y-5">
+        <div className="grid items-start gap-4 lg:grid-cols-2">
           {days.map(({ d, rows }) => {
             const count = (s: OccStatus) => rows.filter((r) => r.status === s).length;
             return (
-              <section key={dateKey(d)} aria-label={formatServiceDate(d)}>
-                <h2 className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm font-extrabold uppercase tracking-wide">
-                  <span>{formatServiceDate(d)}</span>
-                  <span className="text-xs font-semibold normal-case text-mute">
+              <Card key={dateKey(d)} as="section" pad={false} aria-label={formatServiceDate(d)}>
+                <h2 className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline px-4 py-3 text-heading font-semibold text-fg">
+                  <span className="first-letter:uppercase">{formatServiceDate(d)}</span>
+                  <span className="text-small font-normal text-muted">
                     {count("done")} faite{count("done") > 1 ? "s" : ""}
                     {count("missed") ? ` · ${count("missed")} non faite${count("missed") > 1 ? "s" : ""}` : ""}
                   </span>
                 </h2>
-                <ul className="space-y-2">
+                <ul className="divide-y divide-hairline">
                   {rows.map(({ p, status }) => (
                     <li key={p.key}>
-                      <Link href={`/taches/${p.task.id}?j=${dateKey(d)}`} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-white p-3 shadow-card">
+                      <Link href={`/taches/${p.task.id}?j=${dateKey(d)}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2">
                         <span className="min-w-0">
-                          <span className="text-sm font-extrabold tabular-nums text-pink-deep">{timeLabel(p.task)}</span>
-                          <span className="block truncate text-[16px] font-bold">{p.task.title}</span>
-                          {state.outcomes[p.key]?.reason && <span className="block truncate text-[12px] text-mute">{state.outcomes[p.key]!.reason}</span>}
+                          <span className="tnum text-small text-muted">{timeLabel(p.task)}</span>
+                          <span className="block text-body font-medium text-fg">{p.task.title}</span>
+                          {state.outcomes[p.key]?.reason && <span className="block text-caption text-subtle">{state.outcomes[p.key]!.reason}</span>}
                         </span>
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${TONE[status]}`}>{OCC_LABEL[status]}</span>
+                        <Badge tone={OCC_TONE[status]}>{OCC_LABEL[status]}</Badge>
                       </Link>
                     </li>
                   ))}
                 </ul>
-              </section>
+              </Card>
             );
           })}
         </div>
@@ -90,7 +80,5 @@ function History() {
 }
 
 export default function HistoryPage() {
-  return (
-      <History />
-  );
+  return <History />;
 }

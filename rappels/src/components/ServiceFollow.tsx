@@ -13,7 +13,8 @@ import { OCC_LABEL, type OccStatus } from "@/lib/types";
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h");
 
-const TONE: Record<OccStatus, Tone> = {
+/** Teinte du badge de chaque statut (partagée avec l'historique). */
+export const OCC_TONE: Record<OccStatus, Tone> = {
   todo: "neutral",
   seen: "accent",
   postponed: "warn",
@@ -150,7 +151,7 @@ function ServiceFollowView({ date, rows, plans, failed, hideSummary }: FollowDat
           <ButtonLink href="/tache/nouvelle" variant="primary" icon={Plus}>Créer une tâche</ButtonLink>
         </EmptyState>
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid items-start gap-3 xl:grid-cols-2">
           {tasks.map(({ row, people }) => {
             const holder = app.claims[doneKey(row.taskId, date)];
             return (
@@ -170,7 +171,7 @@ function ServiceFollowView({ date, rows, plans, failed, hideSummary }: FollowDat
                         <span className="text-fg">{p.userId === app.profile.id ? `${p.prenom} (toi)` : p.prenom}</span>
                         <span className="flex items-center gap-2">
                           {p.lastAt && <span className="tnum text-small text-subtle">{hhmm(p.lastAt)}</span>}
-                          <Badge tone={TONE[st]}>
+                          <Badge tone={OCC_TONE[st]}>
                             {OCC_LABEL[st]}
                             {st === "postponed" && p.postponedUntil ? ` → ${hhmm(p.postponedUntil)}` : ""}
                             {st === "handed" && p.handedTo ? ` → ${p.handedTo}` : ""}

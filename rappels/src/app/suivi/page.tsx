@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Header } from "@/components/Header";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ManagerOnly } from "@/components/RoleGate";
 import { ServiceFollow, useFollowDate } from "@/components/ServiceFollow";
 import { Skeleton } from "@/components/Skeleton";
+import { ButtonLink, IconLink, PageHeader } from "@/components/ui";
+import { dateKey, serviceDate } from "@/lib/service";
 import { useNowMs } from "@/lib/store";
 
 function Follow() {
@@ -14,15 +15,20 @@ function Follow() {
   const nowMs = useNowMs();
   const d = useFollowDate(asked, nowMs);
   if (!d) return <Skeleton />;
-  const nav = "flex size-12 items-center justify-center rounded-full bg-white text-xl font-extrabold shadow-card";
+  const today = dateKey(serviceDate(new Date(nowMs!)));
   return (
     <>
-      <Header title="Suivi du service" />
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <Link href={`/suivi?j=${d.prev}`} aria-label="Jour précédent" className={nav}>‹</Link>
-        <p className="text-center text-[15px] font-extrabold first-letter:uppercase">{d.label}</p>
-        <Link href={`/suivi?j=${d.next}`} aria-label="Jour suivant" className={nav}>›</Link>
-      </div>
+      <PageHeader
+        title="Suivi du service"
+        subtitle={d.label.charAt(0).toUpperCase() + d.label.slice(1)}
+        actions={
+          <>
+            {d.date !== today && <ButtonLink href="/suivi" variant="secondary">Aujourd&apos;hui</ButtonLink>}
+            <IconLink href={`/suivi?j=${d.prev}`} label="Jour précédent" icon={ChevronLeft} />
+            <IconLink href={`/suivi?j=${d.next}`} label="Jour suivant" icon={ChevronRight} />
+          </>
+        }
+      />
       <ServiceFollow date={d.date} />
     </>
   );

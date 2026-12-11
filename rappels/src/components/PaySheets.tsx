@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { AmountInput, IntInput } from "@/components/NumInput";
 import { Sheet, SheetFooter } from "@/components/Sheet";
+import { Confirm } from "@/components/stock/Confirm";
+import { ErrorLine, Lab } from "@/components/stock/bits";
+import { Alert, Button, CheckRow, Input, inputClass } from "@/components/ui";
 import { formatEuro } from "@/lib/money";
 import {
   bonusTotalCents,
@@ -28,10 +32,7 @@ import { deleteAdvance, deleteShift, insertAdvance, insertShifts, PayError, upda
 import { parisParts, type Planning } from "@/lib/service";
 import { showToast } from "@/lib/toast";
 
-const field = "block w-full min-w-0 max-w-full appearance-none rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink"; // ≥ 16 px : iOS ne zoome pas
-const label = "mb-1.5 block text-sm font-extrabold uppercase tracking-wide";
-const ghost = "min-h-12 rounded-full border-2 border-line bg-white px-4 text-base font-bold disabled:opacity-50";
-const primary = "min-h-12 rounded-full bg-pink px-4 text-base font-extrabold text-white shadow-pop disabled:opacity-50";
+const field = `${inputClass} block min-w-0 max-w-full appearance-none`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const clockOf = (iso: string) => {
@@ -71,6 +72,7 @@ export function ShiftSheet({
   const [useCurrent, setUseCurrent] = useState(false);
   const [touched, setTouched] = useState(!!shift); // heures modifiées à la main : on ne les remplace plus
   const [busy, setBusy] = useState(false);
+  const [askDel, setAskDel] = useState(false);
   const [error, setError] = useState("");
 
   // Taux appliqué : celui de la saisie (jamais recalculé), sauf si je choisis d'utiliser mon taux actuel. Les nouvelles plages prennent le taux actuel.
@@ -134,7 +136,7 @@ export function ShiftSheet({
       } else {
         await insertShifts(uid, drafts); // une seule requête : tout ou rien
       }
-      showToast("✅ Journée enregistrée", `${formatHM(minutes)} · ${formatEuro(hours + prime)}`);
+      showToast("Journée enregistrée", `${formatHM(minutes)} · ${formatEuro(hours + prime)}`);
       onSaved();
       closeRef.current?.();
     } catch (e) {
@@ -144,11 +146,11 @@ export function ShiftSheet({
   }
 
   async function remove() {
-    if (!shift || !window.confirm("Supprimer cette saisie ?")) return;
+    if (!shift) return;
     setBusy(true);
     try {
       await deleteShift(uid, shift.id);
-      showToast("🗑️ Saisie supprimée", "Le mois est recalculé.");
+      showToast("Saisie supprimée", "Le mois est recalculé.");
       onSaved();
       closeRef.current?.();
     } catch (e) {
@@ -159,110 +161,118 @@ export function ShiftSheet({
 
   const many = ranges.length > 1;
   return (
+    <>
     <Sheet label={shift ? "Modifier la journée" : "Ajouter une journée"} onClose={onClose} closeRef={closeRef}>
-      <p className="h-street text-2xl">{shift ? "Modifier la journée" : "Ajouter une journée"}</p>
+      <h2 className="text-title font-semibold text-fg">{shift ? "Modifier la journée" : "Ajouter une journée"}</h2>
       <div className="mt-4 space-y-4">
         <div>
-          <label htmlFor="pay-date" className={label}>Date</label>
+          <Lab htmlFor="pay-date">Date</Lab>
           <input id="pay-date" type="date" value={workDate} onChange={(e) => pickDate(e.target.value)} className={field} />
         </div>
 
         {ranges.map((r, i) => (
-          <div key={r.key} className={many ? "space-y-3 rounded-3xl border-2 border-line p-3" : "space-y-4"} data-testid="pay-range">
+          <div key={r.key} className={many ? "space-y-3 rounded-card border border-hairline bg-surface-2/40 p-3" : "space-y-4"} data-testid="pay-range">
             {many && (
-              <div className="flex min-h-11 items-center justify-between">
-                <p className="text-sm font-extrabold uppercase tracking-wide">Plage {i + 1}</p>
+              <div className="flex min-h-control items-center justify-between">
+                <p className="text-body font-medium text-fg">Plage {i + 1}</p>
                 {i > 0 && (
-                  <button type="button" onClick={() => removeRange(r.key)} aria-label={`Retirer la plage ${i + 1}`} className="min-h-11 px-2 text-sm font-bold text-pink-deep underline">Retirer</button>
+                  <Button variant="ghost" onClick={() => removeRange(r.key)} aria-label={`Retirer la plage ${i + 1}`}>Retirer</Button>
                 )}
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
               <div className="min-w-0">
-                <label htmlFor={`pay-start-${i}`} className={label}>Début</label>
+                <Lab htmlFor={`pay-start-${i}`}>Début</Lab>
                 <input id={`pay-start-${i}`} type="time" value={r.start} onChange={(e) => { setTouched(true); patch(r.key, { start: e.target.value }); }} className={field} />
               </div>
               <div className="min-w-0">
-                <label htmlFor={`pay-end-${i}`} className={label}>Fin</label>
+                <Lab htmlFor={`pay-end-${i}`}>Fin</Lab>
                 <input id={`pay-end-${i}`} type="time" value={r.end} onChange={(e) => { setTouched(true); patch(r.key, { end: e.target.value }); }} className={field} />
               </div>
             </div>
-            {nextDay(i) && <p className="-mt-1 text-[13px] font-semibold text-pink-deep">🌙 Après minuit : la journée reste celle du début.</p>}
+            {nextDay(i) && <p className="flex items-center gap-1.5 text-small text-muted"><Moon size={14} strokeWidth={1.5} aria-hidden /> Après minuit : la journée reste celle du début.</p>}
             <div>
-              <label htmlFor={`pay-deliv-${i}`} className={label}>Livraisons{many ? ` (plage ${i + 1})` : ""}</label>
+              <Lab htmlFor={`pay-deliv-${i}`}>Livraisons{many ? ` (plage ${i + 1})` : ""}</Lab>
               <IntInput id={`pay-deliv-${i}`} value={r.deliveries} max={999} onChange={(n) => patch(r.key, { deliveries: n })} placeholder="0" className={`${field} text-center`} />
             </div>
             {i === 0 && (showBreak ? (
               <div>
-                <label htmlFor="pay-break" className={label}>Pause non payée (min)</label>
+                <Lab htmlFor="pay-break">Pause non payée (min)</Lab>
                 <IntInput id="pay-break" value={breakMin} max={600} onChange={setBreakMin} placeholder="0" className={`${field} text-center`} />
-                <button type="button" onClick={() => { setBreakMin(0); setShowBreak(false); }} className="mt-1 min-h-11 text-sm font-bold text-pink-deep underline">Pas de pause</button>
+                <Button variant="ghost" className="mt-1" onClick={() => { setBreakMin(0); setShowBreak(false); }}>Pas de pause</Button>
               </div>
             ) : (
-              <button type="button" onClick={() => setShowBreak(true)} className="-mt-1 min-h-11 text-sm font-bold text-pink-deep underline">+ Ajouter une pause non payée</button>
+              <Button variant="ghost" icon={Plus} onClick={() => setShowBreak(true)}>Ajouter une pause non payée</Button>
             ))}
           </div>
         ))}
 
         {ranges.length < MAX_RANGES && (
-          <button type="button" onClick={addRange} className={`${ghost} w-full`}>+ Ajouter une plage horaire</button>
+          <Button variant="secondary" icon={Plus} full onClick={addRange}>Ajouter une plage horaire</Button>
         )}
-        {many === false && <p className="-mt-2 text-xs text-mute">Exemple : 8h–12h puis 20h–22h = deux plages.</p>}
+        {many === false && <p className="-mt-2 text-small text-subtle">Exemple : 8h–12h puis 20h–22h = deux plages.</p>}
 
         <div>
-          <label htmlFor="pay-note" className={label}>Note <span className="font-medium normal-case text-mute">(facultatif)</span></label>
-          <input id="pay-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} />
+          <Lab htmlFor="pay-note">Note <span className="text-subtle">(facultatif)</span></Lab>
+          <Input id="pay-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </div>
       </div>
 
       {/* Calcul en direct */}
-      <div role="status" aria-live="polite" className="mt-4 rounded-2xl bg-pink-soft p-3 text-[15px]">
+      <div role="status" aria-live="polite" className="mt-4 rounded-card border border-hairline bg-surface-2 p-3 text-body">
         {problem ? (
-          <p className="font-bold text-pink-deep">{problem}</p>
+          <p className="font-medium text-danger">{problem}</p>
         ) : (
           <>
             {many && calc.map((c, i) => (
-              <p key={ranges[i]!.key} className="flex justify-between text-[13px] text-mute"><span>Plage {i + 1} · {ranges[i]!.start} → {ranges[i]!.end}</span><span className="tabular-nums">{formatHM(c.mins)}</span></p>
+              <p key={ranges[i]!.key} className="flex justify-between text-small text-muted"><span>Plage {i + 1} · {ranges[i]!.start} → {ranges[i]!.end}</span><span className="tnum">{formatHM(c.mins)}</span></p>
             ))}
-            <p className="flex justify-between font-bold"><span>Durée payée</span><span className="tabular-nums">{formatHM(minutes)}</span></p>
-            <p className="flex justify-between"><span>Heures ({formatEuro(rate)}/h)</span><span className="font-bold tabular-nums">{formatEuro(hours)}</span></p>
-            <p className="flex justify-between"><span>Livraisons ({deliveries} × {formatEuro(bonus)})</span><span className="font-bold tabular-nums">{formatEuro(prime)}</span></p>
-            <p className="mt-1 flex justify-between border-t-2 border-white pt-1 text-lg font-extrabold text-pink-deep"><span>Total du jour</span><span className="tabular-nums">{formatEuro(hours + prime)}</span></p>
+            <p className="flex justify-between font-medium text-fg"><span>Durée payée</span><span className="tnum">{formatHM(minutes)}</span></p>
+            <p className="flex justify-between text-muted"><span>Heures ({formatEuro(rate)}/h)</span><span className="tnum text-fg">{formatEuro(hours)}</span></p>
+            <p className="flex justify-between text-muted"><span>Livraisons ({deliveries} × {formatEuro(bonus)})</span><span className="tnum text-fg">{formatEuro(prime)}</span></p>
+            <p className="mt-1 flex justify-between border-t border-hairline pt-1 text-heading font-semibold text-fg"><span>Total du jour</span><span className="tnum">{formatEuro(hours + prime)}</span></p>
           </>
         )}
       </div>
       {overlap && (
-        <p role="alert" className="mt-3 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">
-          ⚠️ Cette saisie chevauche ta saisie du {formatDayShort(overlap.workDate)}, de {formatClock(overlap.startAt)} à {formatClock(overlap.endAt)}. Tu peux l&apos;enregistrer quand même.
-        </p>
+        <div className="mt-3">
+          <Alert tone="warn">
+            Cette saisie chevauche ta saisie du {formatDayShort(overlap.workDate)}, de {formatClock(overlap.startAt)} à {formatClock(overlap.endAt)}. Tu peux l&apos;enregistrer quand même.
+          </Alert>
+        </div>
       )}
       {!shift && rates.hourlyCents === 0 && (
-        <p className="mt-3 text-[13px] font-semibold text-pink-deep">
-          Ton taux horaire n&apos;est pas renseigné : le gain des heures vaut 0 €. <Link href="/reglages" className="underline">Le renseigner</Link>
-        </p>
+        <div className="mt-3">
+          <Alert tone="warn">
+            Ton taux horaire n&apos;est pas renseigné : le gain des heures vaut 0 €. <Link href="/reglages" className="inline-flex min-h-11 items-center text-accent-ink underline">Le renseigner</Link>
+          </Alert>
+        </div>
       )}
       {differs && (
-        <label className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl border-2 border-line px-3 text-sm font-semibold">
-          <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} className="size-6 accent-pink" />
-          Utiliser mon taux actuel ({formatEuro(rates.hourlyCents)}/h) à la place de {formatEuro(shift!.rateCents)}/h
-        </label>
+        <div className="mt-3">
+          <CheckRow checked={useCurrent} onChange={setUseCurrent}>
+            Utiliser mon taux actuel ({formatEuro(rates.hourlyCents)}/h) à la place de {formatEuro(shift!.rateCents)}/h
+          </CheckRow>
+        </div>
       )}
       <SheetFooter>
-        {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
+        <ErrorLine text={error} />
         {problem ? (
-          <p className="text-[13px] font-bold text-pink-deep">{problem}</p>
+          <p className="text-small font-medium text-danger">{problem}</p>
         ) : (
-          <p className="flex items-baseline justify-between text-lg font-extrabold text-pink-deep"><span>Total du jour</span><span className="tabular-nums">{formatEuro(hours + prime)}</span></p>
+          <p className="flex items-baseline justify-between text-heading font-semibold text-fg"><span>Total du jour</span><span className="tnum">{formatEuro(hours + prime)}</span></p>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
-          <button type="button" disabled={busy || !!problem} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+          <Button variant="secondary" onClick={() => closeRef.current?.()}>Annuler</Button>
+          <Button variant="primary" disabled={busy || !!problem} onClick={save}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
         </div>
         {shift && (
-          <button type="button" disabled={busy} onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette saisie</button>
+          <Button variant="danger" icon={Trash2} full disabled={busy} onClick={() => setAskDel(true)}>Supprimer cette saisie</Button>
         )}
       </SheetFooter>
     </Sheet>
+    {askDel && <Confirm danger title="Supprimer cette saisie ?" text="Le mois sera recalculé." yes="Supprimer" onYes={remove} onClose={() => setAskDel(false)} />}
+    </>
   );
 }
 
@@ -273,6 +283,7 @@ export function AdvanceSheet({ uid, advance, date, onSaved, onClose }: { uid: st
   const [amount, setAmount] = useState(advance ? euroInputText(advance.amountCents) : "");
   const [note, setNote] = useState(advance?.note ?? "");
   const [busy, setBusy] = useState(false);
+  const [askDel, setAskDel] = useState(false);
   const [error, setError] = useState("");
   const cents = parseEuroInput(amount, 10_000_000);
 
@@ -285,7 +296,7 @@ export function AdvanceSheet({ uid, advance, date, onSaved, onClose }: { uid: st
     try {
       if (advance) await updateAdvance(uid, advance.id, draft);
       else await insertAdvance(uid, draft);
-      showToast("✅ Avance enregistrée", formatEuro(cents));
+      showToast("Avance enregistrée", formatEuro(cents));
       onSaved();
       closeRef.current?.();
     } catch (e) {
@@ -294,11 +305,11 @@ export function AdvanceSheet({ uid, advance, date, onSaved, onClose }: { uid: st
     }
   }
   async function remove() {
-    if (!advance || !window.confirm("Supprimer cette avance ?")) return;
+    if (!advance) return;
     setBusy(true);
     try {
       await deleteAdvance(uid, advance.id);
-      showToast("🗑️ Avance supprimée", "Le reste à toucher est recalculé.");
+      showToast("Avance supprimée", "Le reste à toucher est recalculé.");
       onSaved();
       closeRef.current?.();
     } catch (e) {
@@ -308,31 +319,34 @@ export function AdvanceSheet({ uid, advance, date, onSaved, onClose }: { uid: st
   }
 
   return (
+    <>
     <Sheet label={advance ? "Modifier l'avance" : "Ajouter une avance"} onClose={onClose} closeRef={closeRef}>
-      <p className="h-street text-2xl">{advance ? "Modifier l'avance" : "Ajouter une avance"}</p>
+      <h2 className="text-title font-semibold text-fg">{advance ? "Modifier l'avance" : "Ajouter une avance"}</h2>
       <div className="mt-4 space-y-4">
         <div>
-          <label htmlFor="adv-date" className={label}>Date</label>
+          <Lab htmlFor="adv-date">Date</Lab>
           <input id="adv-date" type="date" value={d} onChange={(e) => setD(e.target.value)} className={field} />
         </div>
         <div>
-          <label htmlFor="adv-amount" className={label}>Montant (€)</label>
+          <Lab htmlFor="adv-amount">Montant (€)</Lab>
           <AmountInput id="adv-amount" value={amount} onChange={setAmount} placeholder="0,00" className={field} />
         </div>
         <div>
-          <label htmlFor="adv-note" className={label}>Note <span className="font-medium normal-case text-mute">(facultatif)</span></label>
-          <input id="adv-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} />
+          <Lab htmlFor="adv-note">Note <span className="text-subtle">(facultatif)</span></Lab>
+          <Input id="adv-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </div>
       </div>
       <SheetFooter>
-        {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
+        <ErrorLine text={error} />
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => closeRef.current?.()} className={ghost}>Annuler</button>
-          <button type="button" disabled={busy || !cents} onClick={save} className={primary}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+          <Button variant="secondary" onClick={() => closeRef.current?.()}>Annuler</Button>
+          <Button variant="primary" disabled={busy || !cents} onClick={save}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
         </div>
-        {advance && <button type="button" disabled={busy} onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep disabled:opacity-50">🗑️ Supprimer cette avance</button>}
+        {advance && <Button variant="danger" icon={Trash2} full disabled={busy} onClick={() => setAskDel(true)}>Supprimer cette avance</Button>}
       </SheetFooter>
     </Sheet>
+    {askDel && <Confirm danger title="Supprimer cette avance ?" text="Le reste à toucher sera recalculé." yes="Supprimer" onYes={remove} onClose={() => setAskDel(false)} />}
+    </>
   );
 }
 
@@ -346,46 +360,47 @@ export function DaySheet({ day, onEditShift, onEditAdvance, onAddShift, onAddAdv
   onClose: () => void;
 }) {
   const closeRef = useRef<(() => void) | null>(null);
+  const row = "w-full rounded-card border border-hairline bg-surface p-3 text-left transition-colors hover:bg-surface-2";
   return (
     <Sheet label={`Détail du ${formatDayShort(day.date)}`} onClose={onClose} closeRef={closeRef}>
-      <p className="h-street text-2xl first-letter:uppercase">{formatDayShort(day.date)}</p>
+      <h2 className="text-title font-semibold text-fg first-letter:uppercase">{formatDayShort(day.date)}</h2>
       <ul className="mt-3 space-y-2">
         {day.shifts.map((s) => {
           const c = calcShift(s);
           return (
             <li key={s.id}>
-              <button type="button" onClick={() => onEditShift(s)} className="w-full rounded-2xl border-2 border-line bg-white p-3 text-left">
+              <button type="button" onClick={() => onEditShift(s)} className={row}>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[17px] font-extrabold tabular-nums">{formatClock(s.startAt)} → {formatClock(s.endAt)}</span>
-                  <span className="text-[17px] font-extrabold tabular-nums text-pink-deep">{formatEuro(c.totalCents)}</span>
+                  <span className="tnum text-heading font-semibold text-fg">{formatClock(s.startAt)} → {formatClock(s.endAt)}</span>
+                  <span className="tnum text-heading font-semibold text-accent-ink">{formatEuro(c.totalCents)}</span>
                 </span>
-                <span className="mt-0.5 block text-[13px] font-medium text-mute">
+                <span className="mt-0.5 block text-small text-muted">
                   {formatHM(c.minutes)} · {formatEuro(c.hoursCents)} d&apos;heures · {s.deliveries} livraison{s.deliveries > 1 ? "s" : ""} ({formatEuro(c.bonusCents)}){s.breakMin ? ` · pause ${s.breakMin} min` : ""}
                 </span>
-                {s.note && <span className="mt-0.5 block text-[13px] text-ink/70">{s.note}</span>}
-                <span className="mt-1 block text-xs font-bold text-pink-deep">✏️ Modifier ou supprimer</span>
+                {s.note && <span className="mt-0.5 block text-small text-subtle">{s.note}</span>}
+                <span className="mt-1.5 flex items-center gap-1 text-caption text-muted"><Pencil size={12} strokeWidth={1.5} aria-hidden /> Modifier ou supprimer</span>
               </button>
             </li>
           );
         })}
         {day.advances.map((a) => (
           <li key={a.id}>
-            <button type="button" onClick={() => onEditAdvance(a)} className="w-full rounded-2xl border-2 border-line bg-white p-3 text-left">
+            <button type="button" onClick={() => onEditAdvance(a)} className={row}>
               <span className="flex items-center justify-between gap-2">
-                <span className="text-[17px] font-extrabold">Avance</span>
-                <span className="text-[17px] font-extrabold tabular-nums">− {formatEuro(a.amountCents)}</span>
+                <span className="text-heading font-semibold text-fg">Avance</span>
+                <span className="tnum text-heading font-semibold text-fg">− {formatEuro(a.amountCents)}</span>
               </span>
-              {a.note && <span className="mt-0.5 block text-[13px] text-ink/70">{a.note}</span>}
-              <span className="mt-1 block text-xs font-bold text-pink-deep">✏️ Modifier ou supprimer</span>
+              {a.note && <span className="mt-0.5 block text-small text-subtle">{a.note}</span>}
+              <span className="mt-1.5 flex items-center gap-1 text-caption text-muted"><Pencil size={12} strokeWidth={1.5} aria-hidden /> Modifier ou supprimer</span>
             </button>
           </li>
         ))}
       </ul>
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <button type="button" onClick={onAddShift} className={primary}>+ Une saisie</button>
-        <button type="button" onClick={onAddAdvance} className="min-h-12 rounded-full border-2 border-pink bg-white px-4 text-base font-extrabold text-pink-deep">+ Une avance</button>
+        <Button variant="primary" icon={Plus} onClick={onAddShift}>Une saisie</Button>
+        <Button variant="secondary" icon={Plus} onClick={onAddAdvance}>Une avance</Button>
       </div>
-      <button type="button" onClick={() => closeRef.current?.()} className={`${ghost} mt-3 w-full`}>Fermer</button>
+      <Button variant="ghost" full className="mt-3" onClick={() => closeRef.current?.()}>Fermer</Button>
     </Sheet>
   );
 }

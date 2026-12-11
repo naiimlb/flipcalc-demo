@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Header } from "@/components/Header";
+import { ChevronLeft, ChevronRight, Copy, Plus, ReceiptText } from "lucide-react";
 import { AdvanceSheet, DaySheet, ShiftSheet } from "@/components/PaySheets";
 import { RollingNumber } from "@/components/RollingNumber";
 import { Skeleton } from "@/components/Skeleton";
+import { Alert, Button, Card, EmptyState, IconButton, PageHeader, SectionTitle } from "@/components/ui";
 import { formatEuro } from "@/lib/money";
 import { addMonths, formatDayShort, formatHM, monthDays, monthLabel, monthOf, recapText, summarizeMonth, type Advance, type Shift } from "@/lib/pay";
 import { fetchPay, PayError, type PayData } from "@/lib/pay-data";
@@ -15,7 +16,6 @@ import { showToast } from "@/lib/toast";
 
 type Sheet = { kind: "day"; date: string } | { kind: "shift"; date: string; shift?: Shift } | { kind: "advance"; date: string; advance?: Advance } | null;
 
-const nav = "flex size-12 items-center justify-center rounded-full bg-white text-xl font-extrabold shadow-card";
 
 /**
  * « Ma paie » : MES heures, MES livraisons, MES avances. Strictement personnel (même pour le responsable) : la base ne renvoie
@@ -74,9 +74,9 @@ function Pay({ uid }: { uid: string }) {
   if (failed && !data) {
     return (
       <>
-        <Header title="Ma paie" />
-        <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">Impossible de charger ta paie. Vérifie ta connexion et réessaie.</p>
-        <button type="button" onClick={reload} className="mt-3 min-h-12 rounded-full bg-pink px-6 font-extrabold text-white">Réessayer</button>
+        <PageHeader title="Ma paie" />
+        <Alert tone="danger">Impossible de charger ta paie. Vérifie ta connexion et réessaie.</Alert>
+        <Button variant="primary" className="mt-3" onClick={reload}>Réessayer</Button>
       </>
     );
   }
@@ -92,113 +92,106 @@ function Pay({ uid }: { uid: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(recapText(month, shifts, advances, rates));
-      showToast("📋 Copié", "Le récapitulatif du mois est dans le presse-papiers.");
+      showToast("Copié", "Le récapitulatif du mois est dans le presse-papiers.");
     } catch {
-      showToast("⚠️ Copie impossible", "Sélectionne le texte et copie-le à la main.");
+      showToast("Copie impossible", "Sélectionne le texte et copie-le à la main.");
     }
   }
 
+  const row = (label: string, value: React.ReactNode, strong = false) => (
+    <div className={`flex items-center justify-between gap-3 ${strong ? "border-t border-hairline pt-2" : ""}`}>
+      <dt className={strong ? "text-body font-medium text-fg" : "text-body text-muted"}>{label}</dt>
+      <dd className="tnum text-right text-body font-medium text-fg">{value}</dd>
+    </div>
+  );
+
   return (
     <>
-      <Header title="Ma paie" />
+      <PageHeader
+        title="Ma paie"
+        subtitle="Estimation de tes heures, livraisons et avances"
+        actions={
+          <>
+            <IconButton icon={ChevronLeft} label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))} />
+            <p className="min-w-36 text-center text-heading font-semibold text-fg first-letter:uppercase" aria-live="polite">{monthLabel(month)}</p>
+            <IconButton icon={ChevronRight} label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))} />
+          </>
+        }
+      />
 
-      {/* mois précédent / suivant */}
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <button type="button" aria-label="Mois précédent" className={nav} onClick={() => setMonth(addMonths(month, -1))}>‹</button>
-        <p className="text-center text-[17px] font-extrabold first-letter:uppercase" aria-live="polite">{monthLabel(month)}</p>
-        <button type="button" aria-label="Mois suivant" className={nav} onClick={() => setMonth(addMonths(month, 1))}>›</button>
-      </div>
-
-      {/* bandeau compact, visible quand on a défilé */}
-      <div
-        aria-hidden={!stuck}
-        className={`pointer-events-none fixed inset-x-0 z-30 mx-auto max-w-[430px] px-4 transition-opacity duration-[var(--dur-base)] ${stuck ? "opacity-100" : "opacity-0"}`}
-        style={{ top: "max(env(safe-area-inset-top), 0.5rem)" }}
-      >
-        <p className={`flex items-center justify-between rounded-full px-4 py-2 text-sm font-extrabold shadow-card ${negative ? "bg-ink text-white" : "bg-pink text-white"}`}>
+      {/* bandeau compact, visible quand on a défilé (collant : hauteur nulle, il flotte au-dessus du contenu) */}
+      <div aria-hidden={!stuck} className="pointer-events-none sticky top-[max(env(safe-area-inset-top),0.5rem)] z-20 h-0 md:top-16">
+        <p className={`flex items-center justify-between rounded-control border px-4 py-2 text-body font-medium transition-opacity duration-[var(--dur-base)] ${stuck ? "opacity-100" : "opacity-0"} ${negative ? "border-danger/40 bg-surface text-danger" : "border-accent bg-accent text-on-accent"}`}>
           <span>Reste à toucher</span>
-          <span className="tabular-nums">{formatEuro(sum.restCents)}</span>
+          <span className="tnum">{formatEuro(sum.restCents)}</span>
         </p>
       </div>
 
       {rates.hourlyCents === 0 && (
-        <Link href="/reglages" className="mb-4 block rounded-3xl bg-pink-soft p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">💶 Renseigne ton taux horaire</p>
-          <p className="mt-0.5 text-[13px] text-ink/80">Sans taux, le gain des heures vaut 0 €. Touche pour le régler.</p>
-        </Link>
+        <div className="mb-4">
+          <Alert tone="warn" title="Renseigne ton taux horaire" action={<Link href="/reglages" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink hover:underline">Régler</Link>}>
+            Sans taux, le gain des heures vaut 0 €.
+          </Alert>
+        </div>
       )}
 
-      {/* résumé du mois : toujours en haut, mis à jour en direct */}
-      <section ref={summaryRef} aria-label={`Résumé de ${monthLabel(month)}`} className={`mb-4 rounded-3xl bg-white p-4 shadow-card transition-opacity duration-[var(--dur-base)] ${ready ? "opacity-100" : "opacity-60"}`}>
-        <dl className="space-y-1.5 text-[15px]">
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="font-bold text-mute">Heures travaillées</dt>
-            <dd className="text-right font-extrabold tabular-nums">{formatHM(sum.minutes)}</dd>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+        {/* résumé du mois : toujours en haut, mis à jour en direct */}
+        <section ref={summaryRef} aria-label={`Résumé de ${monthLabel(month)}`} className={`space-y-3 transition-opacity duration-[var(--dur-base)] lg:sticky lg:top-20 ${ready ? "opacity-100" : "opacity-60"}`}>
+          <Card>
+            <p className="text-small text-muted">Reste à toucher ce mois</p>
+            <p className={`tnum mt-1 text-display font-semibold ${negative ? "text-danger" : "text-accent-ink"}`} aria-live="polite">
+              <RollingNumber text={formatEuro(sum.restCents)} />
+            </p>
+            {negative && <p className="mt-1 text-small text-danger">Avances supérieures à ton gain du mois.</p>}
+            <dl className="mt-4 space-y-2">
+              {row("Heures travaillées", formatHM(sum.minutes))}
+              {row("Gain des heures", <RollingNumber text={formatEuro(sum.hoursCents)} />)}
+              {row(`Livraisons (${sum.deliveries})`, <RollingNumber text={formatEuro(sum.bonusCents)} />)}
+              {row("Total avant avances", <RollingNumber text={formatEuro(sum.grossCents)} />, true)}
+              {row("Avances prises", <>− <RollingNumber text={formatEuro(sum.advancesCents)} /></>)}
+            </dl>
+            <p className="mt-3 text-small text-subtle">
+              Taux : {formatEuro(rates.hourlyCents)}/h · prime : {formatEuro(rates.deliveryCents)} / livraison. <Link href="/reglages" className="inline-flex min-h-11 items-center text-accent-ink underline">Modifier</Link>
+            </p>
+          </Card>
+          <div className="grid gap-2">
+            <Button variant="primary" icon={Plus} full onClick={() => setSheet({ kind: "shift", date: today })}>Ajouter une journée</Button>
+            <Button variant="secondary" icon={Plus} full onClick={() => setSheet({ kind: "advance", date: today })}>Avance</Button>
           </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="font-bold text-mute">Gain des heures</dt>
-            <dd className="text-right font-extrabold tabular-nums"><RollingNumber text={formatEuro(sum.hoursCents)} /></dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="font-bold text-mute">Livraisons <span className="font-semibold">({sum.deliveries})</span></dt>
-            <dd className="text-right font-extrabold tabular-nums"><RollingNumber text={formatEuro(sum.bonusCents)} /></dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3 border-t-2 border-line pt-1.5">
-            <dt className="font-extrabold">Total avant avances</dt>
-            <dd className="text-right font-extrabold tabular-nums"><RollingNumber text={formatEuro(sum.grossCents)} /></dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="font-bold text-mute">Avances prises</dt>
-            <dd className="text-right font-extrabold tabular-nums">− <RollingNumber text={formatEuro(sum.advancesCents)} /></dd>
-          </div>
-        </dl>
-        <div className={`mt-3 rounded-2xl p-3 ${negative ? "bg-ink text-white" : "bg-pink-soft"}`}>
-          <p className={`text-xs font-extrabold uppercase tracking-wide ${negative ? "text-white/80" : "text-pink-deep"}`}>Reste à toucher ce mois</p>
-          <p className={`h-street mt-1 text-4xl ${negative ? "text-white" : "text-pink"}`} aria-live="polite">
-            <RollingNumber text={formatEuro(sum.restCents)} />
-          </p>
-          {negative && <p className="mt-1 text-sm font-bold">⚠️ Avances supérieures à ton gain du mois.</p>}
-        </div>
-        <p className="mt-2 text-xs text-mute">
-          Taux : {formatEuro(rates.hourlyCents)}/h · prime : {formatEuro(rates.deliveryCents)} / livraison. <Link href="/reglages" className="font-bold text-pink-deep underline">Modifier</Link>
-        </p>
-      </section>
+        </section>
 
-      <div className="mb-5 grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => setSheet({ kind: "shift", date: today })} className="min-h-14 rounded-full bg-pink text-base font-extrabold text-white shadow-pop">+ Ajouter une journée</button>
-        <button type="button" onClick={() => setSheet({ kind: "advance", date: today })} className="min-h-14 rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">+ Avance</button>
+        {/* les jours du mois */}
+        <div className="min-w-0">
+          <SectionTitle>Les jours du mois</SectionTitle>
+          {days.length === 0 ? (
+            <EmptyState icon={ReceiptText} title="Aucune journée saisie ce mois-ci." text="Ajoute ta première journée avec le bouton « Ajouter une journée »." />
+          ) : (
+            <ul className="overflow-hidden rounded-card border border-hairline bg-surface">
+              {days.map((d) => (
+                <li key={d.date} className="border-b border-hairline last:border-b-0">
+                  <button type="button" onClick={() => openDay(d.date)} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2" aria-label={`Détail du ${formatDayShort(d.date)}`}>
+                    <span className="min-w-0">
+                      <span className="block text-body font-medium text-fg first-letter:uppercase">{formatDayShort(d.date)}</span>
+                      <span className="block text-small text-muted">
+                        {d.shifts.length ? `${formatHM(d.minutes)} · ${d.deliveries} livraison${d.deliveries > 1 ? "s" : ""}` : "Avance seulement"}
+                        {d.shifts.length > 1 ? ` · ${d.shifts.length} saisies` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {d.shifts.length > 0 && <span className="tnum block text-body font-medium text-fg">{formatEuro(d.earnedCents)}</span>}
+                      {d.advanceCents > 0 && <span className="tnum block text-small text-muted">avance − {formatEuro(d.advanceCents)}</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <Button variant="secondary" icon={Copy} full className="mt-4 sm:w-auto" onClick={copy}>Copier le récapitulatif du mois</Button>
+          <p className="mt-4 text-small text-subtle">Estimation indicative, ce n&apos;est pas une fiche de paie. Cotisations, majorations et heures supplémentaires ne sont pas calculées.</p>
+        </div>
       </div>
-
-      {/* les jours du mois */}
-      {days.length === 0 ? (
-        <div role="status" className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold leading-snug">Aucune journée saisie ce mois-ci.</p>
-          <p className="mt-1 text-[15px] font-medium text-mute">Appuie sur + pour ajouter ta première journée.</p>
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {days.map((d) => (
-            <li key={d.date}>
-              <button type="button" onClick={() => openDay(d.date)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-3xl bg-white p-3 text-left shadow-card" aria-label={`Détail du ${formatDayShort(d.date)}`}>
-                <span className="min-w-0">
-                  <span className="block text-[17px] font-extrabold first-letter:uppercase">{formatDayShort(d.date)}</span>
-                  <span className="block text-[13px] font-medium text-mute">
-                    {d.shifts.length ? `${formatHM(d.minutes)} · ${d.deliveries} livraison${d.deliveries > 1 ? "s" : ""}` : "Avance seulement"}
-                    {d.shifts.length > 1 ? ` · ${d.shifts.length} saisies` : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  {d.shifts.length > 0 && <span className="block text-[17px] font-extrabold tabular-nums text-pink-deep">{formatEuro(d.earnedCents)}</span>}
-                  {d.advanceCents > 0 && <span className="block text-[13px] font-bold tabular-nums text-ink">avance − {formatEuro(d.advanceCents)}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <button type="button" onClick={copy} className="mt-5 min-h-12 w-full rounded-full border-2 border-line bg-white text-base font-bold">📋 Copier le récapitulatif du mois</button>
-      <p className="mt-4 text-center text-xs text-mute">Estimation indicative, ce n&apos;est pas une fiche de paie. Cotisations, majorations et heures supplémentaires ne sont pas calculées.</p>
 
       {sheet?.kind === "day" && day && (
         <DaySheet
@@ -240,7 +233,7 @@ function Pay({ uid }: { uid: string }) {
         />
       )}
       {failed && data && (
-        <p role="alert" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{new PayError(typeof navigator !== "undefined" && !navigator.onLine).message}</p>
+        <div className="mt-4"><Alert tone="danger">{new PayError(typeof navigator !== "undefined" && !navigator.onLine).message}</Alert></div>
       )}
     </>
   );

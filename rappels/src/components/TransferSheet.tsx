@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, SheetFooter } from "@/components/Sheet";
+import { ErrorLine, Lab } from "@/components/stock/bits";
+import { Alert, Button, Input } from "@/components/ui";
 import { dateKey, formatMinutes, nextShift, parseDateKey, teamStartExt, type PlannedTask, type Team, serviceConfig } from "@/lib/service";
 import type { Colleague } from "@/lib/sharing";
 import { refreshStore, useAppState } from "@/lib/store";
@@ -59,45 +61,49 @@ export function TransferSheet({ tasks, date, team, onClose }: { tasks: PlannedTa
       );
       return;
     }
-    showToast("📤 Transmise", ok > 1 ? `${ok} tâches envoyées à ${label}. Tu seras prévenu s'il y a un refus.` : `Envoyée à ${label}. Tu seras prévenu s'il y a un refus.`);
+    showToast("Transmise", ok > 1 ? `${ok} tâches envoyées à ${label}. Tu seras prévenu s'il y a un refus.` : `Envoyée à ${label}. Tu seras prévenu s'il y a un refus.`);
     if (closeRef.current) closeRef.current();
     else onClose();
   }
 
+  const radio = (on: boolean) => `flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 transition-colors ${on ? "border-accent bg-accent-soft" : "border-hairline-strong bg-surface hover:bg-surface-2"}`;
+
   return (
     <Sheet label="Transmettre à la prochaine équipe" onClose={onClose} closeRef={closeRef}>
       <>
-        <p className="h-street text-2xl">Transmettre</p>
-        <p className="mt-1 text-[15px] font-bold leading-snug">{tasks.length > 1 ? `${tasks.length} tâches` : tasks[0]?.task.title}</p>
-        <p className="mt-0.5 text-[13px] text-mute">À {label}, {when}.</p>
+        <h2 className="text-title font-semibold text-fg">Transmettre</h2>
+        <p className="mt-1 text-body font-medium text-fg">{tasks.length > 1 ? `${tasks.length} tâches` : tasks[0]?.task.title}</p>
+        <p className="mt-0.5 text-small text-muted">À {label}, {when}.</p>
 
         <fieldset className="mt-4">
-          <legend className="mb-2 text-sm font-extrabold uppercase tracking-wide">À qui ?</legend>
+          <legend className="mb-2 text-small font-medium text-muted">À qui ?</legend>
           <div className="space-y-2">
-            <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 ${choice === "team" ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
-              <input type="radio" name="to" checked={choice === "team"} onChange={() => setChoice("team")} className="size-5 accent-pink" />
-              <span className="text-[17px] font-bold">Toute la prochaine équipe</span>
+            <label className={radio(choice === "team")}>
+              <input type="radio" name="to" checked={choice === "team"} onChange={() => setChoice("team")} className="size-5 accent-[var(--color-accent)]" />
+              <span className="text-body font-medium text-fg">Toute la prochaine équipe</span>
             </label>
-            {members === null && <p className="text-sm text-mute">Chargement…</p>}
+            {members === null && <p className="text-small text-muted">Chargement…</p>}
             {members?.map((m) => (
-              <label key={m.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 ${choice === m.id ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
-                <input type="radio" name="to" checked={choice === m.id} onChange={() => setChoice(m.id)} className="size-5 accent-pink" />
-                <span className="text-[17px] font-bold">{m.prenom}</span>
+              <label key={m.id} className={radio(choice === m.id)}>
+                <input type="radio" name="to" checked={choice === m.id} onChange={() => setChoice(m.id)} className="size-5 accent-[var(--color-accent)]" />
+                <span className="text-body font-medium text-fg">{m.prenom}</span>
               </label>
             ))}
-            {members?.length === 0 && !error && <p className="rounded-2xl bg-pink-soft p-3 text-sm font-semibold text-pink-deep">Personne n&apos;a {label} dans son planning ce jour-là.</p>}
+            {members?.length === 0 && !error && <Alert tone="warn">Personne n&apos;a {label} dans son planning ce jour-là.</Alert>}
           </div>
         </fieldset>
 
-        <label className="mt-4 block text-sm font-extrabold uppercase tracking-wide" htmlFor="transfer-msg">Message <span className="font-medium normal-case text-mute">(facultatif)</span></label>
-        <input id="transfer-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} placeholder="Un petit mot pour la suite" className="mt-2 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
+        <Lab htmlFor="transfer-msg">Message <span className="text-subtle">(facultatif)</span></Lab>
+        <Input id="transfer-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} placeholder="Un petit mot pour la suite" />
 
-        {error && <p role="alert" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
+        <ErrorLine text={error} />
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => closeRef.current?.()} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
-          <button type="button" disabled={busy || members === null} onClick={send} className="min-h-12 rounded-full bg-pink font-extrabold text-white shadow-pop disabled:opacity-50">{busy ? "Envoi…" : "Transmettre"}</button>
-        </div>
+        <SheetFooter>
+          <div className="grid grid-cols-2 gap-3">
+            <Button variant="secondary" onClick={() => closeRef.current?.()}>Annuler</Button>
+            <Button variant="primary" disabled={busy || members === null} onClick={send}>{busy ? "Envoi…" : "Transmettre"}</Button>
+          </div>
+        </SheetFooter>
       </>
     </Sheet>
   );
