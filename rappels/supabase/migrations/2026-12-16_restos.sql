@@ -13,7 +13,7 @@ alter table public.restaurants add column if not exists supprime_le timestamptz;
 
 -- Un resto supprimé ou suspendu est toujours inactif ; le resto par défaut (#hb) ne va jamais à la corbeille.
 create or replace function public.restaurants_etat() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   if new.supprime_le is not null then
     if new.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
@@ -28,7 +28,7 @@ create trigger restaurants_etat before insert or update on public.restaurants
   for each row execute function public.restaurants_etat();
 
 create or replace function public.restaurants_pas_hb() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   if old.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
   return old;
