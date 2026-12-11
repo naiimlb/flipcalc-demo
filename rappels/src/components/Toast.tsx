@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
-import { hideToast, useToast } from "@/lib/toast";
+import { hideToast, stripEmoji, useToast } from "@/lib/toast";
 import { NotificationCard } from "./NotificationCard";
 
 /**
@@ -41,7 +41,7 @@ export function Toast() {
         aria-label="Fermer le message"
         className={`${toast.leaving ? "toast-out" : "toast-in"} pointer-events-auto block w-full text-left`}
       >
-        <NotificationCard title={toast.title} body={toast.body} />
+        <NotificationCard title={stripEmoji(toast.title)} body={stripEmoji(toast.body)} />
       </button>
     </div>
   );

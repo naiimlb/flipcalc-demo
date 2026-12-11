@@ -56,7 +56,7 @@ Tout est dans [`src/lib/service.ts`](src/lib/service.ts) (testé dans `tests/ser
 
 ## Logo
 
-Dépose ton fichier dans `public/logo.png` : il remplace automatiquement le placeholder « #HB » dans les en-têtes. Les icônes de l'app (écran d'accueil iPhone) sont dans `public/icons/` ; régénère-les depuis le vrai logo en adaptant `scripts/generate-icons.mjs` (`npm run icons`, nécessite Playwright).
+Chaque resto a son logo et sa couleur d'accent (écran Administration). Les icônes de l'app installée et des notifications sont générées par resto (`/r/[slug]/icon/…`) ; sans resto, `public/icons/neutral/` sert d'icône neutre. Voir `docs/DESIGN.md` pour le design.
 
 ## PWA
 

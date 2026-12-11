@@ -25,7 +25,7 @@
 }
 
 @theme static {
-  /* accent : valeurs par défaut (rose #hb), remplacées au démarrage par la fiche du resto */
+  /* accent : valeurs par défaut (gris-bleu neutre), remplacées au démarrage par la fiche du resto */
   --color-accent: #4b5d78;
   --color-on-accent: #ffffff;
   --color-accent-ink-dark: #7d8b9e;
@@ -54,20 +54,9 @@
 
   /* ombres : aucune, sauf fenêtres et menus flottants */
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.35);
-
-  /* ----- anciens noms (écrans pas encore refaits) : conservés tels quels, retirés à la dernière étape ----- */
-  --color-pink: #4b5d78;
-  --color-pink-deep: #3b495e;
-  --color-pink-soft: #e9ecef;
-  --color-ink: #141414;
-  --color-mute: #62626b;
-  --color-line: #edeff2;
-  --color-canvas: #fafafb;
-  --shadow-card: 0 1px 0 var(--hairline);
-  --shadow-pop: none;
 }
 
-/* Thème sombre (défaut du système) et clair. L'attribut data-theme est posé avant le premier affichage (src/lib/theme.ts). */
+/* Thème sombre (défaut de l'app) et clair. L'attribut data-theme est posé avant le premier affichage (src/lib/theme.ts). */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -131,14 +120,6 @@ body {
 }
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
-}
-
-/* Anciens gros titres (écrans pas encore refaits) */
-.h-street {
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: -0.02em;
-  line-height: 0.95;
 }
 
 button,

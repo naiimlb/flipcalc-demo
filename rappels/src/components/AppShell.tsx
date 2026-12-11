@@ -16,6 +16,7 @@ import { ServiceWorkerRegistration } from "./ServiceWorker";
 import { Sidebar } from "./Sidebar";
 import { ShortcutsHelp, useGlobalShortcuts } from "./Shortcuts";
 import { Skeleton } from "./Skeleton";
+import { Button } from "./ui";
 import { SplashController } from "./SplashController";
 import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
@@ -93,19 +94,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     content = (
       <div className="pt-6 text-center">
         <div className="mb-4 flex justify-center"><Logo height={56} /></div>
-        <p className="text-xl font-extrabold">App pas encore reliée à Supabase</p>
-        <p className="mt-2 text-sm text-mute">Il manque NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY (voir docs/COMPTES.md).</p>
+        <p className="text-title font-semibold">App pas encore reliée à Supabase</p>
+        <p className="mt-2 text-small text-muted">Il manque NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY (voir docs/COMPTES.md).</p>
       </div>
     );
   } else if (auth.status === "error") {
     content = (
       <div className="pt-6 text-center">
         <div className="mb-4 flex justify-center"><Logo height={56} /></div>
-        <p className="text-xl font-extrabold">Oups 😬</p>
-        <p className="mt-2 text-sm text-mute">{auth.message}</p>
-        <button type="button" onClick={retryAuth} className="mt-5 min-h-14 rounded-full bg-pink px-8 text-lg font-extrabold text-white shadow-pop">
-          Réessayer
-        </button>
+        <p className="text-title font-semibold">Oups, ça n&apos;a pas marché</p>
+        <p className="mt-2 text-small text-muted">{auth.message}</p>
+        <Button variant="primary" className="mt-5 px-8" onClick={retryAuth}>Réessayer</Button>
       </div>
     );
   } else if (auth.status === "loading" || toLogin || leavePublic || toSuper || awayFromSuper) {
@@ -117,10 +116,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     content = (
       <div className="pt-4">
         <div className="mb-4 flex justify-center"><Logo height={56} /></div>
-        <h1 className="h-street text-center text-3xl">Bienvenue {auth.profile.prenom} 👋</h1>
-        <p className="mb-5 mt-2 text-center text-[15px] font-medium text-mute">Tu n&apos;es rattaché à aucun restaurant. Entre le code d&apos;invitation donné par ton responsable.</p>
+        <h1 className="text-center text-title font-semibold">Bienvenue {auth.profile.prenom}</h1>
+        <p className="mb-5 mt-2 text-center text-body text-muted">Tu n&apos;es rattaché à aucun restaurant. Entre le code d&apos;invitation donné par ton responsable.</p>
         <JoinResto />
-        <button type="button" onClick={() => void signOut()} className="mt-6 min-h-11 w-full text-sm font-bold text-mute underline">Me déconnecter (pas le bon compte ?)</button>
+        <Button variant="ghost" full className="mt-6" onClick={() => void signOut()}>Me déconnecter (pas le bon compte ?)</Button>
       </div>
     );
   }

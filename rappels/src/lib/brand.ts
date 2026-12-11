@@ -120,9 +120,8 @@ export function parseBrand(row: BrandRow): Brand {
 
 // ----- application dans la page -----
 export function brandCssVars(b: Brand): Record<string, string> {
-  const c = b.colors;
   const a = accentOf(b);
-  return { "--color-accent": a.fill, "--color-on-accent": a.on, "--color-accent-ink-dark": a.inkDark, "--color-accent-ink-light": a.inkLight, "--color-pink": c.primary, "--color-pink-deep": c.primaryDeep, "--color-pink-soft": c.primarySoft, "--color-ink": c.ink, "--color-mute": c.mute, "--color-line": c.line, "--color-canvas": c.canvas };
+  return { "--color-accent": a.fill, "--color-on-accent": a.on, "--color-accent-ink-dark": a.inkDark, "--color-accent-ink-light": a.inkLight };
 }
 /** Taille du sigle dans l'écran de démarrage : un sigle court est plus grand. */
 export const splashSigleSize = (sigle: string) => (sigle.length <= 2 ? 44 : sigle.length === 3 ? 38 : 26);

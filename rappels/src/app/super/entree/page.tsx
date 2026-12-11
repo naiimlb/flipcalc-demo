@@ -32,7 +32,7 @@ export default function SuperEntryPage() {
   if (auth.status === "signedIn" && auth.profile.superAdmin !== true) {
     return (
       <AuthShell title="Super admin" neutral={false}>
-        <p className="text-[15px] font-medium text-mute">Tu es connecté sur un compte de resto. Déconnecte-toi d&apos;abord.</p>
+        <p className="text-body text-muted">Tu es connecté sur un compte de resto. Déconnecte-toi d&apos;abord.</p>
         <button type="button" onClick={() => void signOut()} className={`${primaryBtn} mt-6`}>Me déconnecter</button>
       </AuthShell>
     );
@@ -41,7 +41,7 @@ export default function SuperEntryPage() {
   return (
     <AuthShell title="Super admin" hint="Accès réservé." neutral={false}>
       <form onSubmit={submit} noValidate className="space-y-3">
-        <label htmlFor="admin-code" className="block text-sm font-semibold text-mute">Code d&apos;accès</label>
+        <label htmlFor="admin-code" className="block text-small font-medium text-muted">Code d&apos;accès</label>
         <input
           id="admin-code"
           type="password"

@@ -33,7 +33,7 @@ export function RollingNumber({ text }: { text: string }) {
 }
 
 /**
- * Bref surlignage rose quand `value` change (pas au premier affichage). À poser dans un parent « relative » :
+ * Bref surlignage d'accent quand `value` change (pas au premier affichage). À poser dans un parent « relative » :
  * le voile s'efface tout seul et ne bloque pas les touches.
  */
 export function FlashOnChange({ value }: { value: string | number }) {
@@ -43,5 +43,5 @@ export function FlashOnChange({ value }: { value: string | number }) {
     setPrev(value);
     setN(n + 1);
   }
-  return n > 0 ? <span key={n} aria-hidden className="veil absolute -inset-x-1 inset-y-0.5 rounded-xl bg-pink-soft" /> : null;
+  return n > 0 ? <span key={n} aria-hidden className="veil absolute -inset-x-1 inset-y-0.5 rounded-control bg-accent-soft" /> : null;
 }

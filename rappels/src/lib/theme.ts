@@ -6,7 +6,7 @@ export type Theme = "dark" | "light";
 
 export const THEME_KEY = "hb-theme";
 /** Thème des appareils qui n'ont encore rien choisi. */
-export const DEFAULT_THEME_PREF: ThemePref = "light";
+export const DEFAULT_THEME_PREF: ThemePref = "dark";
 /** Couleur de la barre du navigateur (meta theme-color) selon le thème : le fond de page. */
 export const THEME_BG: Record<Theme, string> = { dark: "#101113", light: "#f7f7f8" };
 

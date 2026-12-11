@@ -9,6 +9,9 @@ export const TOAST_MS = 4_500;
 /** Durée de la sortie douce (doit rester ≥ --dur-fast dans globals.css). */
 const LEAVE_MS = 180;
 
+/** L'interface n'a pas d'emoji : les messages gardent leur texte d'origine (testé, partagé avec les notifications), l'affichage les retire. */
+export const stripEmoji = (t: string): string => t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, "").trim();
+
 let current: ToastData | null = null;
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;

@@ -58,8 +58,8 @@ self.addEventListener("push", (event) => {
       requireInteraction: true, // reste affichée jusqu'à ce qu'on la touche (là où c'est géré)
       timestamp: Date.now(),
       // Icône du resto concerné (adresse de l'app uniquement : jamais un autre site).
-      icon: appPath(data.icon, "/icons/icon-192.png"),
-      badge: appPath(data.badge, "/icons/favicon-32.png"),
+      icon: appPath(data.icon, "/icons/neutral/icon-192.png"),
+      badge: appPath(data.badge, "/icons/neutral/favicon-32.png"),
       data: { url: data.url || "/" },
     }),
   );

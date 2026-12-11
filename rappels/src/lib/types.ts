@@ -167,17 +167,3 @@ export type AppState = {
   categories: string[];
 };
 
-const KNOWN_EMOJI: Record<string, string> = {
-  Caisse: "💶",
-  Salle: "🪑",
-  Stock: "📦",
-  Hygiène: "🧼",
-  Cuisine: "🍳",
-  Bar: "🍹",
-  Livraison: "🛵",
-  Plonge: "🫧",
-  Accueil: "👋",
-  Autre: "⭐",
-};
-/** Pictogramme d'une catégorie (une catégorie propre à un resto, inconnue ici, a une étiquette). */
-export const categoryEmoji = (c: string): string => KNOWN_EMOJI[c] ?? "🏷️";

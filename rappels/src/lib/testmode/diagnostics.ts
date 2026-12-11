@@ -27,7 +27,7 @@ export function plannerLevel(lastRunAt: string | null, nowMs: number): { level: 
   return { level: "ko", detail: `Dernier passage à ${when} (${age}) : le planificateur ne tourne plus.` };
 }
 
-/** Écart d'horloge téléphone ↔ serveur : vert < 5 s, orange < 60 s, rouge au-delà. */
+/** Écart d'horloge téléphone et serveur : vert < 5 s, orange < 60 s, rouge au-delà. */
 export function clockLevel(offsetMs: number): { level: Level; detail: string } {
   const s = Math.abs(Math.round(offsetMs / 1000));
   const dir = offsetMs > 0 ? "en retard" : "en avance";

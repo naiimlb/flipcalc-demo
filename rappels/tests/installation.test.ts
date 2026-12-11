@@ -137,7 +137,7 @@ describe("service worker : icône de la notification", () => {
     expect([o.icon, o.badge]).toEqual(["/r/chez-lea/icon/192", "/r/chez-lea/icon/32"]);
   });
   it("sans icône, ou avec une adresse étrangère : icône par défaut", () => {
-    expect(shown({ title: "T" }).icon).toBe("/icons/icon-192.png");
-    expect(shown({ title: "T", icon: "https://evil.example/x.png", badge: "/r/../x" })).toMatchObject({ icon: "/icons/icon-192.png", badge: "/icons/favicon-32.png" });
+    expect(shown({ title: "T" }).icon).toBe("/icons/neutral/icon-192.png");
+    expect(shown({ title: "T", icon: "https://evil.example/x.png", badge: "/r/../x" })).toMatchObject({ icon: "/icons/neutral/icon-192.png", badge: "/icons/neutral/favicon-32.png" });
   });
 });

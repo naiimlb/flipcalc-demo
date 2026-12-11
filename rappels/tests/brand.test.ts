@@ -12,7 +12,7 @@ describe("marque de #hb : exactement les couleurs et le nom d'avant", () => {
   it("la fiche #hb redonne la palette rose et blanc, sans aucune retouche", () => {
     const b = parseBrand(HB_ROW);
     expect(b).toEqual({ slug: "hb", nom: "Hashtag Bangers", sigle: "#HB", logoUrl: null, colors: HB_COLORS });
-    expect(brandCssVars(b)).toEqual({ "--color-accent": "#e21b61", "--color-on-accent": "#ffffff", "--color-accent-ink-dark": "#ff317a", "--color-accent-ink-light": "#c71956", "--color-pink": "#ff1f6e", "--color-pink-deep": "#c80a4e", "--color-pink-soft": "#ffe3ee", "--color-ink": "#141414", "--color-mute": "#62626b", "--color-line": "#f0dde5", "--color-canvas": "#fff8fb" });
+    expect(brandCssVars(b)).toEqual({ "--color-accent": "#e21b61", "--color-on-accent": "#ffffff", "--color-accent-ink-dark": "#ff317a", "--color-accent-ink-light": "#c71956" });
   });
 });
 
@@ -69,10 +69,10 @@ describe("mémoire du téléphone", () => {
   });
   it("le script de démarrage n'accepte que des couleurs hexadécimales", () => {
     const vars: Record<string, string> = {};
-    const store = { getItem: () => JSON.stringify({ v: 1, brand: { nom: "X" }, vars: { "--color-pink": "#112233", "--color-evil": "red;background:url(x)", "--other": "#112233", "--color-line": "expression(1)" } }) };
+    const store = { getItem: () => JSON.stringify({ v: 1, brand: { nom: "X" }, vars: { "--color-accent": "#112233", "--color-evil": "red;background:url(x)", "--other": "#112233", "--color-on-accent": "expression(1)" } }) };
     const style = { setProperty: (k: string, v: string) => void (vars[k] = v) };
     new Function("localStorage", "document", "window", BRAND_GATE_SCRIPT)(store, { documentElement: { style } }, {});
-    expect(vars).toEqual({ "--color-pink": "#112233" });
+    expect(vars).toEqual({ "--color-accent": "#112233" });
   });
 });
 
