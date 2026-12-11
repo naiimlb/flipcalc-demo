@@ -17,7 +17,9 @@ import { SyncIndicator } from "./SyncIndicator";
 import { TabBar } from "./TabBar";
 import { Toast } from "./Toast";
 
-const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r"];
+// /super/entree : l'entrée du super admin, séparée de la connexion des restos (aucun lien vers elle dans l'app).
+const SUPER_ENTRY = "/super/entree";
+const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r", SUPER_ENTRY];
 
 /** Protège toutes les pages : sans connexion, redirection vers l'écran de connexion. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -29,17 +31,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const signedIn = auth.status === "signedIn";
   // Un lien de réinitialisation ouvre une session : on laisse la page /reinitialiser s'afficher.
-  const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser" && !pathname.startsWith("/r/"); // la page d'installation d'un resto reste visible
+  const onSuperEntry = pathname === SUPER_ENTRY;
+  const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser" && !pathname.startsWith("/r/") && !onSuperEntry; // la page d'installation d'un resto reste visible
   const toLogin = auth.status === "signedOut" && !isPublic;
   // Super admin : toujours dans son espace (/super), jamais dans l'app d'un resto. Tout autre compte n'a rien à faire dans /super.
   const isSuper = signedIn && auth.profile.superAdmin === true;
   const inSuper = pathname === "/super" || pathname.startsWith("/super/");
-  const toSuper = isSuper && !inSuper;
-  const awayFromSuper = signedIn && !isSuper && inSuper;
+  const toSuper = isSuper && (!inSuper || onSuperEntry);
+  const awayFromSuper = signedIn && !isSuper && inSuper && !onSuperEntry; // un compte de resto sur l'entrée voit un message, pas une redirection
 
   useEffect(() => {
     // Lien ouvert sans être connecté (ex. notification) : connexion, puis retour exactement sur la bonne page.
-    if (toLogin) router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
+    // Espace super admin sans session : son entrée à lui, jamais la connexion d'un resto.
+    if (toLogin && inSuper) router.replace(SUPER_ENTRY);
+    else if (toLogin) router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
     else if (toSuper) router.replace("/super");
     else if (awayFromSuper) router.replace("/");
     else if (leavePublic) {
@@ -47,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       const code = pathname === "/inscription" ? new URLSearchParams(window.location.search).get("code") : null;
       router.replace(code ? `/rejoindre?code=${encodeURIComponent(code)}` : (nextFromSearch(window.location.search) ?? "/"));
     }
-  }, [toLogin, toSuper, awayFromSuper, leavePublic, router, pathname]);
+  }, [toLogin, toSuper, awayFromSuper, leavePublic, inSuper, router, pathname]);
 
   // Le service worker nous dit où aller quand on touche une notification alors que l'app est déjà ouverte.
   useEffect(() => {

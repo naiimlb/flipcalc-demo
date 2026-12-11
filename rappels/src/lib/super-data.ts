@@ -20,7 +20,6 @@ export type JournalLine = { id: number; at: string; action: string; restaurantId
 
 function fail(e: { message?: string; code?: string }): never {
   const m = e.message ?? "";
-  if (/par défaut/.test(m)) throw new Error("#hb ne peut pas être supprimé.");
   if (e.code === "42501") throw new Error("Session terminée. Reconnecte-toi.");
   if (e.code === "22023") throw new Error(m.charAt(0).toUpperCase() + m.slice(1).replace(/\.?$/, "."));
   if (!e.code && /failed to fetch|load failed|network/i.test(m)) throw new Error("Pas de réseau : réessaie dans un instant.");
@@ -51,7 +50,6 @@ export type SuperResto = {
   sigle: string;
   brand: Brand;
   statut: RestoStatut;
-  parDefaut: boolean;
   nbMembres: number;
   nbResponsables: number;
   createdAt: string;
@@ -60,10 +58,10 @@ export type SuperResto = {
   joursCorbeille: number | null;
 };
 export async function fetchRestos(): Promise<SuperResto[]> {
-  type R = { id: string; slug: string; nom: string; sigle: string; couleurs: unknown; logo_url: string | null; statut: RestoStatut; par_defaut: boolean; nb_membres: number; nb_responsables: number; created_at: string; suspendu_le: string | null; supprime_le: string | null; jours_corbeille: number | null };
+  type R = { id: string; slug: string; nom: string; sigle: string; couleurs: unknown; logo_url: string | null; statut: RestoStatut; nb_membres: number; nb_responsables: number; created_at: string; suspendu_le: string | null; supprime_le: string | null; jours_corbeille: number | null };
   return ((await rpc<R[]>("super_restos_list")) ?? []).map((r) => ({
     id: r.id, slug: r.slug, nom: r.nom, sigle: r.sigle, brand: parseBrand({ slug: r.slug, nom: r.nom, sigle: r.sigle, logo_url: r.logo_url, couleurs: r.couleurs }),
-    statut: r.statut, parDefaut: r.par_defaut, nbMembres: Number(r.nb_membres), nbResponsables: Number(r.nb_responsables), createdAt: r.created_at,
+    statut: r.statut, nbMembres: Number(r.nb_membres), nbResponsables: Number(r.nb_responsables), createdAt: r.created_at,
     suspenduLe: r.suspendu_le, supprimeLe: r.supprime_le, joursCorbeille: r.jours_corbeille,
   }));
 }

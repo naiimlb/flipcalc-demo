@@ -8,6 +8,10 @@ import { getSupabase } from "./supabase";
 /** Marque lue par le serveur (resto par défaut) : sert au premier affichage, avant que la personne soit connectée. */
 export const BrandContext = createContext<Brand>(FALLBACK_BRAND);
 
+/** Marque imposée à tout un espace (super admin) : prime sur celle mémorisée sur le téléphone. */
+const ForcedBrandContext = createContext<Brand | null>(null);
+export const ForcedBrand = ForcedBrandContext.Provider;
+
 let live: Brand | null = null; // marque du resto ACTIF de la personne (ou dernière connue sur ce téléphone)
 let cacheRead = false;
 const listeners = new Set<() => void>();
@@ -27,8 +31,9 @@ function snapshot(): Brand | null {
 /** La marque à afficher : celle du resto actif si on la connaît, sinon celle du resto par défaut lue par le serveur. */
 export function useBrand(): Brand {
   const initial = useContext(BrandContext);
+  const forced = useContext(ForcedBrandContext);
   const mine = useSyncExternalStore(subscribe, snapshot, () => null);
-  return mine ?? initial;
+  return forced ?? mine ?? initial;
 }
 
 /** Applique une marque : couleurs de toute l'app, mémoire du téléphone, écrans abonnés. */

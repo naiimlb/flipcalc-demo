@@ -1,4 +1,4 @@
-// Super admin (étape 13), sur le vrai schéma SQL : créer, suspendre, supprimer (corbeille), restaurer et purger un resto ; #hb protégé ;
+// Super admin (étape 13), sur le vrai schéma SQL : créer, suspendre, supprimer (corbeille), restaurer et purger un resto ; #hb comme n'importe quel resto ;
 // un resto éteint ne donne plus aucun accès ni rappel ; chaque action est au journal.
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
@@ -126,8 +126,8 @@ describe("liste des restos", () => {
     const l = (await sup("select public.super_restos_list() as l")).rows[0]!.l as Record<string, unknown>[];
     expect(l.map((r) => r.slug)).toEqual(["hb", "le-b"]);
     const b = l.find((r) => r.slug === "le-b")!;
-    expect(b).toMatchObject({ statut: "actif", nb_membres: 2, nb_responsables: 1, par_defaut: false });
-    expect(Object.keys(b).sort()).toEqual(["actif", "couleurs", "created_at", "id", "jours_corbeille", "logo_url", "nb_membres", "nb_responsables", "nom", "par_defaut", "sigle", "slug", "statut", "supprime_le", "suspendu_le"]);
+    expect(b).toMatchObject({ statut: "actif", nb_membres: 2, nb_responsables: 1 });
+    expect(Object.keys(b).sort()).toEqual(["actif", "couleurs", "created_at", "id", "jours_corbeille", "logo_url", "nb_membres", "nb_responsables", "nom", "sigle", "slug", "statut", "supprime_le", "suspendu_le"]);
   });
   it("création : code d'invitation, adresse réservée refusée, une seule trace au journal", async () => {
     expect((await fails(() => sup("select public.super_resto_creer('S', 'super', 'S', null)")))?.message).toMatch(/réservée/);
@@ -190,12 +190,21 @@ describe("suspendre un resto", () => {
 });
 
 describe("corbeille, restauration, purge", () => {
-  it("#hb ne peut être ni supprimé ni purgé, même à la main", async () => {
-    expect((await fails(() => sup("select public.super_resto_supprimer($1)", [ids.hb])))?.message).toMatch(/par défaut/);
-    expect((await fails(() => sup("select public.super_resto_purger($1, 'Hashtag Bangers')", [ids.hb])))?.message).toMatch(/par défaut/);
-    expect((await fails(() => q("delete from public.restaurants where id = $1", [ids.hb])))?.message).toMatch(/par défaut/);
-    expect((await fails(() => q("update public.restaurants set supprime_le = now() where id = $1", [ids.hb])))?.message).toMatch(/par défaut/);
-    expect((await one("select count(*)::int as n from public.tasks where restaurant_id = $1", [ids.hb])).n).toBe(1);
+  it("#hb est un resto comme les autres : corbeille, restauration, plus aucun accès entre-temps, rien d'effacé", async () => {
+    const hbTasks = (await one("select count(*)::int as n from public.tasks where restaurant_id = $1", [ids.hb])).n;
+    await sup("select public.super_resto_supprimer($1)", [ids.hb]);
+    expect((await statut(ids.hb)).statut).toBe("corbeille");
+    expect((await call(ids.lea, null, "select public.current_resto() as r")).rows[0]!.r).toBeNull();
+    // Sans resto par défaut actif : aucune marque publique, et une inscription libre ne rattache personne.
+    expect((await one("select public.brand_public(null) as b")).b).toBeNull();
+    const nouveau = (await one("insert into auth.users (email, raw_user_meta_data) values ('nouveau@x.fr', '{\"prenom\":\"Nou\"}') returning id")).id as string;
+    expect((await one("select count(*)::int as n from public.membres where user_id = $1", [nouveau])).n).toBe(0);
+    await q("delete from auth.users where id = $1", [nouveau]);
+    await sup("select public.super_resto_restaurer($1)", [ids.hb]);
+    expect((await statut(ids.hb)).statut).toBe("actif");
+    expect((await call(ids.lea, null, "select public.current_resto() as r")).rows[0]!.r).toBe(ids.hb);
+    expect((await one("select count(*)::int as n from public.tasks where restaurant_id = $1", [ids.hb])).n).toBe(hbTasks);
+    expect((await one("select (public.brand_public(null)) ->> 'slug' as s")).s).toBe("hb");
   });
   it("supprimer = corbeille : plus aucun accès, rien de détruit, on compte les jours", async () => {
     await sup("select public.super_resto_supprimer($1)", [R.b]);

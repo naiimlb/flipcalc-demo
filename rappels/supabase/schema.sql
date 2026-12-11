@@ -5052,7 +5052,7 @@ grant execute on function public.is_super_admin(), public.is_super_account(), pu
 -- =============================================================================
 --  SUPER ADMIN, ÉTAPE 13 : gérer les restos (créer, suspendre, supprimer vers la corbeille, restaurer, purger)
 --  - un resto suspendu ou à la corbeille est « éteint » : ses membres ne voient plus rien et ne reçoivent plus de rappels ;
---  - #hb (resto par défaut) ne peut jamais être supprimé ni purgé ;
+--  - #hb n'est pas un resto « à part » pour le super admin : même suspension, même corbeille, même purge que les autres ;
 --  - rien n'est détruit sans passer par la corbeille, puis une purge où l'on recopie le nom du resto ;
 --  - chaque action est au journal du super admin ; toute écriture du super admin dans un resto aussi (colonnes seulement, jamais les valeurs).
 --  Rejouable sans danger.
@@ -5062,14 +5062,11 @@ grant execute on function public.is_super_admin(), public.is_super_account(), pu
 alter table public.restaurants add column if not exists suspendu_le timestamptz;
 alter table public.restaurants add column if not exists supprime_le timestamptz;
 
--- Un resto supprimé ou suspendu est toujours inactif ; le resto par défaut (#hb) ne va jamais à la corbeille.
+-- Un resto supprimé ou suspendu est toujours inactif (#hb comme les autres : le super admin n'a aucun resto « à part »).
 create or replace function public.restaurants_etat() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.supprime_le is not null then
-    if new.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
-    new.actif := false;
-  end if;
+  if new.supprime_le is not null then new.actif := false; end if;
   if new.suspendu_le is not null then new.actif := false; end if;
   return new;
 end;
@@ -5078,16 +5075,9 @@ drop trigger if exists restaurants_etat on public.restaurants;
 create trigger restaurants_etat before insert or update on public.restaurants
   for each row execute function public.restaurants_etat();
 
-create or replace function public.restaurants_pas_hb() returns trigger
-language plpgsql set search_path = '' as $$
-begin
-  if old.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
-  return old;
-end;
-$$;
+-- (plus de protection particulière pour #hb : les restos sont tous traités pareil par le super admin)
 drop trigger if exists restaurants_pas_hb on public.restaurants;
-create trigger restaurants_pas_hb before delete on public.restaurants
-  for each row execute function public.restaurants_pas_hb();
+drop function if exists public.restaurants_pas_hb();
 
 -- ------------------------------------------- un resto éteint ne donne plus aucun accès à ses membres ---
 create or replace function public.resto_of(p_user uuid) returns uuid
@@ -5193,7 +5183,7 @@ begin
   perform public.super_assert();
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', r.id, 'slug', r.slug, 'nom', r.nom, 'sigle', r.sigle, 'logo_url', r.logo_url, 'couleurs', r.couleurs,
-      'actif', r.actif, 'par_defaut', r.par_defaut, 'created_at', r.created_at, 'suspendu_le', r.suspendu_le, 'supprime_le', r.supprime_le,
+      'actif', r.actif, 'created_at', r.created_at, 'suspendu_le', r.suspendu_le, 'supprime_le', r.supprime_le,
       'statut', case when r.supprime_le is not null then 'corbeille' when r.actif then 'actif' else 'suspendu' end,
       'jours_corbeille', case when r.supprime_le is not null then floor(extract(epoch from now() - r.supprime_le) / 86400)::int end,
       'nb_membres', (select count(*) from public.membres m where m.restaurant_id = r.id and m.actif),
@@ -5241,7 +5231,6 @@ begin
   perform public.super_assert();
   select * into r from public.restaurants where id = p_resto for update;
   if not found then raise exception 'resto introuvable' using errcode = '22023'; end if;
-  if r.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
   if r.supprime_le is not null then raise exception 'déjà à la corbeille' using errcode = '22023'; end if;
   perform set_config('hb.sans_audit', '1', true);
   update public.restaurants set supprime_le = now(), actif = false where id = p_resto;
@@ -5273,7 +5262,6 @@ begin
   perform public.super_assert();
   select * into r from public.restaurants where id = p_resto for update;
   if not found then raise exception 'resto introuvable' using errcode = '22023'; end if;
-  if r.par_defaut then raise exception 'le resto par défaut ne peut pas être supprimé' using errcode = '42501'; end if;
   if r.supprime_le is null then raise exception 'mets-le d''abord à la corbeille' using errcode = '22023'; end if;
   if p_confirmation is null or p_confirmation <> r.nom then raise exception 'recopie exactement le nom du resto pour confirmer' using errcode = '22023'; end if;
   select count(*) into v_membres from public.membres where restaurant_id = p_resto;
@@ -5286,7 +5274,7 @@ end;
 $$;
 
 -- ------------------------------------------------------------------------------ droits ---
-revoke all on function public.restaurants_etat(), public.restaurants_pas_hb(), public.super_audit(), public.resto_statut(),
+revoke all on function public.restaurants_etat(), public.super_audit(), public.resto_statut(),
   public.super_restos_list(), public.super_resto_creer(text, text, text, text), public.super_resto_suspendre(uuid, boolean),
   public.super_resto_supprimer(uuid), public.super_resto_restaurer(uuid), public.super_resto_purger(uuid, text) from public, anon, authenticated;
 grant execute on function public.resto_statut(), public.super_restos_list(), public.super_resto_creer(text, text, text, text),

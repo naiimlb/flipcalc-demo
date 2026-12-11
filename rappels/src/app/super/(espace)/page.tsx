@@ -39,7 +39,7 @@ export default function SuperPage() {
       <div className="pt-6 text-center">
         <p className="text-xl font-extrabold">Session terminée</p>
         <p className="mt-2 text-sm text-mute">{error}</p>
-        <button type="button" onClick={() => reloadTo("/connexion")} className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour à la connexion</button>
+        <button type="button" onClick={() => reloadTo("/super/entree")} className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour à l’entrée</button>
       </div>
     );
   }

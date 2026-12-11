@@ -10,6 +10,10 @@ export const DEFAULT_COLORS: BrandColors = { primary: "#ff1f6e", primaryDeep: "#
 /** Marque neutre : seulement si le resto est introuvable (hors ligne au tout premier lancement, base pas encore prête). */
 export const FALLBACK_BRAND: Brand = { slug: null, nom: "Rappels", sigle: "#", logoUrl: null, colors: DEFAULT_COLORS };
 
+/** En-tête posé par le proxy sur toutes les pages de l'espace super admin (jamais sur celles d'un resto). */
+export const SPACE_HEADER = "x-hb-space";
+export const SUPER_SPACE = "super";
+
 const HEX = /^#[0-9a-f]{6}$/i;
 const isHex = (v: unknown): v is string => typeof v === "string" && HEX.test(v);
 
@@ -97,3 +101,14 @@ export function readBrand(raw: string | null): Brand | null {
 export const BRAND_GATE_SCRIPT = `(function(){try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(BRAND_CACHE_KEY)})||"null");if(!c||c.v!==1)return;var s=document.documentElement.style,v=c.vars;for(var k in v){if(/^--color-[a-z-]+$/.test(k)&&/^#[0-9a-fA-F]{6}$/.test(v[k]))s.setProperty(k,v[k]);}window.__hbBrand=c.brand;}catch(e){}})();`;
 /** Script posé juste après l'écran de démarrage : son nom et son sigle suivent la dernière marque connue. */
 export const SPLASH_BRAND_SCRIPT = `(function(){try{var b=window.__hbBrand;if(!b)return;var l=document.getElementById("hb-splash-logo"),n=document.getElementById("hb-splash-name");if(l){l.textContent=b.sigle;l.style.fontSize=(b.sigle.length<=2?52:b.sigle.length===3?46:32)+"px";}if(n)n.textContent=b.nom;}catch(e){}})();`;
+
+/**
+ * Identité de l'espace super admin : la sienne, indépendante de tout resto (nom, sigle, couleurs). Jamais lue en base, jamais mémorisée
+ * sur le téléphone : aucun logo, nom ni couleur d'un resto n'apparaît dans cet espace.
+ */
+export const SUPER_BRAND: Brand = parseBrand({
+  slug: null,
+  nom: "Super admin",
+  sigle: "ADMIN",
+  couleurs: { primary: "#4338ca", ink: "#15152b", mute: "#5b5b73" },
+});

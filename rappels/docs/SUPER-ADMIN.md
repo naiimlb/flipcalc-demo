@@ -65,7 +65,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 **Aucune migration nouvelle** (seule `is_super_account()` a été ajoutée à celle de l'étape 11, toujours non appliquée). **À déployer et appliquer seulement sur demande.**
 
 ### Parcours
-1. Sur `/connexion`, le bouton **Admin** ouvre un champ « Code d'accès » (type mot de passe, sans saisie automatique).
+1. Sur `/super/entree` (voir « Indépendance » plus bas ; avant, un bouton sur `/connexion`), un champ « Code d'accès » (type mot de passe, sans saisie automatique).
 2. Le code part vers **`POST /api/super/entree`** (route serveur). Le navigateur n'appelle **jamais** la base pour vérifier le code.
 3. La route refuse tout ce qui ne vient pas du même site, tout code vide ou de plus de 64 caractères, et répond « Entrée indisponible » sans détail si `SUPER_GATE_SECRET` manque.
 4. Elle appelle `super_entree(secret, code, empreinte)`. L'empreinte est `HMAC(secret, adresse IP)` : l'adresse n'est jamais gardée en clair.
@@ -76,7 +76,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 ### Espace `/super` (page minimale de l'étape 12, remplacée à l'étape 13 par le tableau de bord ci-dessous)
 - Fin de session, nombre d'essais ratés depuis la dernière visite, alerte « code trop court » (moins de 6 caractères).
 - Changement du code (ancien code demandé), 20 dernières lignes du journal en français, bouton **Sortir**.
-- **Sortir** ferme la session dans la base (`super_sortie`), efface les cookies et revient à `/connexion`.
+- **Sortir** ferme la session dans la base (`super_sortie`), efface les cookies et revient à `/super/entree`.
 
 ### Sessions courtes
 - Les cookies de session du super admin durent **8 h** (au lieu de 400 jours) : un cookie compagnon `hb-super` le dit au proxy et au navigateur. De toute façon, la base coupe les pouvoirs à l'expiration.
@@ -115,7 +115,7 @@ Migration `supabase/migrations/2026-12-16_restos.sql` (aussi dans `schema.sql`).
 | **Supprimer définitivement** | seulement depuis la corbeille, en **recopiant le nom exact** du resto | non |
 | **Régler** | mêmes cartes que le responsable (identité, logo, couleurs, horaires, règles, catégories, stock, équipe) | oui |
 
-- **#hb est protégé** : il ne peut être ni mis à la corbeille ni purgé (la fonction refuse, et un déclencheur de la base refuse même un `delete` direct). Il peut être suspendu (l'écran prévient que toute l'équipe sera bloquée).
+- **#hb n'a plus de statut spécial** (voir « Indépendance ») : suspension, corbeille, restauration et purge fonctionnent comme pour tout resto, avec les mêmes confirmations.
 - Aucune purge automatique : un resto reste à la corbeille jusqu'à ce que tu le supprimes toi-même (l'écran affiche « depuis N jours »).
 - Une purge efface le resto et tout ce qui lui appartient (tâches, missions, stock, équipe, codes, réglages). **Les comptes des personnes restent** (elles n'ont simplement plus de resto). Les fichiers de logo du resto restent dans le stockage (sans gravité, ~quelques Ko).
 - Une adresse (`/r/…`) est réservée à vie tant que le resto existe, corbeille comprise ; « super » devient une adresse réservée.
@@ -136,10 +136,38 @@ Migration `supabase/migrations/2026-12-16_restos.sql` (aussi dans `schema.sql`).
 - Barre commune : Accueil · Restos · Sécurité · Sortir.
 
 ### Preuves
-- `tests/super-restos.test.ts` (20, vrai `schema.sql`) : tout est refusé aux visiteurs, employés, responsables, à l'ancien administrateur de la plateforme et à un compte super sans session valable ; liste = chiffres seulement ; suspension → plus de lecture ni d'écriture, plus de tâches ni missions pour le planificateur, codes d'invitation refusés, marque publique absente, `resto_statut`, réactivation sans perte ; #hb inattaquable (fonction, `delete`, `update`) ; corbeille, restauration, purge (refusée hors corbeille, mauvais nom, nom approximatif) ; la purge laisse #hb, les comptes et la trace ; journal complet, sans doublon, sans valeurs, et qui ne se modifie pas.
-- Navigateur (Supabase simulé, 34 contrôles) : accueil, liste, #hb protégé, confirmations (annuler n'envoie rien), suspendre/réactiver/corbeille/restaurer, purge bloquée sans le nom exact, création avec adresse déjà prise, code responsable, réglages d'un resto, écran « resto suspendu » côté membre. + les 34 contrôles de l'entrée Admin.
+- `tests/super-restos.test.ts` (20, vrai `schema.sql`) : tout est refusé aux visiteurs, employés, responsables, à l'ancien administrateur de la plateforme et à un compte super sans session valable ; liste = chiffres seulement ; suspension → plus de lecture ni d'écriture, plus de tâches ni missions pour le planificateur, codes d'invitation refusés, marque publique absente, `resto_statut`, réactivation sans perte ; #hb traité comme les autres (corbeille puis restauration sans rien perdre) ; corbeille, restauration, purge (refusée hors corbeille, mauvais nom, nom approximatif) ; la purge laisse #hb, les comptes et la trace ; journal complet, sans doublon, sans valeurs, et qui ne se modifie pas.
+- Navigateur (Supabase simulé, 34 contrôles) : accueil, liste, confirmations (annuler n'envoie rien), suspendre/réactiver/corbeille/restaurer, purge bloquée sans le nom exact, création avec adresse déjà prise, code responsable, réglages d'un resto, écran « resto suspendu » côté membre. + les 34 contrôles de l'entrée Admin.
 
 ### Mise en service (sur ton « Applique et déploie »)
 1. Migration `2026-12-16_restos.sql`.
 2. Déploiement.
 3. Rien d'autre : aucun secret nouveau.
+
+## Indépendance — le côté admin n'a rien à voir avec un resto
+
+Retour du propriétaire après l'étape 13 : l'espace super admin est **totalement indépendant** de #hb (ou de tout resto).
+
+### Identité à part
+- `SUPER_BRAND` (`src/lib/brand.ts`) : nom « Super admin », sigle « ADMIN », indigo. Jamais lue en base, jamais mémorisée sur le téléphone.
+- Le proxy pose l'en-tête interne `x-hb-space: super` sur `/super…` (et **supprime** toute valeur envoyée par le navigateur : il ne peut pas être falsifié). Le layout racine s'en sert pour : titre d'onglet « Super admin », **aucun manifeste** (pas installable sous le nom d'un resto), icône neutre, `noindex`, couleurs propres, **pas** de script qui applique les couleurs du dernier resto du téléphone.
+- Côté navigateur, `/super/layout.tsx` impose cette marque (`ForcedBrand`) : même avec la marque #hb en mémoire, rien du resto n'apparaît.
+- La liste des restos montre pour chaque resto son propre sigle/couleur : c'est de la donnée, pas l'identité de l'espace.
+
+### Entrée séparée
+- `/super/entree` : page publique, sans lien depuis l'app (la connexion d'un resto n'a **plus** de bouton « Admin »). Même route serveur `/api/super/entree`, mêmes blocages.
+- Sans session sur `/super…` ou session expirée, « Sortir » : retour à `/super/entree`, jamais à la connexion d'un resto.
+- Un compte de resto connecté sur `/super/entree` voit « Tu es connecté sur un compte de resto. Déconnecte-toi d'abord. » et garde sa session.
+- Super admin déjà connecté sur `/super/entree` : renvoyé vers `/super`.
+
+### #hb n'est plus spécial
+- Migration `2026-12-17_super-independant.sql` : retire le déclencheur `restaurants_pas_hb` et les refus « resto par défaut » de `restaurants_etat`, `super_resto_supprimer` et `super_resto_purger`. `super_restos_list` ne renvoie plus `par_defaut`.
+- Le drapeau `par_defaut` reste **interne** : il désigne seulement le resto qui reçoit l'inscription libre et la marque publique. S'il est suspendu ou à la corbeille, personne n'est rattaché à l'inscription et l'app retombe sur sa marque de secours (testé).
+- Rien n'est effacé sans action explicite : mêmes confirmations pour tous, purge = nom exact recopié, uniquement depuis la corbeille.
+
+### Reste à décider
+- `delete from public.admins_plateforme;` : le compte #hb perdrait tout droit plateforme. **Pas fait** sans ton accord explicite.
+
+### Mise en service (sur « Applique et déploie »)
+1. Essai à blanc de `2026-12-17_super-independant.sql` en transaction annulée, puis application.
+2. Déploiement. Aucun secret nouveau.

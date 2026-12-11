@@ -53,7 +53,9 @@ function ConfirmSheet({ action, onDone, onClose }: { action: Action; onDone: (ms
   return (
     <Sheet label={copy.title} onClose={onClose} closeRef={closeRef}>
       <h2 className="h-street text-2xl">{copy.title}</h2>
-      {resto.parDefaut && kind === "suspend" && <p className="mt-2 rounded-2xl bg-pink-soft px-3 py-2 text-sm font-bold text-pink-deep">⚠️ C&apos;est le resto par défaut : toute son équipe sera bloquée.</p>}
+      {(kind === "suspend" || kind === "trash") && resto.nbMembres > 0 && (
+        <p className="mt-2 rounded-2xl bg-pink-soft px-3 py-2 text-sm font-bold text-pink-deep">⚠️ Toute l&apos;équipe sera bloquée ({resto.nbMembres} {resto.nbMembres > 1 ? "personnes" : "personne"}).</p>
+      )}
       <p className="mt-2 text-[15px] text-ink/80">{copy.body}</p>
       {kind === "purge" && (
         <>
@@ -77,7 +79,7 @@ function RestoCard({ r, busy, onAction, onCode, onRestored }: { r: SuperResto; b
       <div className="flex items-center gap-3">
         <span className="inline-flex h-11 min-w-14 items-center justify-center rounded-xl px-2 text-base font-extrabold text-white" style={{ background: r.brand.colors.primary }}>{r.sigle}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-extrabold">{r.nom}{r.parDefaut ? " · par défaut" : ""}</span>
+          <span className="block truncate text-[17px] font-extrabold">{r.nom}</span>
           <span className="block text-xs text-mute">/r/{r.slug} · {r.nbMembres} membre{r.nbMembres > 1 ? "s" : ""} · {r.nbResponsables} responsable{r.nbResponsables > 1 ? "s" : ""}</span>
         </span>
         <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${b.cls}`}>{b.text}</span>
@@ -96,11 +98,7 @@ function RestoCard({ r, busy, onAction, onCode, onRestored }: { r: SuperResto; b
           <button type="button" disabled={busy} onClick={() => onAction({ kind: r.statut === "suspendu" ? "reactivate" : "suspend", resto: r })} className={ghostBtn}>{r.statut === "suspendu" ? "▶️ Réactiver" : "⏸ Suspendre"}</button>
           <button type="button" disabled={busy} onClick={() => onCode(r)} className={ghostBtn}>🔑 Code responsable</button>
           <button type="button" onClick={() => void shareText(r.nom, `Installe l'app ${r.nom} : ${installLink(r.slug)}`, installLink(r.slug))} className={ghostBtn}>📲 Lien</button>
-          {r.parDefaut ? (
-            <span className="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-mute">🔒 Protégé : ne peut pas être supprimé</span>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => onAction({ kind: "trash", resto: r })} className={ghostBtn}>🗑 Supprimer</button>
-          )}
+          <button type="button" disabled={busy} onClick={() => onAction({ kind: "trash", resto: r })} className={ghostBtn}>🗑 Supprimer</button>
         </div>
       )}
     </li>

@@ -86,7 +86,7 @@ export function NewRestoForm({ takenSlugs, create, onCreated }: {
 
   const preview = parseBrand({ slug: effSlug || null, nom: nom.trim() || "Nom du resto", sigle: effSigle || "#", couleurs: { primary: chosen ?? "#1d9bf0" } });
   return (
-    <Section title="Nouveau resto" hint="Il démarre avec les horaires et les règles de #hb ; son responsable les règle ensuite dans Administration.">
+    <Section title="Nouveau resto" hint="Il démarre avec les horaires (11h–2h) et les règles standard ; son responsable les règle ensuite dans Administration.">
       <label htmlFor="new-nom" className={label}>Nom du resto</label>
       <input id="new-nom" value={nom} maxLength={60} onChange={(e) => setNom(e.target.value)} className={field} placeholder="Chez Léa" />
       <label htmlFor="new-slug" className={label}>Adresse du lien d&apos;installation</label>

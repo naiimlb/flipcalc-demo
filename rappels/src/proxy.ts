@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SPACE_HEADER, SUPER_SPACE } from "@/lib/brand";
 import { SESSION_COOKIE_OPTIONS, SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
 
 /**
@@ -8,6 +9,10 @@ import { SESSION_COOKIE_OPTIONS, SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "@/li
  * d'erreur ou de réseau coupé côté serveur, la requête continue normalement (c'est l'app qui décide).
  */
 export async function proxy(request: NextRequest) {
+  // L'espace super admin a sa propre identité : le serveur le sait grâce à cet en-tête (jamais fourni par le navigateur).
+  request.headers.delete(SPACE_HEADER);
+  const { pathname } = request.nextUrl;
+  if (pathname === "/super" || pathname.startsWith("/super/")) request.headers.set(SPACE_HEADER, SUPER_SPACE);
   let response = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
