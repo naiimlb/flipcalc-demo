@@ -165,8 +165,10 @@ Retour du propriétaire après l'étape 13 : l'espace super admin est **totaleme
 - Le drapeau `par_defaut` reste **interne** : il désigne seulement le resto qui reçoit l'inscription libre et la marque publique. S'il est suspendu ou à la corbeille, personne n'est rattaché à l'inscription et l'app retombe sur sa marque de secours (testé).
 - Rien n'est effacé sans action explicite : mêmes confirmations pour tous, purge = nom exact recopié, uniquement depuis la corbeille.
 
-### Reste à décider
-- `delete from public.admins_plateforme;` : le compte #hb perdrait tout droit plateforme. **Pas fait** sans ton accord explicite.
+### Ancienne porte fermée
+- `delete from public.admins_plateforme;` a été exécuté (après test de l'entrée par code sur le vrai site). Le compte du responsable #hb reste **responsable de #hb** (tâches, équipe, stock intacts) mais n'a plus aucun droit plateforme : seul le super admin, avec une session valide, gère la plateforme.
+- Retour arrière possible : réinsérer le `user_id` du compte dans `public.admins_plateforme`.
+- `/admin/restos` (ancien écran) n'est donc plus utilisable par le responsable ; la gestion des restos se fait dans `/super/restos`.
 
 ### Mise en service (sur « Applique et déploie »)
 1. Essai à blanc de `2026-12-17_super-independant.sql` en transaction annulée, puis application.
