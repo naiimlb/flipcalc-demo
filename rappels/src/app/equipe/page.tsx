@@ -1,33 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Header } from "@/components/Header";
+import { CalendarDays, ChevronLeft, ChevronRight, Undo2, Users } from "lucide-react";
+import { PlanChoice } from "@/components/planning/PlanChoice";
+import { PLAN_CELL, PLAN_ICON, PLAN_WORD } from "@/components/planning/planStyle";
 import { Sheet } from "@/components/Sheet";
 import { ManagerOnly } from "@/components/RoleGate";
 import { Skeleton } from "@/components/Skeleton";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Icon, IconButton, PageHeader } from "@/components/ui";
 import { correctPlanDay, fetchPlanningHistory, fetchTeamPlanning, type PlanHistoryItem, type TeamPlanCell } from "@/lib/manager-data";
-import { addDays, dateKey, DAY_SHORT, parseDateKey, serviceDate, weekdayIndex, type PlanLetter , serviceConfig } from "@/lib/service";
+import { addDays, dateKey, DAY_SHORT, parseDateKey, serviceDate, weekdayIndex, type PlanLetter, serviceConfig } from "@/lib/service";
 import { useAppState } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
-const LABEL: Record<PlanLetter, string> = { J: "☀️ Jour", S: "🌙 Soir", R: "😴 Repos" };
-const WORD: Record<PlanLetter, string> = { J: "Jour", S: "Soir", R: "Repos" };
-const CELL: Record<PlanLetter | "-", string> = { J: "bg-ink text-white", S: "bg-ink text-white", R: "bg-line text-mute", "-": "border-2 border-dashed border-pink bg-pink-soft text-pink-deep" };
 const short = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(",", " à");
+const GRID = "md:grid-cols-[160px_repeat(7,minmax(0,1fr))]";
 
 /** Planning de toute l'équipe (responsable) : qui est de Jour, de Soir ou de Repos, ce qui n'est pas rempli, corrections, historique. */
 function TeamPlanning() {
   const me = useAppState()?.profile.id;
-  const [start, setStart] = useState(() => {
+  const mondayOf = () => {
     const t = serviceDate(new Date());
     return dateKey(addDays(t, -weekdayIndex(t))); // lundi de cette semaine
-  });
+  };
+  const [start, setStart] = useState(mondayOf);
   const [cells, setCells] = useState<TeamPlanCell[] | null>(null);
   const [history, setHistory] = useState<PlanHistoryItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
-  const [edit, setEdit] = useState<{ userId: string; prenom: string; date: string; isException: boolean } | null>(null);
+  const [edit, setEdit] = useState<{ userId: string; prenom: string; date: string; isException: boolean; current: PlanLetter | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const sheetClose = useRef<(() => void) | null>(null);
 
@@ -57,104 +59,115 @@ function TeamPlanning() {
     setBusy(true);
     try {
       await correctPlanDay(edit.userId, edit.date, team);
-      showToast("✅ Planning corrigé", `${edit.prenom} · ${short(edit.date)}`);
+      showToast("Planning corrigé", `${edit.prenom} · ${short(edit.date)}`);
       if (sheetClose.current) sheetClose.current();
       else setEdit(null);
       setTick((n) => n + 1);
     } catch {
-      showToast(navigator.onLine ? "⚠️ Pas enregistré" : "📡 Pas de réseau", navigator.onLine ? "Impossible d'enregistrer. Réessaie." : "Pas de réseau : réessaie dans un instant.");
+      showToast(navigator.onLine ? "Pas enregistré" : "Pas de réseau", navigator.onLine ? "Impossible d'enregistrer. Réessaie." : "Pas de réseau : réessaie dans un instant.");
     }
     setBusy(false);
   }
 
-  const nav = "flex size-12 items-center justify-center rounded-full bg-white text-xl font-extrabold shadow-card";
   return (
     <>
-      <Header title="Planning équipe" />
-      <p className="-mt-2 mb-4 text-sm font-medium text-mute">Chaque caissier remplit son planning. Les cases en rose ne sont pas remplies : sans planning, un caissier ne reçoit aucune tâche.</p>
+      <PageHeader title="Planning équipe" subtitle="Chaque caissier remplit son planning. Les cases en pointillés ne sont pas remplies : sans planning, un caissier ne reçoit aucune tâche." />
 
       <div className="mb-4 flex items-center justify-between gap-2">
-        <button type="button" aria-label="Semaine précédente" className={nav} onClick={() => setStart(dateKey(addDays(parseDateKey(start), -7)))}>‹</button>
-        <p className="text-center text-[15px] font-extrabold">Semaine du {short(start)}</p>
-        <button type="button" aria-label="Semaine suivante" className={nav} onClick={() => setStart(dateKey(addDays(parseDateKey(start), 7)))}>›</button>
+        <IconButton icon={ChevronLeft} label="Semaine précédente" onClick={() => setStart(dateKey(addDays(parseDateKey(start), -7)))} />
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <p className="text-body font-medium text-fg">Semaine du {short(start)}</p>
+          {start !== mondayOf() && <Button variant="secondary" icon={CalendarDays} onClick={() => setStart(mondayOf())}>Aujourd&apos;hui</Button>}
+        </div>
+        <IconButton icon={ChevronRight} label="Semaine suivante" onClick={() => setStart(dateKey(addDays(parseDateKey(start), 7)))} />
       </div>
 
-      {failed && !cells ? (
-        <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">Impossible de charger le planning. Vérifie ta connexion.</p>
-      ) : !cells ? (
-        <Skeleton />
-      ) : people.length === 0 ? (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
-          <p className="text-lg font-extrabold">Aucun caissier pour l&apos;instant</p>
-          <p className="mt-1 text-sm text-mute">Ils apparaissent ici dès qu&apos;ils ont créé leur compte avec le code d&apos;équipe.</p>
-        </div>
-      ) : (
-        <ul className="space-y-3">
-          {people.map(([uid, prenom]) => {
-            const row = days.map((d) => cell(uid, d));
-            const unfilled = row.every((c) => !c?.team);
-            return (
-              <li key={uid} className={`rounded-3xl p-3 shadow-card ${unfilled ? "bg-pink-soft" : "bg-white"}`}>
-                <p className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-lg font-extrabold">{prenom}{uid === me ? " (toi)" : ""}</span>
-                  {unfilled && <span className="rounded-full bg-pink px-2.5 py-0.5 text-[11px] font-extrabold text-white">Pas rempli</span>}
-                </p>
-                <div className="grid grid-cols-7 gap-1" role="group" aria-label={`Planning de ${prenom}`}>
-                  {days.map((d, i) => {
-                    const c = row[i];
-                    const letter = c?.team ?? null;
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        aria-label={`${prenom}, ${DAY_SHORT[i]} ${short(d)} : ${letter ? WORD[letter] : "pas rempli"}. Corriger`}
-                        onClick={() => setEdit({ userId: uid, prenom, date: d, isException: !!c?.isException })}
-                        className={`flex min-h-14 flex-col items-center justify-center rounded-xl text-center ${CELL[letter ?? "-"]} ${d === todayKey ? "ring-2 ring-pink" : ""}`}
-                      >
-                        <span className="text-[10px] font-bold opacity-80">{DAY_SHORT[i]}</span>
-                        <span className="text-sm font-extrabold">{letter ?? "?"}{c?.isException ? "•" : ""}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          {failed && !cells ? (
+            <Alert tone="danger">Impossible de charger le planning. Vérifie ta connexion.</Alert>
+          ) : !cells ? (
+            <Skeleton />
+          ) : people.length === 0 ? (
+            <EmptyState icon={Users} title="Aucun caissier pour l'instant" text="Ils apparaissent ici dès qu'ils ont créé leur compte avec le code d'équipe." />
+          ) : (
+            <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface">
+              <li aria-hidden className={`hidden gap-2 bg-surface-2 px-4 py-2 md:grid ${GRID}`}>
+                <span className="text-caption font-medium text-subtle">Personne</span>
+                {days.map((d, i) => (
+                  <span key={d} className={`text-center text-caption font-medium ${d === todayKey ? "text-accent-ink" : "text-subtle"}`}>{DAY_SHORT[i]} <span className="tnum">{short(d)}</span></span>
+                ))}
               </li>
-            );
-          })}
-        </ul>
-      )}
-      <p className="mt-2 text-xs text-mute">J = Jour · S = Soir · R = Repos · ? = pas rempli · • = exception pour ce jour. Touche une case pour la corriger.</p>
+              {people.map(([uid, prenom]) => {
+                const row = days.map((d) => cell(uid, d));
+                const unfilled = row.every((c) => !c?.team);
+                return (
+                  <li key={uid} className={`grid gap-2 p-3 md:items-center md:px-4 ${GRID}`}>
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="text-body font-medium text-fg">{prenom}{uid === me ? " (toi)" : ""}</span>
+                      {unfilled && <Badge tone="warn">Pas rempli</Badge>}
+                    </p>
+                    <div className="grid grid-cols-7 gap-1 md:contents" role="group" aria-label={`Planning de ${prenom}`}>
+                      {days.map((d, i) => {
+                        const c = row[i];
+                        const letter = c?.team ?? null;
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-label={`${prenom}, ${DAY_SHORT[i]} ${short(d)} : ${letter ? PLAN_WORD[letter] : "pas rempli"}. Corriger`}
+                            onClick={() => setEdit({ userId: uid, prenom, date: d, isException: !!c?.isException, current: letter })}
+                            className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-control border text-center transition-colors md:min-h-11 md:flex-row md:gap-1.5 ${PLAN_CELL[letter ?? "-"]} ${d === todayKey ? "ring-1 ring-accent" : ""}`}
+                          >
+                            <span className="text-caption opacity-80 md:hidden">{DAY_SHORT[i]}</span>
+                            <span className="flex items-center gap-1 text-small font-semibold">
+                              {letter ? <Icon icon={PLAN_ICON[letter]} size={14} /> : null}
+                              {letter ?? "?"}
+                            </span>
+                            {c?.isException && <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="mt-2 text-caption text-subtle">J = Jour · S = Soir · R = Repos · ? = pas rempli · point = exception pour ce jour. Touche une case pour la corriger.</p>
+        </div>
+
+        <Card as="section" aria-label="Historique des changements">
+          <CardHeader title="Historique des changements" />
+          {!history ? null : history.length === 0 ? (
+            <p className="text-small text-muted">Aucun changement pour l&apos;instant.</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {history.map((h) => (
+                <li key={h.id} className="py-2.5 text-small leading-snug first:pt-0 last:pb-0">
+                  <span className="font-medium text-fg">{h.prenom}</span>{" "}
+                  <span className="text-muted">{h.date ? `· ${short(h.date)}` : h.dow !== null ? `· chaque ${DAY_SHORT[h.dow]?.toLowerCase()}` : ""} : {h.before ? PLAN_WORD[h.before] : "pas rempli"} →</span>{" "}
+                  <span className="font-medium text-accent-ink">{h.after ? PLAN_WORD[h.after] : "pas rempli"}</span>
+                  <span className="block text-caption text-subtle">par {h.actor ?? "le système"} · {when(h.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
 
       {edit && (
         <Sheet label={`Corriger le planning de ${edit.prenom}`} onClose={() => setEdit(null)} closeRef={sheetClose}>
-          <p className="text-lg font-extrabold">{edit.prenom} · {short(edit.date)}</p>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {(["J", "S", "R"] as PlanLetter[]).map((l) => (
-              <button key={l} type="button" disabled={busy} onClick={() => apply(l)} className="min-h-12 rounded-2xl border-2 border-line bg-white text-sm font-bold disabled:opacity-50">{LABEL[l]}</button>
-            ))}
+          <p className="text-heading font-semibold text-fg">{edit.prenom} · {short(edit.date)}</p>
+          <div className="mt-3">
+            <PlanChoice value={edit.current} onPick={(l) => void apply(l)} label={`Équipe de ${edit.prenom}`} disabled={busy} />
           </div>
           {edit.isException && (
-            <button type="button" disabled={busy} onClick={() => apply(null)} className="mt-3 min-h-12 w-full rounded-2xl border-2 border-line bg-white text-sm font-bold disabled:opacity-50">↩️ Retirer l&apos;exception (reprendre la semaine type)</button>
+            <Button variant="secondary" icon={Undo2} full disabled={busy} onClick={() => void apply(null)} className="mt-3">Retirer l&apos;exception (reprendre la semaine type)</Button>
           )}
-          <button type="button" onClick={() => sheetClose.current?.()} className="mt-3 min-h-12 w-full rounded-full bg-ink text-sm font-extrabold text-white">Annuler</button>
+          <Button variant="ghost" full onClick={() => sheetClose.current?.()} className="mt-2">Annuler</Button>
         </Sheet>
       )}
-
-      <section aria-label="Historique des changements" className="mt-8">
-        <h2 className="h-street mb-2 text-xl">Historique des changements</h2>
-        {!history ? null : history.length === 0 ? (
-          <p className="rounded-2xl bg-white p-4 text-sm text-mute shadow-card">Aucun changement pour l&apos;instant.</p>
-        ) : (
-          <ul className="space-y-2">
-            {history.map((h) => (
-              <li key={h.id} className="rounded-2xl bg-white p-3 text-[14px] leading-snug shadow-card">
-                <span className="font-extrabold">{h.prenom}</span>{" "}
-                {h.date ? `· ${short(h.date)}` : h.dow !== null ? `· chaque ${DAY_SHORT[h.dow]?.toLowerCase()}` : ""} : {h.before ? WORD[h.before] : "pas rempli"} → <span className="font-extrabold text-pink-deep">{h.after ? WORD[h.after] : "pas rempli"}</span>
-                <span className="block text-xs text-mute">par {h.actor ?? "le système"} · {when(h.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </>
   );
 }

@@ -1,32 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Header } from "@/components/Header";
+import { CalendarDays, Undo2 } from "lucide-react";
+import { PlanChoice } from "@/components/planning/PlanChoice";
+import { PLAN_WORD } from "@/components/planning/planStyle";
 import { Skeleton } from "@/components/Skeleton";
+import { Alert, Badge, ButtonLink, Button, Card, CardHeader, PageHeader } from "@/components/ui";
 import { addDays, dateKey, DAY_LONG, formatServiceDate, serviceDate, weekdayIndex, type DayPlan, type PlanLetter, formatMinutes, serviceConfig } from "@/lib/service";
 import { updateState, useAppState, useNowMs } from "@/lib/store";
-
-const CHOICES: { value: PlanLetter; label: string }[] = [
-  { value: "J", label: "☀️ Jour" },
-  { value: "S", label: "🌙 Soir" },
-  { value: "R", label: "😴 Repos" },
-];
-const WORD: Record<PlanLetter, string> = { J: "Jour", S: "Soir", R: "Repos" };
-
-function PlanButtons({ value, onPick, label }: { value: DayPlan | null; onPick: (v: PlanLetter) => void; label: string }) {
-  return (
-    <div className="grid grid-cols-3 gap-2" role="group" aria-label={label}>
-      {CHOICES.map((c) => {
-        const on = value === c.value;
-        return (
-          <button key={c.value} type="button" aria-pressed={on} onClick={() => onPick(c.value)} className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            {c.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 /**
  * « Mon planning » (caissier) : chacun remplit LE SIEN. Les tâches arrivent d'après ce planning (Jour, Soir, Repos).
@@ -63,66 +44,66 @@ function MyPlanning() {
 
   return (
     <>
-      <Header title="Mon planning" />
-      <Link href="/semaine" className="-mt-2 mb-4 flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Voir ma semaine</Link>
+      <PageHeader
+        title="Mon planning"
+        subtitle="Tes tâches arrivent d'après ton planning : équipe Jour ou Soir. Repos ou planning vide : rien."
+        actions={<ButtonLink href="/semaine" variant="secondary" icon={CalendarDays}>Voir ma semaine</ButtonLink>}
+      />
       {unfilled && (
-        <p role="status" className="mb-4 rounded-2xl bg-pink-soft p-3 text-[15px] font-extrabold text-pink-deep">
-          Remplis ton planning pour recevoir tes tâches.
-        </p>
+        <div className="mb-4">
+          <Alert tone="warn">Remplis ton planning pour recevoir tes tâches.</Alert>
+        </div>
       )}
-      <p className="-mt-2 mb-4 text-sm font-medium text-mute">
-        Tes tâches arrivent d&apos;après ton planning : équipe Jour ou Soir. Repos ou planning vide : rien.
-      </p>
 
-      <section aria-label="Ma semaine type" className="mb-8">
-        <h2 className="h-street text-xl">Ma semaine type</h2>
-        <p className="mb-3 text-[13px] text-mute">Se répète chaque semaine. Touche une case choisie pour l&apos;enlever.</p>
-        <ul className="space-y-3">
-          {DAY_LONG.map((name, day) => (
-            <li key={name} className="rounded-3xl bg-white p-3 shadow-card">
-              <p className="mb-2 text-lg font-extrabold capitalize">{name}</p>
-              <PlanButtons value={week[day] === "-" ? null : (week[day] as DayPlan)} onPick={(v) => setWeek(day, v)} label={`Équipe du ${name}`} />
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label="Cas particuliers">
-        <h2 className="h-street text-xl">Un jour qui change</h2>
-        <p className="mb-3 text-[13px] text-mute">Pour un jour précis seulement (les deux prochaines semaines). Les jours passés ne se modifient plus.</p>
-        <ul className="space-y-3">
-          {next14.map((d) => {
-            const key = dateKey(d);
-            const dow = weekdayIndex(d);
-            const exception = state.planDays[key];
-            const base = week[dow] === "-" ? null : (week[dow] as PlanLetter);
-            const value = exception ?? base;
-            return (
-              <li key={key} className={`rounded-3xl p-3 shadow-card ${exception ? "border-2 border-pink bg-white" : "bg-white"}`}>
-                <p className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[15px] font-extrabold first-letter:uppercase">{key === dateKey(today) ? "Aujourd'hui · " : ""}{formatServiceDate(d)}</span>
-                  <span className="text-xs font-bold text-mute">{exception ? `Ce jour : ${WORD[exception]}` : value ? `Semaine type : ${WORD[value]}` : "Pas rempli"}</span>
-                </p>
-                <PlanButtons value={value} onPick={(v) => setDay(key, dow, v)} label={`Équipe du ${formatServiceDate(d)}`} />
-                {exception && (
-                  <button type="button" onClick={() => setDay(key, dow, null)} className="mt-2 min-h-11 rounded-full px-3 text-sm font-bold text-pink-deep underline">↩️ Reprendre ma semaine type</button>
-                )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card as="section" aria-label="Ma semaine type">
+          <CardHeader title="Ma semaine type" subtitle="Se répète chaque semaine. Touche une case choisie pour l'enlever." />
+          <ul className="divide-y divide-hairline">
+            {DAY_LONG.map((name, day) => (
+              <li key={name} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 md:flex-row md:items-center md:justify-between">
+                <p className="text-body font-medium capitalize text-fg md:w-28">{name}</p>
+                <div className="md:w-72">
+                  <PlanChoice value={week[day] === "-" ? null : (week[day] as DayPlan)} onPick={(v) => setWeek(day, v)} label={`Équipe du ${name}`} />
+                </div>
               </li>
-            );
-          })}
-        </ul>
-      </section>
+            ))}
+          </ul>
+        </Card>
 
-      <p className="mt-6 text-center text-xs text-mute">
+        <Card as="section" aria-label="Cas particuliers">
+          <CardHeader title="Un jour qui change" subtitle="Pour un jour précis seulement (les deux prochaines semaines). Les jours passés ne se modifient plus." />
+          <ul className="space-y-3">
+            {next14.map((d) => {
+              const key = dateKey(d);
+              const dow = weekdayIndex(d);
+              const exception = state.planDays[key];
+              const base = week[dow] === "-" ? null : (week[dow] as PlanLetter);
+              const value = exception ?? base;
+              return (
+                <li key={key} className={`rounded-control border p-3 ${exception ? "border-accent bg-accent-soft" : "border-hairline bg-surface-2"}`}>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-body font-medium text-fg first-letter:uppercase">{key === dateKey(today) ? "Aujourd'hui · " : ""}{formatServiceDate(d)}</span>
+                    <Badge tone={exception ? "accent" : "neutral"}>{exception ? `Ce jour : ${PLAN_WORD[exception]}` : value ? `Semaine type : ${PLAN_WORD[value]}` : "Pas rempli"}</Badge>
+                  </div>
+                  <PlanChoice value={value} onPick={(v) => setDay(key, dow, v)} label={`Équipe du ${formatServiceDate(d)}`} />
+                  {exception && (
+                    <Button variant="ghost" icon={Undo2} onClick={() => setDay(key, dow, null)} className="mt-2">Reprendre ma semaine type</Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      </div>
+
+      <p className="mt-6 text-center text-caption text-subtle">
         Le responsable voit ton planning et est prévenu si tu changes aujourd&apos;hui ou demain. La relève ({formatMinutes(serviceConfig().handover)}) est choisie par le responsable.{" "}
-        <Link href="/" className="font-bold text-pink-deep underline">Retour</Link>
+        <Link href="/" className="inline-flex min-h-11 items-center font-medium text-accent-ink underline underline-offset-4">Retour</Link>
       </p>
     </>
   );
 }
 
 export default function PlanningPage() {
-  return (
-      <MyPlanning />
-  );
+  return <MyPlanning />;
 }

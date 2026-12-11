@@ -4,6 +4,7 @@ export { Button, ButtonLink, IconButton, IconLink, buttonClass, type ButtonVaria
 export { Card, CardHeader } from "./Card";
 export { EmptyState } from "./EmptyState";
 export { Field, Input, Select, Textarea, inputClass } from "./Field";
+export { CategoryIcon } from "./CategoryIcon";
 export { Icon, type LucideIcon } from "./Icon";
 export { PageHeader, SectionTitle } from "./PageHeader";
 export { Progress } from "./Progress";
