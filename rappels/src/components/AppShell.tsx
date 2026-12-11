@@ -28,7 +28,7 @@ const SUPER_ENTRY = "/super/entree";
 // étroite d'avant, à côté du menu, jusqu'à leur refonte (étapes suivantes) : cette liste disparaît à la fin.
 /** Écrans déjà refaits : pleine largeur. Les autres restent dans l'ancienne colonne étroite (jusqu'à leur migration). */
 const WIDE_EXACT = ["/"];
-const WIDE_PREFIX = ["/taches", "/tache/", "/missions/", "/mission/", "/test", "/apercu", "/planning", "/semaine", "/equipe"];
+const WIDE_PREFIX = ["/taches", "/tache/", "/missions/", "/mission/", "/test", "/apercu", "/planning", "/semaine", "/equipe", "/stock"];
 const isWide = (path: string) => WIDE_EXACT.includes(path) || WIDE_PREFIX.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
 const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r", SUPER_ENTRY];
 

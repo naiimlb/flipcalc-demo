@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Header } from "@/components/Header";
+import { Package, Settings } from "lucide-react";
 import { Skeleton } from "@/components/Skeleton";
+import { ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { useStockInfo, type StockInfo } from "@/lib/stock-data";
 import { useAppState } from "@/lib/store";
 
@@ -20,12 +21,20 @@ function Nav({ manager, active }: { manager: boolean; active: string }) {
   const links = LINKS.filter((l) => manager || !l.manager);
   if (links.length < 2) return null;
   return (
-    <nav aria-label="Stock" className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1">
-      {links.map((l) => (
-        <Link key={l.href} href={l.href} aria-current={l.href === active ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center rounded-full border-2 px-4 text-[15px] font-bold ${l.href === active ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-          {l.label}
-        </Link>
-      ))}
+    <nav aria-label="Stock" className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-hairline px-4 md:mx-0 md:px-0">
+      {links.map((l) => {
+        const on = l.href === active;
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={on ? "page" : undefined}
+            className={`-mb-px flex min-h-control shrink-0 items-center border-b-2 px-3 text-body transition-colors ${on ? "border-accent font-medium text-fg" : "border-transparent text-muted hover:text-fg"}`}
+          >
+            {l.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -34,7 +43,7 @@ function Nav({ manager, active }: { manager: boolean; active: string }) {
  * Enveloppe des écrans du stock : vérifie que le module est allumé pour CE resto (sinon explique), et selon le rôle (managerOnly).
  * (La base refuse de toute façon : ceci évite seulement de montrer un écran inutilisable.)
  */
-export function StockGate({ title, active, managerOnly, children }: { title: string; active: string; managerOnly?: boolean; children: (info: StockInfo, manager: boolean) => ReactNode }) {
+export function StockGate({ title, active, managerOnly, subtitle, children }: { title: string; active: string; managerOnly?: boolean; subtitle?: string; children: (info: StockInfo, manager: boolean) => ReactNode }) {
   const app = useAppState();
   const info = useStockInfo(app?.profile.restoId);
   if (!app || !info) return <Skeleton />;
@@ -42,29 +51,26 @@ export function StockGate({ title, active, managerOnly, children }: { title: str
   if (!info.actif) {
     return (
       <>
-        <Header title="Stock" />
-        <div className="rounded-3xl bg-white p-5 text-center shadow-card">
-          <p className="text-xl font-extrabold">Le stock n&apos;est pas activé</p>
-          <p className="mt-2 text-sm text-mute">{manager ? "Active le module stock dans l'administration du resto." : "Demande à ton responsable de l'activer."}</p>
-          {manager && <Link href="/admin" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">⚙️ Administration</Link>}
-        </div>
+        <PageHeader title="Stock" />
+        <EmptyState icon={Package} title="Le stock n'est pas activé" text={manager ? "Active le module stock dans l'administration du resto." : "Demande à ton responsable de l'activer."}>
+          {manager && <ButtonLink href="/admin" variant="primary" icon={Settings}>Administration</ButtonLink>}
+        </EmptyState>
       </>
     );
   }
   if (managerOnly && !manager) {
     return (
       <>
-        <Header title={title} />
-        <div className="rounded-3xl bg-white p-5 text-center shadow-card">
-          <p className="text-xl font-extrabold">Page réservée au responsable</p>
-          <Link href="/stock" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour à l&apos;inventaire</Link>
-        </div>
+        <PageHeader title={title} />
+        <EmptyState icon={Package} title="Page réservée au responsable">
+          <ButtonLink href="/stock" variant="primary">Retour à l&apos;inventaire</ButtonLink>
+        </EmptyState>
       </>
     );
   }
   return (
     <>
-      <Header title={title} />
+      <PageHeader title={title} subtitle={subtitle} />
       <Nav manager={manager} active={active} />
       {children(info, manager)}
     </>
