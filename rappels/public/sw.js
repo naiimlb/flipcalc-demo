@@ -1,5 +1,5 @@
 /* Service worker de l'app Rappels : hors-ligne simple + notifications (locales et, plus tard, push). */
-const CACHE = "hb-rappels-v5";
+const CACHE = "hb-rappels-v6";
 // Vibration d'une notification (motif : 2 coups courts puis 1 long, répétés). Doit rester identique à src/lib/notify-options.ts.
 const VIBRATE = [300, 120, 300, 120, 600];
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(self.location.hostname);
@@ -19,6 +19,9 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (IS_LOCAL || req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  // L'espace du super admin et toutes les routes /api ne sont JAMAIS gardés sur l'appareil (téléphone partagé, session courte).
+  const path = new URL(req.url).pathname;
+  if (path === "/super" || path.startsWith("/super/") || path.startsWith("/api/")) return;
   event.respondWith(
     fetch(req)
       .then((res) => {

@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE_OPTIONS } from "@/lib/session-cookies";
+import { SESSION_COOKIE_OPTIONS, SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
 
 /**
  * Rafraîchit la session Supabase à chaque visite : si le jeton d'accès a expiré, il est renouvelé ici et les cookies
@@ -19,14 +19,16 @@ export async function proxy(request: NextRequest) {
   const prefetch = request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch";
   if (!hasSession || prefetch) return response;
 
+  // Session du super admin : les cookies renouvelés restent courts (8 h) au lieu de 400 jours.
+  const cookieOptions = request.cookies.get(SUPER_COOKIE)?.value === "1" ? SUPER_COOKIE_OPTIONS : SESSION_COOKIE_OPTIONS;
   const supabase = createServerClient(url, anon, {
-    cookieOptions: SESSION_COOKIE_OPTIONS,
+    cookieOptions,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(list) {
         for (const { name, value } of list) request.cookies.set(name, value);
         response = NextResponse.next({ request });
-        for (const { name, value, options } of list) response.cookies.set(name, value, { ...options, ...SESSION_COOKIE_OPTIONS });
+        for (const { name, value, options } of list) response.cookies.set(name, value, { ...options, ...cookieOptions });
       },
     },
   });

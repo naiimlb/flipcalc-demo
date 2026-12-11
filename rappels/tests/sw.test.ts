@@ -15,7 +15,7 @@ function load(wins: Win[]) {
     clients: { matchAll: async () => wins, openWindow: async (u: string) => void opened.push(u), claim: async () => undefined },
     registration: { showNotification: async () => undefined },
   };
-  vm.runInNewContext(readFileSync("public/sw.js", "utf8"), { self, URL, MessageChannel, setTimeout, clearTimeout, caches: {}, fetch: async () => undefined });
+  vm.runInNewContext(readFileSync("public/sw.js", "utf8"), { self, URL, MessageChannel, setTimeout, clearTimeout, caches: { match: async () => undefined, open: async () => ({ put: () => undefined }), keys: async () => [], delete: async () => true }, fetch: async () => ({ ok: false }) });
   const click = async (url: unknown) => {
     let pending: Promise<unknown> = Promise.resolve();
     let closed = false;
@@ -23,7 +23,7 @@ function load(wins: Win[]) {
     await pending;
     return closed;
   };
-  return { click, opened };
+  return { click, opened, handlers };
 }
 
 describe("service worker : appui sur une notification", () => {
@@ -79,5 +79,23 @@ describe("service worker : appui sur une notification", () => {
     await sw.click("https://evil.example/phishing");
     await sw.click(undefined);
     expect(sw.opened).toEqual(["/", "/"]);
+  });
+});
+
+describe("service worker : ce qui n'est jamais gardé sur l'appareil", () => {
+  /** Simule une requête GET : renvoie vrai si le service worker la prend en charge (donc la met en cache), faux s'il la laisse passer. */
+  function takes(path: string, method = "GET") {
+    const sw = load([]);
+    let handled = false;
+    sw.handlers.fetch!({ request: { method, url: `https://hb-rappels.vercel.app${path}` }, respondWith: () => (handled = true) });
+    return handled;
+  }
+
+  it("l'espace du super admin et toutes les routes /api restent hors cache", () => {
+    for (const path of ["/super", "/super/", "/super/restos", "/api/super/entree", "/api/super/sortie", "/api/push/tick"]) expect(takes(path)).toBe(false);
+  });
+
+  it("les pages de l'app, elles, restent disponibles hors ligne", () => {
+    for (const path of ["/", "/taches", "/connexion", "/supermarche", "/r/hb"]) expect(takes(path)).toBe(true);
   });
 });

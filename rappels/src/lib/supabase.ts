@@ -1,6 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SESSION_COOKIE_OPTIONS } from "./session-cookies";
+import { SESSION_COOKIE_OPTIONS, SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "./session-cookies";
 
 // Seules la clé « anon / publishable » (publique par conception) est utilisée dans le navigateur.
 // La sécurité vient des règles RLS de la base (supabase/schema.sql), jamais de cette clé.
@@ -14,8 +14,10 @@ export function getSupabase(): SupabaseClient {
   if (!url || !anonKey) throw new Error("Supabase n'est pas configuré");
   // La session vit dans des COOKIES de 400 jours (lus aussi par le proxy du serveur, qui les renouvelle à chaque visite)
   // et se renouvelle toute seule en silence : on ne revient jamais à l'écran de connexion tant qu'on ne se déconnecte pas.
+  // Session du super admin : cookies courts (8 h). Le cookie compagnon est posé par la route d'entrée, qui recharge la page ensuite.
+  const isSuper = typeof document !== "undefined" && document.cookie.split("; ").includes(`${SUPER_COOKIE}=1`);
   client ??= createBrowserClient(url, anonKey, {
-    cookieOptions: SESSION_COOKIE_OPTIONS,
+    cookieOptions: isSuper ? SUPER_COOKIE_OPTIONS : SESSION_COOKIE_OPTIONS,
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
   return client;

@@ -85,6 +85,20 @@ async function handleSession(userId: string | null) {
     if (error && /restaurant_id/.test(error.message ?? "")) ({ data, error } = await sb.from("profiles").select("id,email,prenom,role").eq("id", userId).single());
     if (error || !data) throw error ?? new Error("profil introuvable");
     const profile = rowToProfile(data as ProfileRow);
+    // Compte sans resto : est-ce le super admin ? (avec session valide : son espace ; session finie : retour à la connexion)
+    if (profile.restoId === null || profile.restoId === undefined) {
+      const acc = await sb.rpc("is_super_account");
+      if (acc.data === true) {
+        const sup = await sb.rpc("is_super_admin");
+        if (sup.data === true) {
+          if (currentUserId === userId) set({ status: "signedIn", profile: { ...profile, superAdmin: true } });
+          return;
+        }
+        // Session du super admin expirée ou fermée : on ne garde rien (cookies compris) et on revient à la connexion.
+        await sb.auth.signOut({ scope: "local" });
+        return handleSession(null);
+      }
+    }
     await loadStore(profile);
     rememberUser(userId);
     if (currentUserId === userId) set({ status: "signedIn", profile });

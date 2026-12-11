@@ -29,6 +29,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 
 ### Ce que le super admin voit
 - Le super admin gère la plateforme (liste et création des restos, réglages d'un resto).
+- `is_super_account()` dit si le compte est le compte technique, même sans session valide : l'app s'en sert pour renvoyer vers la connexion quand la session est finie.
 - Il **ne voit aucune donnée des restos** : ni tâches, ni équipes, ni stock. Seul le mode assistance, à l'étape 16, le permettra.
 
 ### Garde-fous
@@ -48,7 +49,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 - L'ancienne liste `admins_plateforme`, où se trouve le compte du responsable #hb, reste lue **jusqu'à la mise en service**.
 - Elle sera vidée seulement après un essai réussi de l'entrée super admin, pour ne jamais bloquer le propriétaire dehors.
 
-### Mise en service (étape 12, sur ordre du propriétaire, jamais depuis l'app)
+### Mise en service (sur ordre du propriétaire, jamais depuis l'app)
 1. Créer le secret dans le coffre de Supabase (`super_gate_secret`) et dans Vercel (`SUPER_GATE_SECRET`, marqué « sensible »).
 2. Créer le compte technique : `select public.super_compte_initialiser();`
 3. Poser le code initial, une seule fois : `select public.super_code_initialiser('…');`
@@ -58,3 +59,45 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 ### Preuves
 - `tests/super-admin.test.ts` : 22 tests SQL réels. Ils couvrent le code haché et posé une seule fois, le secret serveur, les blocages par appareil et pour tous, le mot de passe à usage unique, le ticket, la session enregistrée, l'expiration, la sortie, la plateforme sans les données des restos, l'inscription qui ne donne rien, les tables fermées à l'app, le journal immuable et la perte des droits plateforme pour le responsable #hb.
 - `tests/no-secrets.test.ts` parcourt le dépôt et échoue si le code d'accès initial, une clé secrète, un jeton ou une clé privée y apparaît.
+
+## Étape 12 — bouton « Admin » et entrée par code
+
+**Aucune migration nouvelle** (seule `is_super_account()` a été ajoutée à celle de l'étape 11, toujours non appliquée). **À déployer et appliquer seulement sur demande.**
+
+### Parcours
+1. Sur `/connexion`, le bouton **Admin** ouvre un champ « Code d'accès » (type mot de passe, sans saisie automatique).
+2. Le code part vers **`POST /api/super/entree`** (route serveur). Le navigateur n'appelle **jamais** la base pour vérifier le code.
+3. La route refuse tout ce qui ne vient pas du même site, tout code vide ou de plus de 64 caractères, et répond « Entrée indisponible » sans détail si `SUPER_GATE_SECRET` manque.
+4. Elle appelle `super_entree(secret, code, empreinte)`. L'empreinte est `HMAC(secret, adresse IP)` : l'adresse n'est jamais gardée en clair.
+5. Refus : « Code incorrect. Encore N essais. » ou « Trop d'essais. Réessaie dans N min. ».
+6. Code bon : la route ouvre la session du compte technique avec le mot de passe à usage unique, puis l'enregistre avec le ticket (`super_session_ouvrir`). Si l'une des deux étapes échoue, tout est refermé et rien ne reste.
+7. La page se recharge sur **`/super`**. Le mot de passe, le ticket et l'adresse interne du compte ne sortent jamais de la route.
+
+### Espace `/super` (minimal, le tableau de bord complet arrive à l'étape 13)
+- Fin de session, nombre d'essais ratés depuis la dernière visite, alerte « code trop court » (moins de 6 caractères).
+- Changement du code (ancien code demandé), 20 dernières lignes du journal en français, bouton **Sortir**.
+- **Sortir** ferme la session dans la base (`super_sortie`), efface les cookies et revient à `/connexion`.
+
+### Sessions courtes
+- Les cookies de session du super admin durent **8 h** (au lieu de 400 jours) : un cookie compagnon `hb-super` le dit au proxy et au navigateur. De toute façon, la base coupe les pouvoirs à l'expiration.
+- Le super admin est toujours renvoyé vers `/super` : il ne voit jamais l'app d'un resto, ni la barre d'onglets, ni l'écran « sans resto ». Un employé qui ouvre `/super` est renvoyé à l'accueil (et la base refuserait de toute façon).
+- Le service worker ne garde **rien** de `/super` ni de `/api/*` sur l'appareil (téléphone partagé).
+
+### Limites connues
+- L'« appareil » est une adresse IP : un attaquant qui en change est arrêté par la limite globale (10 essais ratés en 1 h, entrée fermée pour tous). C'est le prix d'une entrée par code seul.
+- Le code initial est court : le changer pour une phrase d'au moins 6 caractères dès la première connexion.
+
+### Mise en service, dans l'ordre (sur ton « Applique et déploie »)
+1. Essai de `super_compte_initialiser()` **dans une transaction annulée** sur la vraie base, pour vérifier que le compte technique est accepté par Supabase.
+2. Migration `2026-12-15_super-admin.sql`.
+3. Secret aléatoire créé dans le coffre de Supabase (`super_gate_secret`) **et** dans Vercel (`SUPER_GATE_SECRET`, « sensible »). Il n'est jamais écrit dans le dépôt ni affiché.
+4. `super_compte_initialiser()`, puis `super_code_initialiser(...)` avec ton code.
+5. Déploiement, puis **tu testes l'entrée Admin** sur le vrai site.
+6. Seulement après, et sur ta confirmation : `delete from public.admins_plateforme;` (ton compte #hb reste responsable de #hb, sans droits plateforme).
+
+### Preuves
+- `tests/super-gate.test.ts` (13) : bon code, mauvais codes, blocage, secret manquant, autre site refusé, code mal formé, base en panne, ticket refusé, rien de secret dans la réponse, empreinte jamais l'adresse.
+- `tests/sw.test.ts` : `/super` et `/api/*` jamais mis en cache, les pages de l'app oui.
+- `tests/super-admin.test.ts` (23) : + `is_super_account()`.
+- Navigateur (33 contrôles, Supabase simulé) : bouton, champ, essais restants, blocage, bon code, cookies courts, rechargement, redirections, changement de code, sortie, employé refusé, autre site refusé, aucune erreur JavaScript.
+- Les anciens parcours navigateur (rôles, admin, stock) passent toujours.

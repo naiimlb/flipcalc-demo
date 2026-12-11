@@ -4850,6 +4850,13 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
+-- Ce compte est-il le compte technique du super admin (avec ou sans session valide) ? Sert à l'app : session expirée =>
+-- retour à la connexion, jamais l'écran « tu n'es rattaché à aucun restaurant ».
+create or replace function public.is_super_account() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.super_admins where user_id = auth.uid());
+$$;
+
 -- Les fonctions et écrans « plateforme » existants passent au super admin. L'ancienne table admins_plateforme reste lue
 -- jusqu'à ce que l'entrée super admin soit testée en vrai ; elle sera alors vidée (voir docs/SUPER-ADMIN.md).
 create or replace function public.is_platform_admin() returns boolean
@@ -5035,11 +5042,11 @@ $$;
 
 -- ------------------------------------------------------------------------------ droits ---
 revoke all on function public.super_journal_immuable(), public.super_pas_membre(), public.super_sans_resto(), public.super_log(text, uuid, jsonb),
-  public.jwt_session_id(), public.is_super_admin(), public.is_platform_admin(), public.super_entree(text, text, text), public.super_session_ouvrir(text),
+  public.jwt_session_id(), public.is_super_admin(), public.is_super_account(), public.is_platform_admin(), public.super_entree(text, text, text), public.super_session_ouvrir(text),
   public.super_sortie(), public.super_assert(), public.super_moi(), public.super_code_changer(text, text), public.super_journal_lire(integer, bigint),
   public.super_compte_initialiser(), public.super_code_initialiser(text) from public, anon, authenticated;
 grant execute on function public.super_entree(text, text, text) to anon, authenticated;
-grant execute on function public.is_super_admin(), public.is_platform_admin(), public.jwt_session_id(), public.super_session_ouvrir(text), public.super_sortie(),
+grant execute on function public.is_super_admin(), public.is_super_account(), public.is_platform_admin(), public.jwt_session_id(), public.super_session_ouvrir(text), public.super_sortie(),
   public.super_moi(), public.super_code_changer(text, text), public.super_journal_lire(integer, bigint) to authenticated;
 
 -- =============================================================================

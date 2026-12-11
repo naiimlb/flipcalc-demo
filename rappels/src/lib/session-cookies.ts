@@ -10,3 +10,10 @@ export const SESSION_COOKIE_OPTIONS = {
   maxAge: SESSION_MAX_AGE,
   secure: process.env.NODE_ENV === "production",
 };
+
+// Session du super admin : courte (8 h, comme sa session côté base). Un cookie compagnon `hb-super` prévient le proxy et le
+// navigateur de renouveler les cookies avec cette durée plutôt que celle d'un employé. Les pouvoirs, eux, sont coupés par la base.
+export const SUPER_COOKIE = "hb-super";
+export const SUPER_MAX_AGE = 8 * 60 * 60; // secondes
+
+export const SUPER_COOKIE_OPTIONS = { ...SESSION_COOKIE_OPTIONS, maxAge: SUPER_MAX_AGE };

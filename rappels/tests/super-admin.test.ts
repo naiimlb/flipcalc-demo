@@ -155,6 +155,13 @@ describe("session enregistrée : le seul vrai pouvoir", () => {
     expect(await isSuper(ids.sup, await uuid())).toBe(false);
     expect(await isSuper(ids.sup, null)).toBe(false);
   });
+  it("« compte super admin » se voit même sans session valide ; un employé ou un visiteur : non", async () => {
+    const acc = async (uid: string | null, sid: string | null) => (await call(uid, sid, "select public.is_super_account() as a")).rows[0]!.a;
+    expect(await acc(ids.sup, null)).toBe(true);
+    expect(await acc(ids.sup, await uuid())).toBe(true);
+    expect(await acc(ids.sam, null)).toBe(false);
+    expect((await fails(() => acc(null, null)))?.code).toBe("42501"); // un visiteur sans compte n'a même pas le droit de poser la question
+  });
   it("le ticket est à usage unique, lié au compte, et expire", async () => {
     const r = await entree(CODE);
     const sid = await uuid();

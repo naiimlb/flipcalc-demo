@@ -30,16 +30,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Un lien de réinitialisation ouvre une session : on laisse la page /reinitialiser s'afficher.
   const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser" && !pathname.startsWith("/r/"); // la page d'installation d'un resto reste visible
   const toLogin = auth.status === "signedOut" && !isPublic;
+  // Super admin : toujours dans son espace (/super), jamais dans l'app d'un resto. Tout autre compte n'a rien à faire dans /super.
+  const isSuper = signedIn && auth.profile.superAdmin === true;
+  const inSuper = pathname === "/super" || pathname.startsWith("/super/");
+  const toSuper = isSuper && !inSuper;
+  const awayFromSuper = signedIn && !isSuper && inSuper;
 
   useEffect(() => {
     // Lien ouvert sans être connecté (ex. notification) : connexion, puis retour exactement sur la bonne page.
     if (toLogin) router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
+    else if (toSuper) router.replace("/super");
+    else if (awayFromSuper) router.replace("/");
     else if (leavePublic) {
       // Lien d'invitation (« /inscription?code=… ») ouvert avec un compte déjà connecté : on va rejoindre ce resto.
       const code = pathname === "/inscription" ? new URLSearchParams(window.location.search).get("code") : null;
       router.replace(code ? `/rejoindre?code=${encodeURIComponent(code)}` : (nextFromSearch(window.location.search) ?? "/"));
     }
-  }, [toLogin, leavePublic, router, pathname]);
+  }, [toLogin, toSuper, awayFromSuper, leavePublic, router, pathname]);
 
   // Le service worker nous dit où aller quand on touche une notification alors que l'app est déjà ouverte.
   useEffect(() => {
@@ -79,9 +86,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </div>
     );
-  } else if (auth.status === "loading" || toLogin || leavePublic) {
+  } else if (auth.status === "loading" || toLogin || leavePublic || toSuper || awayFromSuper) {
     content = <Skeleton />;
-  } else if (signedIn && auth.profile.restoId === null && pathname !== "/rejoindre") {
+  } else if (signedIn && auth.profile.restoId === null && !isSuper && pathname !== "/rejoindre") {
     // Compte rattaché à aucun resto (nouvel employé sans code, ou retiré de son resto) : il lui faut un code d'invitation.
     content = (
       <div className="pt-4">
