@@ -4,10 +4,10 @@ import type { CSSProperties } from "react";
 import { brandCssVars, type Brand } from "@/lib/brand";
 
 /** Aperçu fidèle d'un écran de l'app avec la marque donnée (mêmes jetons que l'app : seule la couleur d'accent change). */
-export function BrandPreview({ brand, logoSrc }: { brand: Brand; logoSrc?: string | null }) {
+export function BrandPreview({ brand, logoSrc, theme }: { brand: Brand; logoSrc?: string | null; theme?: "dark" | "light" }) {
   const logo = logoSrc === undefined ? brand.logoUrl : logoSrc;
   return (
-    <div aria-label="Aperçu de l'app" style={brandCssVars(brand) as CSSProperties} className="overflow-hidden rounded-card border border-hairline bg-bg">
+    <div aria-label={theme ? `Aperçu de l'app (thème ${theme === "dark" ? "sombre" : "clair"})` : "Aperçu de l'app"} data-theme={theme} style={brandCssVars(brand) as CSSProperties} className={`overflow-hidden rounded-card border border-hairline bg-bg text-fg ${theme ? "neutral-brand" : ""}`}>
       <div className="px-4 pb-3 pt-4">
         <div className="mb-3 flex items-center justify-between">
           {logo ? (

@@ -21,7 +21,7 @@ export function RulesCard({ fiche, onSaved }: { fiche: Fiche; onSaved: () => voi
     setError("");
     try {
       await saveRules(fiche.id, parsed);
-      showToast("✅ Règles enregistrées", "Elles valent dès la prochaine alerte.");
+      showToast("Règles enregistrées", "Elles valent dès la prochaine alerte.");
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Réessaie.");
@@ -34,17 +34,17 @@ export function RulesCard({ fiche, onSaved }: { fiche: Fiche; onSaved: () => voi
       <div className="space-y-4">
         {RULES.map((r) => (
           <div key={r.key}>
-            <label htmlFor={`adm-${r.key}`} className="block text-[15px] font-extrabold">{r.label}</label>
-            <p className="mb-1.5 text-xs text-mute">{r.help}</p>
+            <label htmlFor={`adm-${r.key}`} className="block text-body font-medium text-fg">{r.label}</label>
+            <p className="mb-1.5 text-small text-muted">{r.help}</p>
             <div className="flex items-center gap-3">
               <input id={`adm-${r.key}`} type="number" inputMode="numeric" min={r.min} max={r.max} step={r.step} value={vals[r.key]} onChange={(e) => setVals((v) => ({ ...v, [r.key]: e.target.value }))} className={`${field} max-w-28 text-center`} />
-              <span className="text-sm font-semibold text-mute">{r.unit}</span>
-              {Number(vals[r.key]) !== DEFAULT_RULES[r.key] && <button type="button" onClick={() => setVals((v) => ({ ...v, [r.key]: String(DEFAULT_RULES[r.key]) }))} className="min-h-11 px-2 text-xs font-bold text-pink-deep underline">Remettre {DEFAULT_RULES[r.key]}</button>}
+              <span className="text-small text-muted">{r.unit}</span>
+              {Number(vals[r.key]) !== DEFAULT_RULES[r.key] && <button type="button" onClick={() => setVals((v) => ({ ...v, [r.key]: String(DEFAULT_RULES[r.key]) }))} className="min-h-11 px-2 text-small text-accent-ink underline">Remettre {DEFAULT_RULES[r.key]}</button>}
             </div>
           </div>
         ))}
       </div>
-      {problem && dirty && <p role="alert" className="mt-3 text-sm font-bold text-pink-deep">{problem}</p>}
+      {problem && dirty && <p role="alert" className="mt-3 text-small text-danger">{problem}</p>}
       <ErrorLine text={error} />
       <button type="button" disabled={!dirty || !!problem || busy} onClick={() => void save()} className={`${primaryBtn} mt-4`}>{busy ? "Enregistrement…" : "Enregistrer les règles"}</button>
     </Section>

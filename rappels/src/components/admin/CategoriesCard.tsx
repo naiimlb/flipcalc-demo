@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { CATEGORY_MAX_LEN, MAX_CATEGORIES, cleanCategory, validateCategories } from "@/lib/admin";
 import { saveCategories, type Fiche } from "@/lib/admin-data";
 import { refreshStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
-import { categoryEmoji } from "@/lib/types";
-import { ErrorLine, field, ghostBtn, primaryBtn, Section } from "./ui";
+import { Button, CategoryIcon, IconButton } from "@/components/ui";
+import { ErrorLine, field, primaryBtn, Section } from "./ui";
 
 type Row = { key: number; original: string | null; name: string };
 
@@ -48,7 +49,7 @@ export function CategoriesCard({ fiche, own, onSaved }: { fiche: Fiche; own: boo
     try {
       await saveCategories(fiche.id, check.list, renames);
       if (own) await refreshStore(true);
-      showToast("✅ Catégories enregistrées", "");
+      showToast("Catégories enregistrées", "");
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Réessaie.");
@@ -61,33 +62,31 @@ export function CategoriesCard({ fiche, own, onSaved }: { fiche: Fiche; own: boo
       <ul className="space-y-2">
         {rows.map((r, i) => (
           <li key={r.key} className="flex items-center gap-2">
-            <span aria-hidden className="w-7 text-center text-xl">{categoryEmoji(r.name)}</span>
+            <span aria-hidden className="flex w-7 justify-center text-muted"><CategoryIcon category={r.name} /></span>
             <input aria-label={`Catégorie ${i + 1}`} value={r.name} maxLength={CATEGORY_MAX_LEN} onChange={(e) => setRows((x) => x.map((y) => (y.key === r.key ? { ...y, name: e.target.value } : y)))} className={field} />
-            <button type="button" aria-label={`Monter ${r.name}`} disabled={i === 0} onClick={() => move(i, -1)} className="size-11 shrink-0 rounded-full border-2 border-line bg-white font-bold disabled:opacity-30">↑</button>
-            <button type="button" aria-label={`Descendre ${r.name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)} className="size-11 shrink-0 rounded-full border-2 border-line bg-white font-bold disabled:opacity-30">↓</button>
-            <button
-              type="button"
-              aria-label={`Retirer ${r.name}`}
+            <IconButton icon={ChevronUp} label={`Monter ${r.name}`} disabled={i === 0} onClick={() => move(i, -1)} className="shrink-0 border border-hairline-strong disabled:opacity-30" />
+            <IconButton icon={ChevronDown} label={`Descendre ${r.name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)} className="shrink-0 border border-hairline-strong disabled:opacity-30" />
+            <IconButton
+              icon={X}
+              label={`Retirer ${r.name}`}
               disabled={used(r) > 0}
-              title={used(r) > 0 ? `${used(r)} tâche(s) l'utilisent` : undefined}
+              title={used(r) > 0 ? `${used(r)} tâche(s) l'utilisent` : `Retirer ${r.name}`}
               onClick={() => setRows((x) => x.filter((y) => y.key !== r.key))}
-              className="size-11 shrink-0 rounded-full border-2 border-line bg-white font-bold text-pink-deep disabled:opacity-30"
-            >
-              ✕
-            </button>
+              className="shrink-0 border border-hairline-strong disabled:opacity-30"
+            />
           </li>
         ))}
         <li className="flex items-center gap-2 opacity-70">
-          <span aria-hidden className="w-7 text-center text-xl">{categoryEmoji("Autre")}</span>
-          <span className="flex min-h-12 w-full items-center rounded-2xl bg-canvas px-4 text-[17px] font-semibold">Autre <span className="ml-2 text-xs font-normal text-mute">(toujours en dernier)</span></span>
+          <span aria-hidden className="flex w-7 justify-center text-muted"><CategoryIcon category="Autre" /></span>
+          <span className="flex min-h-control w-full items-center rounded-control border border-hairline bg-surface-2 px-3 text-body text-fg">Autre <span className="ml-2 text-small text-subtle">(toujours en dernier)</span></span>
         </li>
       </ul>
-      {rows.some((r) => used(r) > 0) && <p className="mt-2 text-xs text-mute">Une catégorie utilisée par des tâches ne peut pas être retirée (elle peut être renommée).</p>}
+      {rows.some((r) => used(r) > 0) && <p className="mt-2 text-small text-subtle">Une catégorie utilisée par des tâches ne peut pas être retirée (elle peut être renommée).</p>}
       <div className="mt-3 flex gap-2">
         <input aria-label="Nouvelle catégorie" placeholder="Nouvelle catégorie" value={next} maxLength={CATEGORY_MAX_LEN} onChange={(e) => setNext(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} className={field} />
-        <button type="button" disabled={!cleanCategory(next)} onClick={add} className={ghostBtn}>+ Ajouter</button>
+        <Button variant="secondary" icon={Plus} disabled={!cleanCategory(next)} onClick={add}>Ajouter</Button>
       </div>
-      {!check.ok && <p role="alert" className="mt-3 text-sm font-bold text-pink-deep">{check.error}</p>}
+      {!check.ok && <p role="alert" className="mt-3 text-small text-danger">{check.error}</p>}
       <ErrorLine text={error} />
       <button type="button" disabled={!dirty || !check.ok || busy} onClick={() => void save()} className={`${primaryBtn} mt-4`}>{busy ? "Enregistrement…" : "Enregistrer les catégories"}</button>
     </Section>

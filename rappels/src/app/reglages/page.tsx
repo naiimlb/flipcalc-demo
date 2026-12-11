@@ -1,33 +1,49 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Header } from "@/components/Header";
+import { useEffect, useState, type ReactNode } from "react";
+import { Building2, CalendarDays, CalendarRange, ClipboardList, FlaskConical, History, ListChecks, LogOut, Monitor, Moon, Settings2, Sun } from "lucide-react";
 import { MyRestoCard } from "@/components/MyRestoCard";
 import { NotifSettings } from "@/components/NotifSettings";
 import { PaySettingsCard } from "@/components/PaySettingsCard";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
+import { Confirm } from "@/components/stock/Confirm";
+import { Lab } from "@/components/stock/bits";
 import { Switch } from "@/components/Switch";
 import { TestNotification } from "@/components/TestNotification";
+import { Badge, Button, ButtonLink, Card, CardHeader, Chip, Input, PageHeader, Select } from "@/components/ui";
 import { isPlatformAdmin } from "@/lib/admin-data";
 import { signOut } from "@/lib/auth";
 import { buildNotification } from "@/lib/notify";
 import { formatMinutes, handoverChoices, reminderLabel, serviceEndExt } from "@/lib/service";
 import { SPLASH_SETTING_KEY } from "@/lib/splash";
 import { updateState, useAppState } from "@/lib/store";
+import type { ThemePref } from "@/lib/theme";
+import { useTheme } from "@/lib/use-theme";
 import { REMINDERS, type Reminder } from "@/lib/types";
 import { cleanPrenom, isPrenom } from "@/lib/validate";
 
-const card = "rounded-3xl bg-white p-4 shadow-card";
-const h2 = "h-street mb-3 text-xl";
 const BILAN_LEADS = [0, 5, 10, 15, 30, 45] as const;
-const field = "min-h-12 w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold focus:border-pink";
+const THEMES: { pref: ThemePref; label: string; icon: typeof Sun }[] = [
+  { pref: "dark", label: "Sombre", icon: Moon },
+  { pref: "light", label: "Clair", icon: Sun },
+  { pref: "system", label: "Appareil", icon: Monitor },
+];
+
+/** Une ligne « libellé + interrupteur ». */
+const SwitchRow = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex items-center justify-between gap-3">
+    <span className="text-body text-fg">{label}</span>
+    {children}
+  </div>
+);
 
 export default function SettingsPage() {
   const state = useAppState();
   const [prenom, setPrenom] = useState<string | null>(null);
   const [busyOut, setBusyOut] = useState(false);
+  const [askOut, setAskOut] = useState(false);
+  const theme = useTheme();
   const [platform, setPlatform] = useState(false);
   useEffect(() => {
     void isPlatformAdmin().then(setPlatform);
@@ -58,181 +74,202 @@ export default function SettingsPage() {
   const sample = state.tasks[0];
   const manager = profile.role === "responsable";
 
-  return (
-    <>
-      <Header title="Réglages" />
-      <div className="space-y-4">
-        <section className={card}>
-          <h2 className={h2}>Mon compte</h2>
-          <label htmlFor="prenom" className="mb-2 block text-sm font-semibold text-mute">Prénom</label>
-          <div className="flex gap-2">
-            <input id="prenom" value={draft} maxLength={30} onChange={(e) => setPrenom(e.target.value)} className={field} />
-            <button
-              type="button"
-              disabled={!canSave}
-              onClick={() => {
-                void updateState((s) => ({ ...s, profile: { ...s.profile, prenom: cleaned } }));
-                setPrenom(null);
-              }}
-              className="min-h-12 shrink-0 rounded-full bg-pink px-5 text-base font-extrabold text-white disabled:opacity-40"
-            >
-              OK
-            </button>
-          </div>
-          <p className="mt-3 text-sm text-mute">{profile.email}</p>
-          <span className="mt-2 inline-block rounded-full bg-pink-soft px-3 py-1 text-xs font-extrabold uppercase text-pink-deep">
-            {profile.role === "responsable" ? "Responsable" : "Caissier"}
-          </span>
-        </section>
+  const compte = (
+    <Card as="section" aria-label="Mon compte">
+      <CardHeader title="Mon compte" action={<Badge tone={manager ? "accent" : "neutral"}>{manager ? "Responsable" : "Caissier"}</Badge>} />
+      <Lab htmlFor="prenom">Prénom</Lab>
+      <div className="flex gap-2">
+        <Input id="prenom" value={draft} maxLength={30} onChange={(e) => setPrenom(e.target.value)} />
+        <Button
+          variant="primary"
+          disabled={!canSave}
+          onClick={() => {
+            void updateState((s) => ({ ...s, profile: { ...s.profile, prenom: cleaned } }));
+            setPrenom(null);
+          }}
+        >
+          OK
+        </Button>
+      </div>
+      <p className="mt-3 break-all text-small text-muted">{profile.email}</p>
+    </Card>
+  );
 
-        {manager ? (
-          <>
-            <section className={card}>
-              <h2 className={h2}>Gérer le service</h2>
-              <p className="mb-3 text-sm text-mute">Toi seul(e) crées les tâches. Elles arrivent aux caissiers selon leur planning.</p>
-              <Link href="/taches" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">Tâches et missions</Link>
-              <Link href="/equipe" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📅 Planning équipe</Link>
-              <Link href="/planning" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🗓️ Mon planning (je travaille aussi)</Link>
-              <Link href="/suivi" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
-              <Link href="/test" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🧪 Mode test</Link>
-              <Link href="/admin" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">⚙️ Administration du resto</Link>
-            </section>
+  const service = manager ? (
+    <Card as="section" aria-label="Gérer le service">
+      <CardHeader title="Gérer le service" subtitle="Toi seul(e) crées les tâches. Elles arrivent aux caissiers selon leur planning." />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <ButtonLink href="/taches" variant="primary" icon={ListChecks}>Tâches et missions</ButtonLink>
+        <ButtonLink href="/equipe" icon={CalendarDays}>Planning équipe</ButtonLink>
+        <ButtonLink href="/planning" icon={CalendarRange}>Mon planning (je travaille aussi)</ButtonLink>
+        <ButtonLink href="/suivi" icon={ClipboardList}>Suivi du service</ButtonLink>
+        <ButtonLink href="/test" icon={FlaskConical}>Mode test</ButtonLink>
+        <ButtonLink href="/admin" icon={Settings2}>Administration du resto</ButtonLink>
+      </div>
+    </Card>
+  ) : (
+    <Card as="section" aria-label="Mon planning">
+      <CardHeader title="Mon planning" subtitle="Tes tâches arrivent d'après ton planning : Jour, Soir ou Repos." />
+      <ButtonLink href="/planning" variant="primary" icon={CalendarDays} full>Mon planning (Jour / Soir / Repos)</ButtonLink>
+      <p className="mt-3 text-small text-subtle">Relève entre les équipes : {formatMinutes(settings.handover)} (choisie par le responsable).</p>
+    </Card>
+  );
 
-            <section className={card}>
-              <h2 className={h2}>Relève entre les équipes</h2>
-              <p className="mb-2 text-sm font-semibold text-mute">Fin de l&apos;équipe Jour, début de l&apos;équipe Soir (la même pour tous)</p>
-              <label htmlFor="releve" className="sr-only">Heure de la relève</label>
-              <select
-                id="releve"
-                value={settings.handover}
-                onChange={(e) => {
-                  const h = Number(e.target.value);
-                  void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }));
-                }}
-                className={field}
-              >
-                {handoverChoices().map((h) => (
-                  <option key={h} value={h}>
-                    {formatMinutes(h)}
-                  </option>
-                ))}
-              </select>
-            </section>
+  const releve = manager && (
+    <Card as="section" aria-label="Relève entre les équipes">
+      <CardHeader title="Relève entre les équipes" subtitle="Fin de l'équipe Jour, début de l'équipe Soir (la même pour tous)" />
+      <label htmlFor="releve" className="sr-only">Heure de la relève</label>
+      <Select
+        id="releve"
+        value={settings.handover}
+        onChange={(e) => {
+          const h = Number(e.target.value);
+          void updateState((s) => ({ ...s, settings: { ...s.settings, handover: h } }));
+        }}
+      >
+        {handoverChoices().map((h) => (
+          <option key={h} value={h}>{formatMinutes(h)}</option>
+        ))}
+      </Select>
+    </Card>
+  );
 
-            <section className={card}>
-              <h2 className={h2}>Me prévenir</h2>
-              <p className="mb-3 text-sm text-mute">Un caissier refuse une tâche · il change son planning pour aujourd&apos;hui ou demain · résumé des tâches non faites à la fin de chaque équipe.</p>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[15px] font-semibold">Notifications du responsable</span>
-                <Switch checked={settings.managerNotify} label="Notifications du responsable" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, managerNotify: v } }))} />
-              </div>
-            </section>
-          </>
-        ) : (
-          <section className={card}>
-            <h2 className={h2}>Mon planning</h2>
-            <p className="mb-3 text-sm text-mute">Tes tâches arrivent d&apos;après ton planning : Jour, Soir ou Repos.</p>
-            <Link href="/planning" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">
-              Mon planning (Jour / Soir / Repos)
-            </Link>
-            <p className="mt-3 text-xs text-mute">Relève entre les équipes : {formatMinutes(settings.handover)} (choisie par le responsable).</p>
-          </section>
-        )}
+  const prevenir = manager && (
+    <Card as="section" aria-label="Me prévenir">
+      <CardHeader title="Me prévenir" subtitle="Un caissier refuse une tâche · il change son planning pour aujourd'hui ou demain · résumé des tâches non faites à la fin de chaque équipe." />
+      <SwitchRow label="Notifications du responsable">
+        <Switch checked={settings.managerNotify} label="Notifications du responsable" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, managerNotify: v } }))} />
+      </SwitchRow>
+    </Card>
+  );
 
-        <PaySettingsCard uid={profile.id} />
+  const apparence = (
+    <Card as="section" aria-label="Apparence">
+      <CardHeader title="Apparence" subtitle="Réglage propre à cet appareil." />
+      <div role="radiogroup" aria-label="Thème" className="grid grid-cols-3 gap-2">
+        {THEMES.map((t) => (
+          <Chip key={t.pref} role="radio" on={theme.pref === t.pref} onClick={() => theme.setPref(t.pref)}>
+            <t.icon size={16} strokeWidth={1.5} aria-hidden /> {t.label}
+          </Chip>
+        ))}
+      </div>
+    </Card>
+  );
 
-        <section className={card}>
-          <h2 className={h2}>Mes rappels</h2>
-          {manager && (
-            <>
-              <p className="mb-2 text-sm font-semibold text-mute">Rappel par défaut des nouvelles tâches</p>
-              <div className="grid grid-cols-3 gap-2">
-                {REMINDERS.map((r: Reminder) => (
-                  <button
-                    key={r}
-                    type="button"
-                    aria-pressed={settings.defaultRemind === r}
-                    onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, defaultRemind: r } }))}
-                    className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${settings.defaultRemind === r ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-                  >
-                    {reminderLabel(r)}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <div className={`${manager ? "mt-4 " : ""}flex items-center justify-between gap-3`}>
-            <span className="text-[15px] font-semibold">Recevoir les rappels</span>
-            <Switch checked={settings.notify} label="Recevoir les rappels" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, notify: v } }))} />
-          </div>
-        </section>
-
-        <section className={card}>
-          <h2 className={h2}>Bilan de fin de service</h2>
-          <p className="mb-2 text-sm font-semibold text-mute">Envoyer le bilan avant la fin de mon équipe</p>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Envoyer le bilan avant la fin">
-            {BILAN_LEADS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={settings.bilanLead === m}
-                onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, bilanLead: m } }))}
-                className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${settings.bilanLead === m ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-              >
-                {m === 0 ? "À la fin" : `${m} min avant`}
-              </button>
+  const rappels = (
+    <Card as="section" aria-label="Mes rappels">
+      <CardHeader title="Mes rappels" />
+      {manager && (
+        <>
+          <p className="mb-2 text-small font-medium text-muted">Rappel par défaut des nouvelles tâches</p>
+          <div className="grid grid-cols-3 gap-2">
+            {REMINDERS.map((r: Reminder) => (
+              <Chip key={r} on={settings.defaultRemind === r} onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, defaultRemind: r } }))}>
+                {reminderLabel(r)}
+              </Chip>
             ))}
           </div>
-          <p className="mt-2 text-xs text-mute">
-            Fin de l&apos;équipe Jour = ta relève ({formatMinutes(settings.handover)}), fin de l&apos;équipe Soir = {formatMinutes(serviceEndExt() % 1440)}. Pas de notification s&apos;il ne reste rien. Il faut avoir indiqué ton équipe dans « Mon planning ».
-          </p>
-          <Link href="/historique" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Voir l&apos;historique</Link>
-        </section>
+        </>
+      )}
+      <div className={manager ? "mt-4" : ""}>
+        <SwitchRow label="Recevoir les rappels">
+          <Switch checked={settings.notify} label="Recevoir les rappels" onChange={(v) => void updateState((s) => ({ ...s, settings: { ...s.settings, notify: v } }))} />
+        </SwitchRow>
+      </div>
+    </Card>
+  );
 
-        <section className={card}>
-          <h2 className={h2}>Notifications</h2>
-          <NotifSettings />
-        </section>
+  const bilan = (
+    <Card as="section" aria-label="Bilan de fin de service">
+      <CardHeader title="Bilan de fin de service" subtitle="Envoyer le bilan avant la fin de mon équipe" />
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Envoyer le bilan avant la fin">
+        {BILAN_LEADS.map((m) => (
+          <Chip key={m} on={settings.bilanLead === m} onClick={() => void updateState((s) => ({ ...s, settings: { ...s.settings, bilanLead: m } }))}>
+            {m === 0 ? "À la fin" : `${m} min avant`}
+          </Chip>
+        ))}
+      </div>
+      <p className="mt-3 text-small text-subtle">
+        Fin de l&apos;équipe Jour = ta relève ({formatMinutes(settings.handover)}), fin de l&apos;équipe Soir = {formatMinutes(serviceEndExt() % 1440)}. Pas de notification s&apos;il ne reste rien. Il faut avoir indiqué ton équipe dans « Mon planning ».
+      </p>
+      <ButtonLink href="/historique" variant="secondary" icon={History} className="mt-3">Voir l&apos;historique</ButtonLink>
+    </Card>
+  );
 
-        <section className={card}>
-          <h2 className={h2}>Aperçu</h2>
-          {sample && <div className="mb-4 rounded-2xl bg-pink-soft p-3"><NotificationCard {...buildNotification(sample, "test")} /></div>}
-          <TestNotification task={sample} />
-        </section>
+  const notifs = (
+    <Card as="section" aria-label="Notifications">
+      <CardHeader title="Notifications" />
+      <NotifSettings />
+    </Card>
+  );
 
-        <section className={card}>
-          <h2 className={h2}>Ouverture de l&apos;app</h2>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[15px] font-semibold">Afficher l&apos;écran de présentation</span>
-            <Switch checked={splashOn} label="Afficher l'écran de présentation" onChange={changeSplash} />
-          </div>
-          <p className="mt-2 text-xs text-mute">Une courte animation au lancement de l&apos;app (réglage propre à ce téléphone).</p>
-        </section>
+  const apercu = (
+    <Card as="section" aria-label="Aperçu">
+      <CardHeader title="Aperçu" />
+      {sample && <div className="mb-4 rounded-control bg-surface-2 p-3"><NotificationCard {...buildNotification(sample, "test")} /></div>}
+      <TestNotification task={sample} />
+    </Card>
+  );
 
-        <MyRestoCard />
+  const ouverture = (
+    <Card as="section" aria-label="Ouverture de l'app">
+      <CardHeader title="Ouverture de l'app" />
+      <SwitchRow label="Afficher l'écran de présentation">
+        <Switch checked={splashOn} label="Afficher l'écran de présentation" onChange={changeSplash} />
+      </SwitchRow>
+      <p className="mt-2 text-small text-subtle">Une courte animation au lancement de l&apos;app (réglage propre à ce téléphone).</p>
+    </Card>
+  );
 
-        {platform && (
-          <section className={card}>
-            <h2 className={h2}>Plateforme</h2>
-            <p className="mb-3 text-sm text-mute">Créer un resto, donner un code à son responsable, régler un resto.</p>
-            <Link href="/admin/restos" className="inline-flex min-h-12 w-full items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">🏢 Tous les restos</Link>
-          </section>
-        )}
+  const plateforme = platform && (
+    <Card as="section" aria-label="Plateforme">
+      <CardHeader title="Plateforme" subtitle="Créer un resto, donner un code à son responsable, régler un resto." />
+      <ButtonLink href="/admin/restos" icon={Building2} full>Tous les restos</ButtonLink>
+    </Card>
+  );
 
-        <button
-          type="button"
-          disabled={busyOut}
-          onClick={async () => {
-            if (!window.confirm("Te déconnecter ? Tu devras te reconnecter avec ton email et ton mot de passe.")) return;
+  return (
+    <>
+      <PageHeader title="Réglages" subtitle={`${profile.prenom} · ${profile.email}`} />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          {compte}
+          {service}
+          {releve}
+          {prevenir}
+          <PaySettingsCard uid={profile.id} />
+        </div>
+        <div className="min-w-0 space-y-4">
+          {apparence}
+          {rappels}
+          {bilan}
+          {notifs}
+          {apercu}
+          {ouverture}
+          <MyRestoCard />
+          {plateforme}
+        </div>
+      </div>
+
+      <div className="mt-6 max-w-md">
+        <Button variant="danger" icon={LogOut} full disabled={busyOut} onClick={() => setAskOut(true)}>
+          {busyOut ? "Déconnexion…" : "Me déconnecter"}
+        </Button>
+        <p className="mt-2 text-small text-subtle">Tu restes connecté tant que tu ne te déconnectes pas ici.</p>
+      </div>
+      {askOut && (
+        <Confirm
+          danger
+          title="Te déconnecter ?"
+          text="Tu devras te reconnecter avec ton email et ton mot de passe."
+          yes="Me déconnecter"
+          onYes={async () => {
             setBusyOut(true);
             await signOut();
           }}
-          className="min-h-14 w-full rounded-full border-2 border-pink bg-white text-lg font-extrabold text-pink-deep disabled:opacity-60"
-        >
-          {busyOut ? "Déconnexion…" : "Me déconnecter"}
-        </button>
-        <p className="text-center text-xs text-mute">Tu restes connecté tant que tu ne te déconnectes pas ici.</p>
-      </div>
+          onClose={() => setAskOut(false)}
+        />
+      )}
     </>
   );
 }

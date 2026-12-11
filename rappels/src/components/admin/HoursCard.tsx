@@ -37,7 +37,7 @@ export function HoursCard({ fiche, own, onSaved }: { fiche: Fiche; own: boolean;
     try {
       await saveHours(fiche.id, fuseau, h);
       if (own) await refreshStore(true); // l'app calcule tout de suite avec les nouveaux horaires
-      showToast("✅ Horaires enregistrés", "Les tâches déjà créées gardent leur heure.");
+      showToast("Horaires enregistrés", "Les tâches déjà créées gardent leur heure.");
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Réessaie.");
@@ -57,8 +57,8 @@ export function HoursCard({ fiche, own, onSaved }: { fiche: Fiche; own: boolean;
         <TimeField id="adm-prep" text="Premières tâches dès" value={h.prep} onChange={set("prep")} />
         <TimeField id="adm-handover" text="Relève Jour → Soir" value={h.handover} onChange={set("handover")} />
       </div>
-      <p className="mt-3 rounded-2xl bg-canvas px-3 py-2 text-sm font-semibold">{describeService(h)}</p>
-      {problem && <p role="alert" className="mt-2 text-sm font-bold text-pink-deep">{problem}</p>}
+      <p className="mt-3 rounded-control border border-hairline bg-surface-2 px-3 py-2 text-small text-fg">{describeService(h)}</p>
+      {problem && <p role="alert" className="mt-2 text-small text-danger">{problem}</p>}
       <ErrorLine text={error} />
       <button type="button" disabled={!dirty || !!problem || busy} onClick={() => void save()} className={`${primaryBtn} mt-4`}>{busy ? "Enregistrement…" : "Enregistrer les horaires"}</button>
     </Section>

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check } from "lucide-react";
 import { logoError, normalizeHex, previewPalette } from "@/lib/admin";
 import { cleanLogos, saveIdentity, uploadLogo, type Fiche } from "@/lib/admin-data";
 import { syncBrand } from "@/lib/brand-store";
 import { parseBrand, type Brand } from "@/lib/brand";
 import { showToast } from "@/lib/toast";
 import { BrandPreview } from "./BrandPreview";
+import { Icon } from "@/components/ui";
 import { ErrorLine, field, ghostBtn, label, primaryBtn, Section } from "./ui";
 
 const storedPrimary = (f: Fiche) => {
@@ -66,7 +68,7 @@ export function IdentityCard({ fiche, own, onSaved }: { fiche: Fiche; own: boole
       setFile(null);
       setRemoveLogo(false);
       if (own) await syncBrand(fiche.id); // l'app change de couleurs tout de suite
-      showToast("✅ Enregistré", "Nom, logo et couleurs à jour.");
+      showToast("Enregistré", "Nom, logo et couleurs à jour.");
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Réessaie.");
@@ -84,42 +86,45 @@ export function IdentityCard({ fiche, own, onSaved }: { fiche: Fiche; own: boole
 
       <p className={label}>Logo</p>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-16 min-w-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-line bg-canvas px-2">
+        <span className="flex h-16 min-w-20 items-center justify-center overflow-hidden rounded-control border border-hairline-strong bg-surface-2 px-2">
           {logoSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoSrc} alt="Logo actuel" className="max-h-14 w-auto object-contain" />
           ) : (
-            <span className="text-2xl font-extrabold text-pink-deep">{brand.sigle}</span>
+            <span className="text-heading font-semibold text-accent-ink">{brand.sigle}</span>
           )}
         </span>
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choisir un logo" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
         <button type="button" onClick={() => input.current?.click()} className={ghostBtn}>{logoSrc ? "Changer l'image" : "Choisir une image"}</button>
-        {logoSrc && <button type="button" onClick={() => { setFile(null); setRemoveLogo(true); }} className="min-h-11 px-2 text-sm font-bold text-mute underline">Retirer</button>}
+        {logoSrc && <button type="button" onClick={() => { setFile(null); setRemoveLogo(true); }} className="min-h-11 px-2 text-small text-muted underline">Retirer</button>}
       </div>
-      <p className="mt-2 text-xs text-mute">PNG, JPEG ou WebP. L&apos;image est réduite automatiquement. Un fond transparent est le plus joli.</p>
+      <p className="mt-2 text-small text-subtle">PNG, JPEG ou WebP. L&apos;image est réduite automatiquement. Un fond transparent est le plus joli.</p>
 
       <label htmlFor="adm-hex" className={label}>Couleur principale</label>
       <div className="flex items-center gap-3">
-        <input type="color" aria-label="Choisir la couleur" value={chosen ?? initialHex} onChange={(e) => setHex(e.target.value)} className="h-12 w-16 shrink-0 cursor-pointer rounded-2xl border-2 border-line bg-white p-1" />
+        <input type="color" aria-label="Choisir la couleur" value={chosen ?? initialHex} onChange={(e) => setHex(e.target.value)} className="h-11 w-16 shrink-0 cursor-pointer rounded-control border border-hairline-strong bg-surface-2 p-1" />
         <input id="adm-hex" value={hex} maxLength={7} inputMode="text" autoCapitalize="none" spellCheck={false} onChange={(e) => setHex(e.target.value)} className={`${field} font-mono`} aria-invalid={chosen === null} />
       </div>
-      {chosen === null && <p className="mt-1 text-sm font-semibold text-pink-deep">Code couleur attendu, par exemple #1d9bf0.</p>}
+      {chosen === null && <p className="mt-1 text-small text-danger">Code couleur attendu, par exemple #1d9bf0.</p>}
 
       {palette && (
         <div className="mt-4" aria-live="polite">
-          <p className={`mb-2 rounded-2xl px-3 py-2 text-sm font-bold ${palette.adjusted || palette.checks.some((c) => !c.ok) ? "bg-pink-soft text-pink-deep" : "bg-canvas text-ink"}`}>{palette.message}</p>
-          <ul className="mb-3 space-y-1 text-xs">
+          <p className={`mb-2 rounded-control border px-3 py-2 text-small ${palette.adjusted || palette.checks.some((c) => !c.ok) ? "border-warn/30 bg-warn/10 text-fg" : "border-hairline bg-surface-2 text-muted"}`}>{palette.message}</p>
+          <ul className="mb-3 space-y-1 text-small">
             {palette.checks.map((c) => (
               <li key={c.label} className="flex items-center justify-between gap-2">
-                <span>{c.ok ? "✅" : "⚠️"} {c.label}</span>
-                <span className="font-bold tabular-nums">{c.ratio.toLocaleString("fr-FR")} <span className="font-normal text-mute">(≥ {c.need.toLocaleString("fr-FR")})</span></span>
+                <span className="flex items-center gap-1.5"><Icon icon={c.ok ? Check : AlertTriangle} size={14} className={c.ok ? "text-ok" : "text-warn"} />{c.label}</span>
+                <span className="tnum font-medium text-fg">{c.ratio.toLocaleString("fr-FR")} <span className="font-normal text-subtle">(≥ {c.need.toLocaleString("fr-FR")})</span></span>
               </li>
             ))}
           </ul>
         </div>
       )}
-      <p className="mb-2 mt-4 text-sm font-semibold text-mute">Aperçu</p>
-      <BrandPreview brand={brand} logoSrc={logoSrc} />
+      <p className="mb-2 mt-4 text-small font-medium text-muted">Aperçu (sombre et clair)</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <BrandPreview brand={brand} logoSrc={logoSrc} theme="dark" />
+        <BrandPreview brand={brand} logoSrc={logoSrc} theme="light" />
+      </div>
 
       <ErrorLine text={error} />
       <button type="button" disabled={!dirty || !valid || busy} onClick={() => void save()} className={`${primaryBtn} mt-4`}>{busy ? "Enregistrement…" : "Enregistrer l'identité"}</button>

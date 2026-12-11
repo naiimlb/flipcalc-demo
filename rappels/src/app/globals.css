@@ -256,6 +256,8 @@ textarea {
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade-out { to { opacity: 0; } }
 .sheet-panel { animation: sheet-in var(--dur-slow) var(--ease-out) both; will-change: transform; }
+/* Avec un pied collant, c'est lui qui porte le bas de la feuille : sinon il était repoussé de 32 px sur le texte quand la feuille est courte. */
+.sheet-panel:has(.sheet-footer) { padding-bottom: 0; }
 .sheet-panel[data-closing] { animation: sheet-out var(--dur-base) var(--ease-in) both; }
 .sheet-backdrop { animation: fade-in var(--dur-slow) var(--ease-soft) both; }
 .sheet-backdrop[data-closing] { animation: fade-out var(--dur-base) var(--ease-soft) both; }

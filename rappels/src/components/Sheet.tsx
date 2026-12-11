@@ -125,7 +125,7 @@ export function Sheet({
  */
 export function SheetFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sheet-footer sticky bottom-0 z-10 -mx-5 -mb-8 mt-4 space-y-3 border-t border-hairline bg-surface px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3 md:-mb-5 md:pb-4">
+    <div className="sheet-footer sticky bottom-0 z-10 -mx-5 mt-4 space-y-3 border-t border-hairline bg-surface px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3 md:pb-5">
       {children}
     </div>
   );
