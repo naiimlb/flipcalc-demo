@@ -1,10 +1,12 @@
 "use client";
 
+import { PauseCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { retryAuth, signOut } from "@/lib/auth";
 import { myRestaurants, switchResto, type MyResto } from "@/lib/team-admin";
 import { reloadTo } from "@/lib/super-data";
 import { Logo } from "./Logo";
+import { Button, Icon } from "./ui";
 
 /** Écran d'un membre dont le resto est suspendu ou à la corbeille : rien d'autre n'est affiché, la base ne lui donne plus rien. */
 export function RestoOff({ statut, nom }: { statut: "suspendu" | "supprime"; nom: string }) {
@@ -27,26 +29,29 @@ export function RestoOff({ statut, nom }: { statut: "suspendu" | "supprime"; nom
     }
   }
   return (
-    <div className="pt-6 text-center">
-      <div className="mb-4 flex justify-center"><Logo height={56} /></div>
-      <h1 className="h-street text-3xl">{statut === "suspendu" ? "Ton resto est suspendu." : "Ton resto n'est plus disponible."}</h1>
-      <p className="mx-auto mt-3 max-w-[300px] text-[15px] font-medium text-mute">
+    <div className="mx-auto flex min-h-[calc(100dvh-2rem)] w-full max-w-[400px] flex-col items-center justify-center py-8 text-center">
+      <div className="mb-5 flex justify-center"><Logo height={48} /></div>
+      <span className="flex size-10 items-center justify-center rounded-control border border-hairline bg-surface-2 text-muted"><Icon icon={PauseCircle} size={20} /></span>
+      <h1 className="mt-4 text-title font-semibold text-fg">{statut === "suspendu" ? "Ton resto est suspendu." : "Ton resto n'est plus disponible."}</h1>
+      <p className="mt-2 max-w-[320px] text-body text-muted">
         {nom ? `${nom} : ` : ""}tu n&apos;y as plus accès pour le moment. Rien n&apos;est perdu. Contacte ton responsable.
       </p>
       {others.length > 0 && (
-        <div className="mt-5">
-          <p className="mb-2 text-sm font-bold text-mute">Passer à un autre resto</p>
+        <div className="mt-6">
+          <p className="mb-2 text-small font-medium text-muted">Passer à un autre resto</p>
           <div className="flex flex-wrap justify-center gap-2">
             {others.map((r) => (
-              <button key={r.id} type="button" disabled={busy} onClick={() => void pick(r.id)} className="min-h-11 rounded-full border-2 border-pink bg-white px-4 text-[15px] font-bold text-pink-deep disabled:opacity-50">
+              <Button key={r.id} variant="secondary" disabled={busy} onClick={() => void pick(r.id)}>
                 {r.sigle} · {r.nom}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
       )}
-      <button type="button" onClick={retryAuth} className="mt-6 min-h-14 rounded-full bg-pink px-8 text-lg font-extrabold text-white shadow-pop">Réessayer</button>
-      <button type="button" onClick={() => void signOut()} className="mt-4 block min-h-11 w-full text-sm font-bold text-mute underline">Me déconnecter</button>
+      <div className="mt-8 w-full max-w-[320px] space-y-2">
+        <Button variant="primary" full onClick={retryAuth}>Réessayer</Button>
+        <Button variant="ghost" full onClick={() => void signOut()}>Me déconnecter</Button>
+      </div>
     </div>
   );
 }

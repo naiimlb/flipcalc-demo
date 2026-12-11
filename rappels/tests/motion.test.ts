@@ -63,15 +63,15 @@ describe("durées et courbes : un seul endroit (globals.css)", () => {
 });
 
 describe("écran de lancement iPhone", () => {
-  it("un fichier rose pour chaque modèle (taille exacte), référencé avec sa requête média", () => {
+  it("un fichier sombre pour chaque modèle (taille exacte), référencé avec sa requête média", () => {
     expect(STARTUP_IMAGES).toHaveLength(STARTUP_MODELS.length);
     for (const m of STARTUP_MODELS) expect(existsSync(join(__dirname, "../public", startupFile(m)))).toBe(true);
     expect(STARTUP_IMAGES[0]!.media).toContain("-webkit-device-pixel-ratio: 3");
   });
-  it("le manifest a un fond de lancement aux couleurs du resto (aucun flash blanc), lues depuis sa fiche", () => {
+  it("le manifest a un fond de lancement sombre, le même que l'écran de présentation (aucun flash blanc)", () => {
     const src = readFileSync(join(__dirname, "../src/lib/resto-manifest.ts"), "utf8");
-    expect(src).toContain("background_color: brand.colors.primary");
-    expect(src).toContain("theme_color: brand.colors.primary");
-    expect(src).not.toMatch(/#[0-9a-f]{6}/i); // plus aucune couleur écrite en dur
+    expect(src).toContain("background_color: STARTUP_BG");
+    expect(src).toContain("theme_color: STARTUP_BG");
+    expect(src).not.toMatch(/#[0-9a-f]{6}/i); // la couleur vit à un seul endroit (startup-images.ts)
   });
 });

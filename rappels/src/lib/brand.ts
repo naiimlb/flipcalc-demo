@@ -125,7 +125,7 @@ export function brandCssVars(b: Brand): Record<string, string> {
   return { "--color-accent": a.fill, "--color-on-accent": a.on, "--color-accent-ink-dark": a.inkDark, "--color-accent-ink-light": a.inkLight, "--color-pink": c.primary, "--color-pink-deep": c.primaryDeep, "--color-pink-soft": c.primarySoft, "--color-ink": c.ink, "--color-mute": c.mute, "--color-line": c.line, "--color-canvas": c.canvas };
 }
 /** Taille du sigle dans l'écran de démarrage : un sigle court est plus grand. */
-export const splashSigleSize = (sigle: string) => (sigle.length <= 2 ? 52 : sigle.length === 3 ? 46 : 32);
+export const splashSigleSize = (sigle: string) => (sigle.length <= 2 ? 44 : sigle.length === 3 ? 38 : 26);
 
 export const BRAND_CACHE_KEY = "hb-brand";
 /** Dernière marque connue, gardée sur le téléphone : appliquée avant le premier affichage, même hors ligne. */
@@ -143,7 +143,7 @@ export function readBrand(raw: string | null): Brand | null {
 /** Script posé dans <head> : couleurs de la dernière marque connue AVANT tout affichage (pas de flash aux mauvaises couleurs). */
 export const BRAND_GATE_SCRIPT = `(function(){try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(BRAND_CACHE_KEY)})||"null");if(!c||c.v!==1)return;var s=document.documentElement.style,v=c.vars;for(var k in v){if(/^--color-[a-z-]+$/.test(k)&&/^#[0-9a-fA-F]{6}$/.test(v[k]))s.setProperty(k,v[k]);}window.__hbBrand=c.brand;}catch(e){}})();`;
 /** Script posé juste après l'écran de démarrage : son nom et son sigle suivent la dernière marque connue. */
-export const SPLASH_BRAND_SCRIPT = `(function(){try{var b=window.__hbBrand;if(!b)return;var l=document.getElementById("hb-splash-logo"),n=document.getElementById("hb-splash-name");if(l){l.textContent=b.sigle;l.style.fontSize=(b.sigle.length<=2?52:b.sigle.length===3?46:32)+"px";}if(n)n.textContent=b.nom;}catch(e){}})();`;
+export const SPLASH_BRAND_SCRIPT = `(function(){try{var b=window.__hbBrand;if(!b)return;var l=document.getElementById("hb-splash-logo"),n=document.getElementById("hb-splash-name");if(l){l.textContent=b.sigle;l.style.fontSize=(b.sigle.length<=2?44:b.sigle.length===3?38:26)+"px";}if(n)n.textContent=b.nom;}catch(e){}})();`;
 
 /**
  * Identité de l'espace super admin : la sienne, indépendante de tout resto (nom, sigle, couleurs). Jamais lue en base, jamais mémorisée

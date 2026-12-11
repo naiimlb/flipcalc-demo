@@ -1,5 +1,6 @@
 import type { Brand } from "./brand";
 import { restoPaths } from "./resto-slug";
+import { STARTUP_BG } from "./startup-images";
 
 /**
  * Manifeste de l'app installée : nom sous l'icône, couleurs de lancement et icône du resto (fiche en base).
@@ -18,8 +19,8 @@ export function buildManifest(brand: Brand) {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: brand.colors.primary, // fond de lancement aux couleurs du resto (évite le flash blanc)
-    theme_color: brand.colors.primary,
+    background_color: STARTUP_BG, // fond de lancement sombre, le même que l'écran de présentation (évite le flash blanc)
+    theme_color: STARTUP_BG,
     icons: p
       ? [
           { src: p.icon("192"), sizes: "192x192", type: "image/png" },

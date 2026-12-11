@@ -29,7 +29,7 @@ export default function ResetPasswordPage() {
   if (auth.status !== "signedIn") {
     return (
       <AuthShell title="Lien expiré" hint="Ce lien n'est plus valable. Demande-en un nouveau." footer={<Link href="/connexion" className={linkBtn}>Retour à la connexion</Link>}>
-        <Link href="/mot-de-passe-oublie" className={`${primaryBtn} inline-flex items-center justify-center`}>Recevoir un nouveau lien</Link>
+        <Link href="/mot-de-passe-oublie" className={primaryBtn}>Recevoir un nouveau lien</Link>
       </AuthShell>
     );
   }

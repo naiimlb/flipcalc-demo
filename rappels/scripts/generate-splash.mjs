@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Génère les écrans de lancement iPhone : un fond rose #FF1F6E uni, à la taille exacte de chaque modèle (PNG, sans dépendance).
+// Génère les écrans de lancement iPhone : un fond sombre #101113 uni, à la taille exacte de chaque modèle (PNG, sans dépendance).
 //   node scripts/generate-splash.mjs
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -8,7 +8,7 @@ import { deflateSync } from "node:zlib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sizes = [[1320, 2868], [1206, 2622], [1290, 2796], [1179, 2556], [1284, 2778], [1170, 2532], [1125, 2436], [1080, 2340], [1242, 2688], [828, 1792], [1242, 2208], [750, 1334], [640, 1136]];
-const [R, G, B] = [0xff, 0x1f, 0x6e];
+const [R, G, B] = [0x10, 0x11, 0x13];
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;

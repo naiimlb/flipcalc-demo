@@ -1,5 +1,8 @@
-// Écrans de lancement iPhone (apple-touch-startup-image) : fond rose uni #FF1F6E, à la taille exacte de chaque modèle.
-// Le fond uni se prolonge sans à-coup dans l'écran de présentation animé. Générés par scripts/generate-splash.mjs.
+// Écrans de lancement iPhone (apple-touch-startup-image) : fond sombre uni, à la taille exacte de chaque modèle.
+// Le fond uni se prolonge sans à-coup dans l'écran de présentation animé (même couleur : #hb-splash dans globals.css).
+// Générés par scripts/generate-splash.mjs.
+/** Fond de l'écran de lancement et de présentation : le fond du thème sombre, identique pour tous les restos. */
+export const STARTUP_BG = "#101113";
 const MODELS: { w: number; h: number; ratio: number }[] = [
   { w: 440, h: 956, ratio: 3 }, // 16 Pro Max
   { w: 402, h: 874, ratio: 3 }, // 16 Pro

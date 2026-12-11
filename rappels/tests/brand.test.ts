@@ -50,7 +50,7 @@ describe("un autre resto : palette complétée, texte toujours lisible", () => {
     for (const bad of [null, undefined, "n'importe quoi" as never, 5 as never]) expect(parseBrand(bad)).toEqual(FALLBACK_BRAND);
   });
   it("sigle : plus il est long, plus la taille baisse (l'écran de démarrage ne déborde pas)", () => {
-    expect([splashSigleSize("B"), splashSigleSize("#HB"), splashSigleSize("BANGER")]).toEqual([52, 46, 32]);
+    expect([splashSigleSize("B"), splashSigleSize("#HB"), splashSigleSize("BANGER")]).toEqual([44, 38, 26]);
   });
 });
 

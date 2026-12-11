@@ -18,7 +18,7 @@ const SPEC = {
 
 // Le fichier est joint au déploiement par outputFileTracingIncludes (next.config.ts).
 let font: Promise<Buffer> | null = null;
-const loadFont = () => (font ??= readFile(join(process.cwd(), "src/assets/Poppins-ExtraBold.ttf")));
+const loadFont = () => (font ??= readFile(join(process.cwd(), "src/assets/Inter-SemiBold.woff")));
 
 export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; name: string }> }) {
   const { slug, name } = await ctx.params;
@@ -42,10 +42,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; 
           justifyContent: "center",
           background: brand.colors.primary,
           color,
-          fontFamily: "Poppins",
-          fontWeight: 800,
+          fontFamily: "Inter",
+          fontWeight: 600,
           fontSize,
-          letterSpacing: -fontSize * 0.04,
+          letterSpacing: -fontSize * 0.03,
           borderRadius: round ? Math.round(size * 0.227) : 0,
         }}
       >
@@ -55,7 +55,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; 
     {
       width: size,
       height: size,
-      fonts: [{ name: "Poppins", data: await loadFont(), weight: 800, style: "normal" }],
+      fonts: [{ name: "Inter", data: await loadFont(), weight: 600, style: "normal" }],
       headers: { "Cache-Control": "public, max-age=300, s-maxage=300" },
     },
   );
