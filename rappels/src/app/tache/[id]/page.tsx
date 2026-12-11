@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import { SearchX } from "lucide-react";
 import { use } from "react";
-import { Skeleton } from "@/components/Skeleton";
 import { ManagerOnly } from "@/components/RoleGate";
+import { Skeleton } from "@/components/Skeleton";
 import { TaskForm } from "@/components/TaskForm";
+import { ButtonLink, EmptyState } from "@/components/ui";
 import { useAppState } from "@/lib/store";
 
 export default function EditTaskPage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,11 +15,10 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
   const task = state.tasks.find((t) => t.id === id);
   if (!task) {
     return (
-      <div className="pt-6 text-center">
-        <p className="text-xl font-extrabold">Tâche introuvable 🤷</p>
-        <Link href="/" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">
-          Retour
-        </Link>
+      <div className="max-w-[720px]">
+        <EmptyState icon={SearchX} title="Tâche introuvable" text="Elle a peut-être été supprimée.">
+          <ButtonLink href="/" variant="primary">Retour</ButtonLink>
+        </EmptyState>
       </div>
     );
   }

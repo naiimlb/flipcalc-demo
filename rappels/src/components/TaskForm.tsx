@@ -1,30 +1,28 @@
 "use client";
 
-import Link from "next/link";
-import { IntInput } from "@/components/NumInput";
-import { TimeSelect } from "@/components/TimeSelect";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CalendarClock, Copy, Moon, Pause, Play, Repeat, Sun, Trash2, Users, User } from "lucide-react";
+import { IntInput } from "@/components/NumInput";
+import { TimeSelect } from "@/components/TimeSelect";
+import { Alert, BackLink, Button, CheckRow, Chip, ChoiceRow, FormBlock, Input, inputClass, Select, Textarea } from "@/components/ui";
 import { describeTask } from "@/lib/describe";
 import { addDays, DAY_LETTERS, DAY_LONG, TEAM_LABEL, dateKey, formatMinutes, formatServiceDate, formatTime, isAfterMidnight, isOutsideTeamRange, parseDateKey, reminderLabel, serviceDate, teamRange, validateFrequency, weekdayIndex, type TeamPref, minutesToTime, serviceConfig, shortHour, crossesMidnight, suggestTime } from "@/lib/service";
 import { updateState, useAppState } from "@/lib/store";
 import { listCashiers } from "@/lib/team";
 import { showToast } from "@/lib/toast";
-import { categoryEmoji, CATEGORIES, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
+import { CATEGORIES, type Category, type Profile, type ShareMode, type Task } from "@/lib/types";
 
 const TEAMS: TeamPref[] = ["jour", "soir", "both"];
 const EVERY = [15, 30, 45, 60];
 const LEADS = [0, 5, 10, 15, 30, 60];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-
-const field = "w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold min-h-12 focus:border-pink";
-const label = "mb-2 block text-sm font-extrabold uppercase tracking-wide";
-const chip = (on: boolean) =>
-  `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
+const numCls = `${inputClass} !w-24 text-center tnum`;
 
 /**
  * Formulaire de tâche — réservé au RESPONSABLE (la base refuse toute création / modification venant d'un caissier).
  * Pour qui : équipe Jour, Soir ou les deux, ou un caissier précis ; « chacun la fait » ou « un seul s'en occupe ».
+ * Sur grand écran : deux colonnes (qui / quand à gauche, rappels / note / actions à droite).
  */
 export function TaskForm({ initial }: { initial?: Task }) {
   const router = useRouter();
@@ -116,7 +114,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
       ...s,
       tasks: editing ? s.tasks.map((t) => (t.id === task.id ? { ...task, ...(t.ownerId ? { ownerId: t.ownerId } : {}) } : t)) : [...s.tasks, task],
     }));
-    showToast(editing ? "✅ Tâche modifiée" : "✅ Tâche créée", "Elle arrive aux caissiers selon leur planning.");
+    showToast(editing ? "Tâche modifiée" : "Tâche créée", "Elle arrive aux caissiers selon leur planning.");
     router.push("/taches");
   }
 
@@ -130,7 +128,7 @@ export function TaskForm({ initial }: { initial?: Task }) {
     if (!initial) return;
     const copy: Task = { ...initial, id: crypto.randomUUID(), title: `${initial.title} (copie)`.slice(0, 60) };
     void updateState((s) => ({ ...s, tasks: [...s.tasks, copy] }));
-    showToast("📄 Tâche dupliquée", "Tu peux maintenant modifier la copie.");
+    showToast("Tâche dupliquée", "Tu peux maintenant modifier la copie.");
     router.push(`/tache/${copy.id}`);
   }
 
@@ -141,271 +139,212 @@ export function TaskForm({ initial }: { initial?: Task }) {
   }
 
   return (
-    <form onSubmit={save} noValidate className="space-y-6 pb-8">
-      <header className="flex items-center gap-3">
-        <Link href="/taches" aria-label="Retour" className="flex size-12 items-center justify-center rounded-full bg-white shadow-card">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </Link>
-        <h1 className="h-street text-3xl">{editing ? "Modifier" : "Nouvelle tâche"}</h1>
+    <form onSubmit={save} noValidate className="max-w-[1040px] pb-8">
+      <header className="mb-6 flex items-center gap-3">
+        <BackLink href="/taches" />
+        <h1 className="text-title font-semibold text-fg md:text-display">{editing ? "Modifier la tâche" : "Nouvelle tâche"}</h1>
       </header>
 
       {initial?.paused && (
-        <p className="rounded-2xl bg-pink-soft p-3 text-sm font-bold text-pink-deep">⏸️ Cette tâche est en pause : elle n&apos;apparaît plus et ne sonne plus.</p>
+        <div className="mb-4">
+          <Alert tone="warn">Cette tâche est en pause : elle n&apos;apparaît plus et ne sonne plus.</Alert>
+        </div>
       )}
 
-      <div>
-        <label htmlFor="title" className={label}>Titre</label>
-        <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. : Compter le fond de caisse" maxLength={60} className={field} />
-      </div>
-
-      <fieldset>
-        <legend className={label}>Catégorie <span className="font-medium normal-case text-mute">(optionnel)</span></legend>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={category === "Autre"} onClick={() => setCategory("Autre")} className={chip(category === "Autre")}>Aucune</button>
-          {categories.filter((c) => c !== "Autre").map((c) => (
-            <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={chip(category === c)}>
-              {categoryEmoji(c)} {c}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend className={label}>Pour qui ?</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {TEAMS.map((tm) => (
-            <button
-              key={tm}
-              type="button"
-              aria-pressed={team === tm}
-              onClick={() => setTeam(tm)}
-              className={`min-h-12 rounded-2xl border-2 px-1 text-sm font-bold leading-tight ${team === tm ? "border-pink bg-pink text-white" : "border-line bg-white"}`}
-            >
-              {tm === "jour" ? "☀️ " : tm === "soir" ? "🌙 " : ""}
-              {tm === "both" ? "Les deux" : TEAM_LABEL[tm]}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs font-medium text-mute">Chaque caissier reçoit la tâche les jours où son planning dit qu&apos;il est de cette équipe. Repos ou planning vide : il ne reçoit rien.</p>
-        <label htmlFor="target" className="mb-1 mt-4 block text-sm font-bold text-mute">Ou un caissier précis (facultatif)</label>
-        <select id="target" value={targetUser} onChange={(e) => setTargetUser(e.target.value)} className={field}>
-          <option value="">Toute l&apos;équipe choisie</option>
-          {cashiers.map((c) => (
-            <option key={c.id} value={c.id}>{c.prenom}</option>
-          ))}
-        </select>
-        {!targetUser && (
-          <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Qui la fait">
-            <button type="button" role="radio" aria-checked={shareMode === "each"} onClick={() => setShareMode("each")} className={`min-h-12 rounded-2xl border-2 px-2 text-sm font-bold leading-tight ${shareMode === "each" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-              👥 Chacun la fait
-            </button>
-            <button type="button" role="radio" aria-checked={shareMode === "one"} onClick={() => setShareMode("one")} className={`min-h-12 rounded-2xl border-2 px-2 text-sm font-bold leading-tight ${shareMode === "one" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-              🙋 Un seul s&apos;en occupe
-            </button>
-          </div>
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend className={label}>Quand ?</legend>
-        <div className="mb-3 grid grid-cols-2 gap-2">
-          <button type="button" aria-pressed={mode === "date"} onClick={() => setMode("date")} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${mode === "date" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            📅 Une seule date
-          </button>
-          <button type="button" aria-pressed={mode === "repeat"} onClick={() => setMode("repeat")} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${mode === "repeat" ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            🔁 Répéter
-          </button>
-        </div>
-
-        {mode === "date" ? (
-          <div>
-            <div className="mb-2 flex gap-2">
-              <button type="button" aria-pressed={date === today} onClick={() => setDate(today)} className={chip(date === today)}>Aujourd&apos;hui</button>
-              <button type="button" aria-pressed={date === tomorrow} onClick={() => setDate(tomorrow)} className={chip(date === tomorrow)}>Demain</button>
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="space-y-4">
+          <FormBlock title="Tâche" as="section">
+            <div className="space-y-1.5">
+              <label htmlFor="title" className="block text-small font-medium text-muted">Titre</label>
+              <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. : Compter le fond de caisse" maxLength={60} />
             </div>
-            <input type="date" aria-label="Date de la journée de service" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
-            {/^\d{4}-\d{2}-\d{2}$/.test(date) && <p className="mt-2 text-xs font-medium text-mute">Journée de service du {formatServiceDate(parseDateKey(date))}.</p>}
-          </div>
-        ) : (
-          <div>
-            <div className="flex justify-between gap-1.5" role="group" aria-label="Jours de répétition">
-              {DAY_LETTERS.map((letter, d) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={days.includes(d)}
-                  aria-label={DAY_LONG[d]}
-                  onClick={() => toggleDay(d)}
-                  className={`size-11 rounded-full border-2 text-base font-extrabold ${days.includes(d) ? "border-pink bg-pink text-white" : "border-line bg-white text-mute"}`}
-                >
-                  {letter}
-                </button>
+            <div>
+              <p className="mb-1.5 text-small font-medium text-muted">Catégorie <span className="font-normal text-subtle">(optionnel)</span></p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Catégorie">
+                <Chip on={category === "Autre"} onClick={() => setCategory("Autre")}>Aucune</Chip>
+                {categories.filter((c) => c !== "Autre").map((c) => (
+                  <Chip key={c} on={category === c} onClick={() => setCategory(c)}>{c}</Chip>
+                ))}
+              </div>
+            </div>
+          </FormBlock>
+
+          <FormBlock title="Pour qui ?" hint="Chaque caissier reçoit la tâche les jours où son planning dit qu'il est de cette équipe. Repos ou planning vide : il ne reçoit rien.">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Équipe">
+              {TEAMS.map((tm) => (
+                <Chip key={tm} on={team === tm} onClick={() => setTeam(tm)}>
+                  {tm === "jour" ? <Sun size={16} strokeWidth={1.5} aria-hidden /> : tm === "soir" ? <Moon size={16} strokeWidth={1.5} aria-hidden /> : null}
+                  {tm === "both" ? "Les deux" : TEAM_LABEL[tm]}
+                </Chip>
               ))}
             </div>
-            <button type="button" onClick={() => setDays(days.length === 7 ? [] : ALL_DAYS)} className="mt-2 min-h-11 rounded-full px-3 text-sm font-bold text-pink-deep underline">
-              {days.length === 7 ? "Décocher tous les jours" : "Tous les jours"}
-            </button>
-          </div>
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend className={label}>Heure</legend>
-        <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Heure précise ou dans la journée">
-          <button type="button" role="radio" aria-checked={!noTime} onClick={() => setNoTime(false)} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${!noTime ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            ⏰ Heure précise
-          </button>
-          <button type="button" role="radio" aria-checked={noTime} onClick={() => setNoTime(true)} className={`min-h-12 rounded-2xl border-2 text-[15px] font-bold ${noTime ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            🕐 Dans la journée
-          </button>
-        </div>
-        {noTime ? (
-          <div className="space-y-3">
-            <p className="text-xs font-medium text-mute">Sans heure précise : la tâche apparaît dans « Dans la journée », sous les tâches qui ont une heure.</p>
-            <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Début des rappels">
-              <button type="button" role="radio" aria-checked={!startCustom} onClick={() => setStartCustom(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-                Rappels dès le début du service ({shortHour(serviceConfig().open)} ou la relève)
-              </button>
-              <button type="button" role="radio" aria-checked={startCustom} onClick={() => setStartCustom(true)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${startCustom ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-                Rappels à partir d&apos;une heure
-              </button>
-            </div>
-            {startCustom && <TimeSelect legend="Début des rappels" value={remindFrom} onChange={setRemindFrom} />}
-          </div>
-        ) : (
-          <>
-            <TimeSelect legend="Heure de début" value={time} onChange={setTime} />
-            <p className="mt-2 text-xs font-medium text-mute">Journée de service de {shortHour(serviceConfig().open)} à {shortHour(serviceConfig().end)}{crossesMidnight() ? " : après minuit, la tâche reste dans la journée de la veille" : ""}.</p>
-            {night && nightDay !== undefined && (
-              <p className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
-                🌙 {formatTime(time)} est après minuit : pour la journée du {DAY_LONG[nightDay]}, le rappel sonnera dans la nuit du {DAY_LONG[nightDay]} au {DAY_LONG[(nightDay + 1) % 7]}.
-              </p>
-            )}
-            {outside && (
-              <p role="status" className="mt-3 rounded-2xl bg-pink-soft p-3 text-[13px] font-semibold leading-snug text-pink-deep">
-                ⚠️ {formatTime(time)} est en dehors de la plage de « {TEAM_LABEL[team].toLowerCase()} » ({formatMinutes(rangeFrom)} → {formatMinutes(rangeTo)}). Tu peux enregistrer quand même.
-              </p>
-            )}
-          </>
-        )}
-      </fieldset>
-
-      <section className="space-y-4 rounded-3xl bg-white p-4 shadow-card" aria-label="Notifications">
-        <h2 className="h-street text-xl">🔔 Fréquence des rappels</h2>
-
-        <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Fréquence">
-          <button type="button" role="radio" aria-checked={!repeating} onClick={() => setRepeating(false)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${!repeating ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            {noTime ? "Une seule fois" : "Une seule fois à l'heure prévue"}
-          </button>
-          <button type="button" role="radio" aria-checked={repeating} onClick={() => setRepeating(true)} className={`min-h-12 rounded-2xl border-2 px-4 text-left text-[15px] font-bold ${repeating ? "border-pink bg-pink text-white" : "border-line bg-white"}`}>
-            Répéter le rappel
-          </button>
-        </div>
-
-        {repeating && (
-          <div className="space-y-4">
-            <div>
-              <p className="mb-2 text-sm font-bold text-mute">Toutes les…</p>
-              <div className="flex flex-wrap gap-2">
-                {EVERY.map((m) => (
-                  <button key={m} type="button" aria-pressed={!custom && every === m} onClick={() => (setCustom(false), setEvery(m))} className={chip(!custom && every === m)}>
-                    {m} min
-                  </button>
+            <div className="space-y-1.5">
+              <label htmlFor="target" className="block text-small font-medium text-muted">Ou un caissier précis (facultatif)</label>
+              <Select id="target" value={targetUser} onChange={(e) => setTargetUser(e.target.value)}>
+                <option value="">Toute l&apos;équipe choisie</option>
+                {cashiers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.prenom}</option>
                 ))}
-                <button type="button" aria-pressed={custom} onClick={() => setCustom(true)} className={chip(custom)}>Personnalisée</button>
+              </Select>
+            </div>
+            {!targetUser && (
+              <ChoiceRow label="Qui la fait">
+                <Chip role="radio" on={shareMode === "each"} onClick={() => setShareMode("each")}><Users size={16} strokeWidth={1.5} aria-hidden /> Chacun la fait</Chip>
+                <Chip role="radio" on={shareMode === "one"} onClick={() => setShareMode("one")}><User size={16} strokeWidth={1.5} aria-hidden /> Un seul s&apos;en occupe</Chip>
+              </ChoiceRow>
+            )}
+          </FormBlock>
+
+          <FormBlock title="Quand ?">
+            <ChoiceRow label="Une date ou une répétition">
+              <Chip role="radio" on={mode === "date"} onClick={() => setMode("date")}><CalendarClock size={16} strokeWidth={1.5} aria-hidden /> Une seule date</Chip>
+              <Chip role="radio" on={mode === "repeat"} onClick={() => setMode("repeat")}><Repeat size={16} strokeWidth={1.5} aria-hidden /> Répéter</Chip>
+            </ChoiceRow>
+            {mode === "date" ? (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Chip on={date === today} onClick={() => setDate(today)}>Aujourd&apos;hui</Chip>
+                  <Chip on={date === tomorrow} onClick={() => setDate(tomorrow)}>Demain</Chip>
+                </div>
+                <Input type="date" aria-label="Date de la journée de service" value={date} onChange={(e) => setDate(e.target.value)} />
+                {/^\d{4}-\d{2}-\d{2}$/.test(date) && <p className="text-small text-subtle">Journée de service du {formatServiceDate(parseDateKey(date))}.</p>}
               </div>
-              {custom && (
-                <div className="mt-3 flex items-center gap-2">
-                  <IntInput
-                    aria-label="Nombre de minutes entre deux rappels"
-                    value={every}
-                    max={720}
-                    onChange={setEvery}
-                    placeholder="20"
-                    className="h-12 w-24 rounded-2xl border-2 border-line bg-white text-center text-[17px] font-extrabold focus:border-pink"
-                  />
-                  <span className="font-semibold">minutes (5 à 720)</span>
+            ) : (
+              <div>
+                <div className="flex justify-between gap-1.5" role="group" aria-label="Jours de répétition">
+                  {DAY_LETTERS.map((letter, d) => (
+                    <Chip key={d} on={days.includes(d)} aria-label={DAY_LONG[d]} onClick={() => toggleDay(d)} className="!size-11 !rounded-full !px-0">
+                      {letter}
+                    </Chip>
+                  ))}
                 </div>
-              )}
-            </div>
-
-            <div>
-              <p className="mb-2 text-sm font-bold text-mute">Heure de fin des rappels</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={!hasEnd} onClick={() => setHasEnd(false)} className={chip(!hasEnd)}>Fin du service</button>
-                <button type="button" aria-pressed={hasEnd} onClick={() => setHasEnd(true)} className={chip(hasEnd)}>Une heure précise</button>
+                <button type="button" onClick={() => setDays(days.length === 7 ? [] : ALL_DAYS)} className="mt-1 inline-flex min-h-11 items-center px-1 text-small font-medium text-accent-ink underline-offset-4 hover:underline">
+                  {days.length === 7 ? "Décocher tous les jours" : "Tous les jours"}
+                </button>
               </div>
-              {hasEnd && (
-                <div className="mt-3">
-                  <TimeSelect legend="Heure de fin" value={endTime} onChange={setEndTime} />
+            )}
+          </FormBlock>
+
+          <FormBlock title="Heure">
+            <ChoiceRow label="Heure précise ou dans la journée">
+              <Chip role="radio" on={!noTime} onClick={() => setNoTime(false)}>Heure précise</Chip>
+              <Chip role="radio" on={noTime} onClick={() => setNoTime(true)}>Dans la journée</Chip>
+            </ChoiceRow>
+            {noTime ? (
+              <div className="space-y-3">
+                <p className="text-small text-subtle">Sans heure précise : la tâche apparaît dans « Dans la journée », sous les tâches qui ont une heure.</p>
+                <ChoiceRow cols={1} label="Début des rappels">
+                  <Chip role="radio" on={!startCustom} onClick={() => setStartCustom(false)} className="!justify-start text-left">Rappels dès le début du service ({shortHour(serviceConfig().open)} ou la relève)</Chip>
+                  <Chip role="radio" on={startCustom} onClick={() => setStartCustom(true)} className="!justify-start text-left">Rappels à partir d&apos;une heure</Chip>
+                </ChoiceRow>
+                {startCustom && <TimeSelect legend="Début des rappels" value={remindFrom} onChange={setRemindFrom} />}
+              </div>
+            ) : (
+              <>
+                <TimeSelect legend="Heure de début" value={time} onChange={setTime} />
+                <p className="text-small text-subtle">Journée de service de {shortHour(serviceConfig().open)} à {shortHour(serviceConfig().end)}{crossesMidnight() ? " : après minuit, la tâche reste dans la journée de la veille" : ""}.</p>
+                {night && nightDay !== undefined && (
+                  <Alert tone="info">
+                    {formatTime(time)} est après minuit : pour la journée du {DAY_LONG[nightDay]}, le rappel sonnera dans la nuit du {DAY_LONG[nightDay]} au {DAY_LONG[(nightDay + 1) % 7]}.
+                  </Alert>
+                )}
+                {outside && (
+                  <Alert tone="warn">
+                    {formatTime(time)} est en dehors de la plage de « {TEAM_LABEL[team].toLowerCase()} » ({formatMinutes(rangeFrom)} → {formatMinutes(rangeTo)}). Tu peux enregistrer quand même.
+                  </Alert>
+                )}
+              </>
+            )}
+          </FormBlock>
+        </div>
+
+        <div className="space-y-4 lg:sticky lg:top-20">
+          <FormBlock title="Fréquence des rappels" as="section">
+            <ChoiceRow cols={1} label="Fréquence">
+              <Chip role="radio" on={!repeating} onClick={() => setRepeating(false)} className="!justify-start">{noTime ? "Une seule fois" : "Une seule fois à l'heure prévue"}</Chip>
+              <Chip role="radio" on={repeating} onClick={() => setRepeating(true)} className="!justify-start">Répéter le rappel</Chip>
+            </ChoiceRow>
+
+            {repeating && (
+              <div className="space-y-4">
+                <div>
+                  <p className="mb-1.5 text-small font-medium text-muted">Toutes les…</p>
+                  <div className="flex flex-wrap gap-2">
+                    {EVERY.map((m) => (
+                      <Chip key={m} on={!custom && every === m} onClick={() => (setCustom(false), setEvery(m))}>{m} min</Chip>
+                    ))}
+                    <Chip on={custom} onClick={() => setCustom(true)}>Personnalisée</Chip>
+                  </div>
+                  {custom && (
+                    <div className="mt-3 flex items-center gap-2">
+                      <IntInput aria-label="Nombre de minutes entre deux rappels" value={every} max={720} onChange={setEvery} placeholder="20" className={numCls} />
+                      <span className="text-body text-muted">minutes (5 à 720)</span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <div>
-              <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
-                <input type="checkbox" checked={useMax} onChange={(e) => setUseMax(e.target.checked)} className="size-6 accent-pink" />
-                Limiter le nombre de rappels
-              </label>
-              {useMax && (
-                <div className="mt-3 flex items-center gap-2">
-                  <IntInput aria-label="Nombre maximum de rappels" value={maxN} max={100} onChange={setMaxN} placeholder="5" className="h-12 w-24 rounded-2xl border-2 border-line bg-white text-center text-[17px] font-extrabold focus:border-pink" />
-                  <span className="font-semibold">rappels au maximum</span>
+                <div>
+                  <p className="mb-1.5 text-small font-medium text-muted">Heure de fin des rappels</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Chip on={!hasEnd} onClick={() => setHasEnd(false)}>Fin du service</Chip>
+                    <Chip on={hasEnd} onClick={() => setHasEnd(true)}>Une heure précise</Chip>
+                  </div>
+                  {hasEnd && (
+                    <div className="mt-3">
+                      <TimeSelect legend="Heure de fin" value={endTime} onChange={setEndTime} />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-pink-soft px-4 py-2 text-[15px] font-bold">
-              <input type="checkbox" checked={untilDone} onChange={(e) => setUntilDone(e.target.checked)} className="size-6 accent-pink" />
-              Répéter jusqu&apos;à ce que ce soit fait
-            </label>
-          </div>
-        )}
+                <div>
+                  <CheckRow checked={useMax} onChange={setUseMax}>Limiter le nombre de rappels</CheckRow>
+                  {useMax && (
+                    <div className="mt-3 flex items-center gap-2">
+                      <IntInput aria-label="Nombre maximum de rappels" value={maxN} max={100} onChange={setMaxN} placeholder="5" className={numCls} />
+                      <span className="text-body text-muted">rappels au maximum</span>
+                    </div>
+                  )}
+                </div>
 
-        {!noTime && (
-        <div>
-          <p className="mb-2 text-sm font-bold text-mute">Premier rappel</p>
-          <div className="flex flex-wrap gap-2">
-            {leads.map((m) => (
-              <button key={m} type="button" aria-pressed={remind === m} onClick={() => setRemind(m)} className={chip(remind === m)}>
-                {reminderLabel(m)}
-              </button>
-            ))}
+                <CheckRow checked={untilDone} onChange={setUntilDone}>Répéter jusqu&apos;à ce que ce soit fait</CheckRow>
+              </div>
+            )}
+
+            {!noTime && (
+              <div>
+                <p className="mb-1.5 text-small font-medium text-muted">Premier rappel</p>
+                <div className="flex flex-wrap gap-2">
+                  {leads.map((m) => (
+                    <Chip key={m} on={remind === m} onClick={() => setRemind(m)}>{reminderLabel(m)}</Chip>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <p role="status" className={`rounded-control border px-3 py-2.5 text-small ${freqError ? "border-danger/30 bg-danger/10 text-fg" : "border-hairline bg-surface-2 text-muted"}`}>
+              {freqError ?? describeTask(draft, targetPrenom, today)}
+            </p>
+          </FormBlock>
+
+          <FormBlock title="Note" as="section">
+            <Textarea id="note" aria-label="Note (optionnel)" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder="Une précision (facultatif)" />
+          </FormBlock>
+
+          {error && <Alert tone="danger">{error}</Alert>}
+
+          <div className="space-y-2">
+            <Button type="submit" variant="primary" full>{editing ? "Enregistrer" : "Créer la tâche"}</Button>
+            {editing && (
+              <div className="grid grid-cols-2 gap-2">
+                <Button onClick={duplicate} icon={Copy}>Dupliquer</Button>
+                <Button onClick={togglePause} icon={initial?.paused ? Play : Pause}>{initial?.paused ? "Reprendre" : "Pause"}</Button>
+              </div>
+            )}
+            {editing && (
+              <Button variant="danger" full onClick={remove} icon={Trash2}>Supprimer cette tâche</Button>
+            )}
           </div>
         </div>
-        )}
-
-        <p role="status" className={`rounded-2xl p-3 text-[14px] font-semibold leading-snug ${freqError ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`}>
-          {freqError ?? describeTask(draft, targetPrenom, today)}
-        </p>
-      </section>
-
-      <div>
-        <label htmlFor="note" className={label}>Note <span className="font-medium normal-case text-mute">(optionnel)</span></label>
-        <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder="Une précision (facultatif)" className={`${field} py-3`} />
-      </div>
-
-      {error && <p role="alert" className="rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-white">{error}</p>}
-
-      <div className="space-y-3">
-        <button type="submit" className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop">
-          {editing ? "Enregistrer" : "Créer la tâche"}
-        </button>
-        {editing && (
-          <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={duplicate} className="min-h-12 rounded-full border-2 border-ink/15 bg-white text-base font-bold">📄 Dupliquer</button>
-            <button type="button" onClick={togglePause} className="min-h-12 rounded-full border-2 border-ink/15 bg-white text-base font-bold">
-              {initial?.paused ? "▶️ Reprendre" : "⏸️ Pause"}
-            </button>
-          </div>
-        )}
-        {editing && (
-          <button type="button" onClick={remove} className="min-h-12 w-full rounded-full border-2 border-ink/15 bg-white text-base font-bold text-pink-deep">
-            Supprimer cette tâche
-          </button>
-        )}
       </div>
     </form>
   );

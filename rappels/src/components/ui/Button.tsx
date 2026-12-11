@@ -50,3 +50,17 @@ export function IconButton({ icon, label, className = "", type = "button", ...re
     </button>
   );
 }
+
+/** Lien carré avec une icône seule (même aspect qu'un IconButton). */
+export function IconLink({ icon, label, href, className = "" }: { icon: LucideIcon; label: string; href: string; className?: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      className={`inline-flex size-[var(--control-h)] shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-fg ${className}`}
+    >
+      <Icon icon={icon} size={20} />
+    </Link>
+  );
+}

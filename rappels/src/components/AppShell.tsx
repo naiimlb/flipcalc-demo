@@ -26,7 +26,10 @@ import { Toast } from "./Toast";
 const SUPER_ENTRY = "/super/entree";
 // Écrans déjà refaits dans le nouveau design : ils profitent de toute la largeur (PC, tablette). Les autres restent dans leur colonne
 // étroite d'avant, à côté du menu, jusqu'à leur refonte (étapes suivantes) : cette liste disparaît à la fin.
-const WIDE_PATHS = ["/"];
+/** Écrans déjà refaits : pleine largeur. Les autres restent dans l'ancienne colonne étroite (jusqu'à leur migration). */
+const WIDE_EXACT = ["/"];
+const WIDE_PREFIX = ["/taches", "/tache/", "/missions/", "/mission/", "/test", "/apercu"];
+const isWide = (path: string) => WIDE_EXACT.includes(path) || WIDE_PREFIX.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
 const PUBLIC_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/reinitialiser", "/r", SUPER_ENTRY];
 
 /** Protège toutes les pages : sans connexion, redirection vers l'écran de connexion. */
@@ -124,7 +127,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const showNav = signedIn && !isPublic && auth.profile.restoId !== null && !auth.profile.restoOff;
   useGlobalShortcuts(showNav, openSearch, openHelp);
-  const wide = WIDE_PATHS.includes(pathname) || (isPublic && !onSuperEntry && !restoPage);
+  const wide = isWide(pathname) || (isPublic && !onSuperEntry && !restoPage);
   const column = wide ? "mx-auto w-full max-w-[1200px]" : "mx-auto w-full max-w-[430px] md:max-w-[560px]";
 
   return (

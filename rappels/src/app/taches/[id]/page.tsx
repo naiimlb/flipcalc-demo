@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState } from "react";
+import { AlarmClock, Ban, Bell, Check, ChevronLeft, ClipboardList, FlaskConical, Hand, Inbox, Pencil, SearchX, Undo2 } from "lucide-react";
 import { IntInput } from "@/components/NumInput";
+import { Alert, Badge, Button, ButtonLink, Card, Chip, EmptyState, Input, inputClass } from "@/components/ui";
 import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { shiftOver } from "@/lib/bilan";
@@ -14,13 +16,10 @@ import { planningOf, refreshStore, useAppState } from "@/lib/store";
 import { abandonTask, declineTask, setTaskDone } from "@/lib/task-actions";
 import { showToast } from "@/lib/toast";
 import { acceptedTransferKeys, HISTORY_LABEL, myStatus, respondTransfer, taskHistory, type HistoryItem, type MyStatus } from "@/lib/transfers";
-import { categoryEmoji, isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
+import { isMine, OCC_LABEL, type OccStatus } from "@/lib/types";
 import { describeTask } from "@/lib/describe";
 
 const LATER = [10, 15, 30, 60];
-const big = "min-h-16 w-full rounded-3xl px-4 text-lg font-extrabold disabled:opacity-50";
-const small = "min-h-12 rounded-full border-2 border-line bg-white px-4 text-base font-bold disabled:opacity-50";
-const chip = (on: boolean) => `min-h-11 rounded-full border-2 px-4 text-[15px] font-bold ${on ? "border-pink bg-pink text-white" : "border-line bg-white"}`;
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: serviceConfig().tz }).replace(":", "h");
 
@@ -75,10 +74,10 @@ function TaskDetail({ id }: { id: string }) {
   if (!state) return <Skeleton />;
   if (!task) {
     return (
-      <div className="pt-6 text-center">
-        <p className="text-xl font-extrabold">Tâche introuvable 🤷</p>
-        <p className="mt-2 text-sm text-mute">Elle a peut-être été supprimée, ou ne te concerne plus d&apos;après ton planning.</p>
-        <Link href="/" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour</Link>
+      <div className="max-w-[720px]">
+        <EmptyState icon={SearchX} title="Tâche introuvable" text="Elle a peut-être été supprimée, ou ne te concerne plus d'après ton planning.">
+          <ButtonLink href="/" variant="primary">Retour</ButtonLink>
+        </EmptyState>
       </div>
     );
   }
@@ -100,7 +99,7 @@ function TaskDetail({ id }: { id: string }) {
     if (!r.ok) return "takenBy" in r ? undefined : showToast(r.title, r.body);
     if (sheetClose.current) sheetClose.current();
     else setPanel(null);
-    setInfo(`⏰ Reporté : je te rappelle dans ${minutes} min.`);
+    setInfo(`Reporté : je te rappelle dans ${minutes} min.`);
     reload();
   }
 
@@ -112,7 +111,7 @@ function TaskDetail({ id }: { id: string }) {
     if (sheetClose.current) sheetClose.current();
     else setPanel(null);
     setReason("");
-    setInfo(`🚫 Refusée. ${sender ?? "Le responsable"} est prévenu.`);
+    setInfo(`Refusée. ${sender ?? "Le responsable"} est prévenu.`);
     reload();
   }
 
@@ -121,11 +120,11 @@ function TaskDetail({ id }: { id: string }) {
     const r = await occAct(id, date, "taken");
     setBusy(false);
     if (!r.ok) {
-      if ("takenBy" in r) showToast(`🙌 ${r.takenBy} s'en occupe déjà`, "Tu n'as plus rien à faire pour cette tâche.");
+      if ("takenBy" in r) showToast(`${r.takenBy} s'en occupe déjà`, "Tu n'as plus rien à faire pour cette tâche.");
       await refreshStore(true);
       return;
     }
-    setInfo("🙋 Tu t'en occupes. Tes collègues sont prévenus.");
+    setInfo("Tu t'en occupes. Tes collègues sont prévenus.");
     await refreshStore(true);
     reload();
   }
@@ -135,7 +134,7 @@ function TaskDetail({ id }: { id: string }) {
     const ok = await setTaskDone(task!, date, !done);
     setBusy(false);
     if (ok) {
-      setInfo(done ? null : "✅ Fait, bien joué !");
+      setInfo(done ? null : "Fait, bien joué !");
       reload();
     }
   }
@@ -145,7 +144,7 @@ function TaskDetail({ id }: { id: string }) {
     const r = await occAct(id, date, "reopen");
     setBusy(false);
     if (!r.ok) return "takenBy" in r ? undefined : showToast(r.title, r.body);
-    setInfo("↩️ Tu as repris la tâche.");
+    setInfo("Tu as repris la tâche.");
     await refreshStore(true);
     reload();
   }
@@ -156,7 +155,7 @@ function TaskDetail({ id }: { id: string }) {
     const ok = await abandonTask(task!, date);
     setBusy(false);
     if (ok) {
-      setInfo("🗑️ Abandonnée. Elle reste dans l'historique.");
+      setInfo("Abandonnée. Elle reste dans l'historique.");
       reload();
     }
   }
@@ -167,10 +166,10 @@ function TaskDetail({ id }: { id: string }) {
     const r = await respondTransfer(incoming.id, accept);
     setBusy(false);
     if (!r.ok) {
-      showToast(r.takenBy ? `🙌 ${r.takenBy} l'a déjà prise` : "Plus disponible", r.takenBy ? "Un collègue de l'équipe a accepté avant toi." : "Cette transmission n'est plus en attente.");
+      showToast(r.takenBy ? `${r.takenBy} l'a déjà prise` : "Plus disponible", r.takenBy ? "Un collègue de l'équipe a accepté avant toi." : "Cette transmission n'est plus en attente.");
       return;
     }
-    if (accept) setInfo("📥 Tâche acceptée. Elle est dans ton planning.");
+    if (accept) setInfo("Tâche acceptée. Elle est dans ton planning.");
     else router.push("/");
   }
 
@@ -188,54 +187,57 @@ function TaskDetail({ id }: { id: string }) {
               ? "Non faite : la fin de ton équipe est passée"
               : OCC_LABEL[status];
 
+  const bigBtn = "!min-h-14 w-full";
+  const statusTone = status === "done" ? "ok" : status === "missed" || status === "declined" || status === "abandoned" ? "danger" : status === "postponed" ? "warn" : "neutral";
   return (
-    <article className="pb-6">
-      <Link href="/" className="mb-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep">← Retour</Link>
+    <article className="max-w-[720px] pb-6">
+      <Link href="/" className="mb-3 inline-flex min-h-11 items-center gap-1 text-small font-medium text-muted hover:text-fg"><ChevronLeft aria-hidden size={16} strokeWidth={1.5} />Retour</Link>
 
-      <div className="rounded-3xl bg-white p-5 shadow-card">
+      <Card>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-3xl font-extrabold tabular-nums text-pink-deep">{timeLabel(task)}</span>
-          {task.isTest && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">🧪 Test</span>}
-          {task.transferOnly && incoming && <span className="rounded-full bg-pink-soft px-2 py-0.5 text-[11px] font-bold text-pink-deep">📥 transmise par {incoming.fromPrenom}</span>}
+          <span className="tnum text-display font-semibold text-fg">{timeLabel(task)}</span>
+          {task.isTest && <Badge tone="accent"><FlaskConical size={12} strokeWidth={1.5} aria-hidden /> Test</Badge>}
+          {task.transferOnly && incoming && <Badge tone="accent"><Inbox size={12} strokeWidth={1.5} aria-hidden /> Transmise par {incoming.fromPrenom}</Badge>}
         </div>
-        <h1 className="mt-1 text-2xl font-extrabold leading-tight">{task.title}</h1>
-        {task.note && <p className="mt-2 text-[15px] leading-snug text-ink/80">{task.note}</p>}
-        <p className="mt-3 text-[13px] font-medium text-mute">
-          {categoryEmoji(task.category)} {task.category} · {TEAM_LABEL[task.team]} · 🔔 {frequencyLabel(task)}
+        <h1 className="mt-1 text-title font-semibold text-fg">{task.title}</h1>
+        {task.note && <p className="mt-2 text-body text-muted">{task.note}</p>}
+        <p className="mt-3 flex flex-wrap items-center gap-x-1.5 text-small text-muted">
+          <span>{task.category}</span><span aria-hidden>·</span><span>{TEAM_LABEL[task.team]}</span><span aria-hidden>·</span>
+          <span className="inline-flex items-center gap-1"><Bell aria-hidden size={13} strokeWidth={1.5} />{frequencyLabel(task)}</span>
         </p>
-        <p className="mt-1 text-[13px] font-medium text-mute">
+        <p className="mt-1 text-small text-subtle">
           Journée du {dayLabel} ·{" "}
           {task.transferOnly ? `transmise par ${incoming?.fromPrenom ?? "un collègue"}` : own ? "créée par toi" : "de la part du responsable"}
         </p>
         {accepted && (
-          <p className={`mt-3 inline-block rounded-full px-3 py-1 text-sm font-extrabold ${status === "done" ? "bg-pink text-white" : status === "missed" ? "bg-ink text-white" : "bg-pink-soft text-pink-deep"}`} data-status={status}>
-            {status === "done" ? "✅ " : ""}{statusLine}
+          <p className="mt-3" data-status={status}>
+            <Badge tone={statusTone}>{status === "done" && <Check size={12} strokeWidth={2} aria-hidden />}{statusLine}</Badge>
           </p>
         )}
-      </div>
+      </Card>
 
       {task.transferOnly && incoming?.status === "pending" && (
-        <div role="status" className="mt-4 rounded-3xl border-2 border-pink bg-white p-4">
-          <p className="text-[15px] font-extrabold text-pink-deep">📥 {incoming.fromPrenom} t&apos;a transmis cette tâche{incoming.wholeTeam ? " (à toute l'équipe)" : ""}.</p>
-          {incoming.message && <p className="mt-1 text-[15px] leading-snug">« {incoming.message} »</p>}
+        <div className="mt-4 rounded-card border border-accent/40 bg-accent-soft p-4" role="status">
+          <p className="text-body font-medium text-fg">{incoming.fromPrenom} t&apos;a transmis cette tâche{incoming.wholeTeam ? " (à toute l'équipe)" : ""}.</p>
+          {incoming.message && <p className="mt-1 text-body text-muted">« {incoming.message} »</p>}
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <button type="button" disabled={busy} onClick={() => answerTransfer(true)} className="min-h-12 rounded-full bg-pink font-extrabold text-white shadow-pop">Accepter</button>
-            <button type="button" disabled={busy} onClick={() => answerTransfer(false)} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Refuser</button>
+            <Button variant="primary" disabled={busy} onClick={() => answerTransfer(true)}>Accepter</Button>
+            <Button disabled={busy} onClick={() => answerTransfer(false)}>Refuser</Button>
           </div>
         </div>
       )}
       {task.transferOnly && incoming && incoming.status !== "pending" && incoming.status !== "accepted" && (
-        <p role="status" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-[15px] font-bold text-white">
-          {incoming.status === "closed" ? "🙌 Un collègue de l'équipe l'a prise." : incoming.status === "declined" ? "Tu as refusé cette transmission." : "Cette transmission a expiré."}
-        </p>
+        <div className="mt-4">
+          <Alert>{incoming.status === "closed" ? "Un collègue de l'équipe l'a prise." : incoming.status === "declined" ? "Tu as refusé cette transmission." : "Cette transmission a expiré."}</Alert>
+        </div>
       )}
 
       {own && (
         <section aria-label="Résumé" className="mt-4 space-y-3">
-          <p role="status" className="rounded-2xl bg-pink-soft p-3 text-[14px] font-semibold leading-snug text-pink-deep">{describeTask(task, undefined)}</p>
+          <p role="status" className="rounded-control border border-hairline bg-surface-2 px-3 py-2.5 text-small text-muted">{describeTask(task, undefined)}</p>
           <div className="grid grid-cols-2 gap-3">
-            <Link href={`/tache/${task.id}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-ink/15 bg-white text-base font-bold">✏️ Modifier</Link>
-            <Link href={`/suivi?j=${date}`} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-pink bg-white text-base font-extrabold text-pink-deep">📋 Suivi du service</Link>
+            <ButtonLink href={`/tache/${task.id}`} icon={Pencil}>Modifier</ButtonLink>
+            <ButtonLink href={`/suivi?j=${date}`} icon={ClipboardList}>Suivi</ButtonLink>
           </div>
         </section>
       )}
@@ -243,86 +245,86 @@ function TaskDetail({ id }: { id: string }) {
       {accepted && (
         <>
           {holder && (
-            <p role="status" className="mt-4 rounded-2xl bg-ink px-4 py-3 text-[15px] font-bold text-white">
-              🙌 {holder.prenom} s&apos;en occupe. Tu n&apos;as plus rien à faire, tes rappels sont arrêtés.
-            </p>
+            <div className="mt-4">
+              <Alert>{holder.prenom} s&apos;en occupe. Tu n&apos;as plus rien à faire, tes rappels sont arrêtés.</Alert>
+            </div>
           )}
-          {info && <p role="status" className="mt-4 rounded-2xl bg-pink-soft px-4 py-3 text-[15px] font-bold text-pink-deep">{info}</p>}
+          {info && <div className="mt-4"><Alert tone="ok">{info}</Alert></div>}
 
           {closed ? (
             <div className="mt-4 space-y-3">
-              {status !== "handed" && <button type="button" disabled={busy} onClick={reopen} className={`${big} border-2 border-pink bg-white text-pink-deep`}>↩️ Reprendre la tâche</button>}
-              {status === "handed" && <p className="rounded-2xl bg-white p-4 text-[15px] text-ink/80 shadow-card">Elle a été transmise : si personne ne la prend, elle te revient et tu es prévenu.</p>}
+              {status !== "handed" && <Button disabled={busy} onClick={reopen} icon={Undo2} className={bigBtn}>Reprendre la tâche</Button>}
+              {status === "handed" && <Alert>Elle a été transmise : si personne ne la prend, elle te revient et tu es prévenu.</Alert>}
             </div>
           ) : (
             <div className="mt-4 space-y-3">
-              <button type="button" disabled={busy || !!holder} onClick={finish} className={`${big} ${done ? "border-2 border-pink bg-white text-pink-deep" : "bg-pink text-white shadow-pop"}`}>
-                {done ? "↩️ Remettre à faire" : "✅ Fait"}
-              </button>
-              <button type="button" disabled={busy || done || !!holder} aria-expanded={panel === "later"} onClick={() => setPanel(panel === "later" ? null : "later")} className={`${big} border-2 border-line bg-white`}>
-                ⏰ Rappelle-moi plus tard
-              </button>
+              <Button variant={done ? "secondary" : "primary"} disabled={busy || !!holder} onClick={finish} icon={done ? Undo2 : Check} className={bigBtn}>
+                {done ? "Remettre à faire" : "Fait"}
+              </Button>
+              <Button disabled={busy || done || !!holder} aria-expanded={panel === "later"} onClick={() => setPanel(panel === "later" ? null : "later")} icon={AlarmClock} className={bigBtn}>
+                Rappelle-moi plus tard
+              </Button>
               {panel === "later" && (
                 <Sheet label="Rappelle-moi plus tard" onClose={() => setPanel(null)} closeRef={sheetClose}>
-                  <p className="mb-2 text-sm font-extrabold">Dans combien de temps ?</p>
+                  <p className="mb-2 text-body font-medium text-fg">Dans combien de temps ?</p>
                   <div className="flex flex-wrap gap-2">
                     {LATER.map((m) => (
-                      <button key={m} type="button" aria-pressed={!custom && minutes === m} onClick={() => (setCustom(false), setMinutes(m))} className={chip(!custom && minutes === m)}>{m} min</button>
+                      <Chip key={m} on={!custom && minutes === m} onClick={() => (setCustom(false), setMinutes(m))}>{m} min</Chip>
                     ))}
-                    <button type="button" aria-pressed={custom} onClick={() => setCustom(true)} className={chip(custom)}>Autre</button>
+                    <Chip on={custom} onClick={() => setCustom(true)}>Autre</Chip>
                   </div>
                   {custom && (
                     <div className="mt-3 flex items-center gap-2">
-                      <IntInput aria-label="Nombre de minutes avant le rappel" value={minutes} max={720} onChange={setMinutes} placeholder="20" className="h-12 w-24 rounded-2xl border-2 border-line bg-white text-center text-[17px] font-extrabold focus:border-pink" />
-                      <span className="font-semibold">minutes (1 à 720)</span>
+                      <IntInput aria-label="Nombre de minutes avant le rappel" value={minutes} max={720} onChange={setMinutes} placeholder="20" className={`${inputClass} !w-24 text-center tnum`} />
+                      <span className="text-body text-muted">minutes (1 à 720)</span>
                     </div>
                   )}
-                  <button type="button" disabled={busy || minutes < 1} onClick={later} className="mt-3 min-h-12 w-full rounded-full bg-pink text-base font-extrabold text-white shadow-pop disabled:opacity-50">
+                  <Button variant="primary" full disabled={busy || minutes < 1} onClick={later} className="mt-3">
                     Me rappeler dans {minutes || "…"} min
-                  </button>
-                  <p className="mt-2 text-[13px] text-mute">Pendant ce délai, plus de relance automatique.</p>
-                  <button type="button" onClick={() => sheetClose.current?.()} className="mt-2 min-h-12 w-full rounded-full border-2 border-line bg-white font-bold">Annuler</button>
+                  </Button>
+                  <p className="mt-2 text-small text-subtle">Pendant ce délai, plus de relance automatique.</p>
+                  <Button full onClick={() => sheetClose.current?.()} className="mt-2">Annuler</Button>
                 </Sheet>
               )}
-              <button type="button" disabled={busy || done} aria-expanded={panel === "decline"} onClick={() => setPanel(panel === "decline" ? null : "decline")} className={`${big} border-2 border-ink/15 bg-white text-pink-deep`}>
-                🚫 Refuser
-              </button>
+              <Button variant="danger" disabled={busy || done} aria-expanded={panel === "decline"} onClick={() => setPanel(panel === "decline" ? null : "decline")} icon={Ban} className={bigBtn}>
+                Refuser
+              </Button>
               {panel === "decline" && (
                 <Sheet label="Refuser la tâche" onClose={() => setPanel(null)} closeRef={sheetClose}>
-                  <p className="text-[15px] font-extrabold">Tu ne feras pas cette tâche ?</p>
-                  <p className="mt-0.5 text-[13px] text-mute">{sender ?? "Le responsable"} sera prévenu.</p>
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={140} placeholder="Pourquoi ? (facultatif)" aria-label="Motif du refus" className="mt-3 h-12 w-full rounded-2xl border-2 border-line bg-white px-3 text-[17px] font-semibold focus:border-pink" />
+                  <p className="text-body font-medium text-fg">Tu ne feras pas cette tâche ?</p>
+                  <p className="mt-0.5 text-small text-muted">{sender ?? "Le responsable"} sera prévenu.</p>
+                  <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={140} placeholder="Pourquoi ? (facultatif)" aria-label="Motif du refus" className="mt-3" />
                   <div className="mt-3 grid grid-cols-2 gap-3">
-                    <button type="button" disabled={busy} onClick={decline} className="min-h-12 rounded-full bg-ink font-extrabold text-white">Oui, refuser</button>
-                    <button type="button" onClick={() => sheetClose.current?.()} className="min-h-12 rounded-full border-2 border-line bg-white font-bold">Annuler</button>
+                    <Button variant="primary" disabled={busy} onClick={decline}>Oui, refuser</Button>
+                    <Button onClick={() => sheetClose.current?.()}>Annuler</Button>
                   </div>
                 </Sheet>
               )}
               {task.shareMode === "one" && (
-                <button type="button" disabled={busy || done || !!holder} onClick={take} className={small + " w-full"}>🙋 Je m&apos;en occupe</button>
+                <Button full disabled={busy || done || !!holder} onClick={take} icon={Hand}>Je m&apos;en occupe</Button>
               )}
               {(status === "missed" || over) && !done && (
-                <Link href={`/bilan?j=${date}`} className={`${small} inline-flex w-full items-center justify-center`}>📋 Voir le bilan du service</Link>
+                <ButtonLink href={`/bilan?j=${date}`} full icon={ClipboardList}>Voir le bilan du service</ButtonLink>
               )}
               {!done && (
-                <button type="button" disabled={busy} onClick={abandon} className="min-h-11 w-full text-sm font-bold text-mute underline underline-offset-4">Laisser tomber cette tâche</button>
+                <button type="button" disabled={busy} onClick={abandon} className="min-h-11 w-full text-small text-muted underline underline-offset-4 hover:text-fg">Laisser tomber cette tâche</button>
               )}
             </div>
           )}
 
-          {task.shareMode === "one" && <p className="mt-6 text-center text-[13px] text-mute">Un seul s&apos;en occupe : le premier qui appuie sur « Je m&apos;en occupe » la prend pour tous.</p>}
+          {task.shareMode === "one" && <p className="mt-6 text-center text-small text-subtle">Un seul s&apos;en occupe : le premier qui appuie sur « Je m&apos;en occupe » la prend pour tous.</p>}
         </>
       )}
 
       {history && history.length > 0 && (
-        <details className="mt-6 rounded-3xl bg-white p-4 shadow-card">
-          <summary className="min-h-11 cursor-pointer text-sm font-extrabold uppercase tracking-wide">Historique ({history.length})</summary>
-          <ul className="mt-2 space-y-2">
+        <details className="mt-6 rounded-card border border-hairline bg-surface p-4">
+          <summary className="min-h-11 cursor-pointer content-center text-small font-medium text-fg">Historique ({history.length})</summary>
+          <ul className="mt-2 divide-y divide-hairline">
             {history.map((h, i) => (
-              <li key={i} className="text-[14px] leading-snug">
-                <span className="font-bold tabular-nums text-pink-deep">{hhmm(h.at)}</span>{" "}
-                <span className="font-bold">{h.who ?? h.concerned ?? "Quelqu'un"}</span> {HISTORY_LABEL[h.action] ?? h.action}
-                {h.detail ? <span className="text-mute"> · {h.detail}</span> : null}
+              <li key={i} className="py-2 text-small text-muted">
+                <span className="tnum font-medium text-fg">{hhmm(h.at)}</span>{" "}
+                <span className="font-medium text-fg">{h.who ?? h.concerned ?? "Quelqu'un"}</span> {HISTORY_LABEL[h.action] ?? h.action}
+                {h.detail ? <span className="text-subtle"> · {h.detail}</span> : null}
               </li>
             ))}
           </ul>

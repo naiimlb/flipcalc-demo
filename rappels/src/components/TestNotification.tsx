@@ -1,6 +1,8 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui";
 import { buildNotification, sendLocalNotification } from "@/lib/notify";
 import type { Task } from "@/lib/types";
 
@@ -21,15 +23,10 @@ export function TestNotification({ task }: { task: Task | undefined }) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={run}
-        disabled={waiting}
-        className="min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop disabled:opacity-60"
-      >
-        {waiting ? "Ça arrive dans 5 s… 🔔" : "Tester la notification"}
-      </button>
-      <p className="mt-2 text-center text-xs font-medium text-mute">
+      <Button variant="primary" full icon={Bell} onClick={run} disabled={waiting} className="!min-h-12">
+        {waiting ? "Ça arrive dans 5 s…" : "Tester la notification"}
+      </Button>
+      <p className="mt-2 text-center text-small text-subtle">
         Envoyée dans 5 s : verrouille ton iPhone ou quitte l&apos;app pour la voir comme en vrai.
       </p>
     </div>

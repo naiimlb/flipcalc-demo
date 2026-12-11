@@ -1,9 +1,10 @@
 "use client";
 
+import { Bell, BellOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
+import { Button, Card, Icon, PageHeader } from "@/components/ui";
 import { fetchMission } from "@/lib/mission-data";
 import type { Mission } from "@/lib/missions";
 
@@ -36,27 +37,28 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   if (shown === undefined && !failed) return <Skeleton />;
 
   return (
-    <>
-      <Header title="Mission" />
-      <section className="rounded-3xl bg-white p-6 shadow-card">
+    <div className="max-w-[640px]">
+      <PageHeader title="Mission" />
+      <Card>
         {shown ? (
           <>
-            <p className="text-3xl" aria-hidden>🔔</p>
-            <h2 className="h-street mt-2 text-3xl">{shown.title}</h2>
+            <span className="flex size-10 items-center justify-center rounded-control border border-hairline bg-surface-2 text-accent-ink"><Icon icon={Bell} size={20} /></span>
+            <h2 className="mt-3 text-title font-semibold text-fg">{shown.title}</h2>
             {shown.description ? (
-              <p className="mt-4 whitespace-pre-line text-lg font-medium leading-snug">{shown.description}</p>
+              <p className="mt-3 whitespace-pre-line text-body text-fg">{shown.description}</p>
             ) : (
-              <p className="mt-4 text-base font-medium text-mute">Pas de consigne particulière.</p>
+              <p className="mt-3 text-body text-muted">Pas de consigne particulière.</p>
             )}
           </>
         ) : (
           <>
-            <h2 className="h-street text-2xl">{failed ? "Mission indisponible" : "Cette mission n'est plus active"}</h2>
-            <p className="mt-2 text-base font-medium text-mute">{failed ? "Vérifie ta connexion." : "Elle a été supprimée ou ne te concerne plus."}</p>
+            <span className="flex size-10 items-center justify-center rounded-control border border-hairline bg-surface-2 text-muted"><Icon icon={BellOff} size={20} /></span>
+            <h2 className="mt-3 text-heading font-semibold text-fg">{failed ? "Mission indisponible" : "Cette mission n'est plus active"}</h2>
+            <p className="mt-1 text-body text-muted">{failed ? "Vérifie ta connexion." : "Elle a été supprimée ou ne te concerne plus."}</p>
           </>
         )}
-        <button type="button" onClick={close} className="mt-6 min-h-14 w-full rounded-full bg-pink text-lg font-extrabold text-white shadow-pop">OK</button>
-      </section>
-    </>
+        <Button variant="primary" full onClick={close} className="mt-6 !min-h-12">OK</Button>
+      </Card>
+    </div>
   );
 }

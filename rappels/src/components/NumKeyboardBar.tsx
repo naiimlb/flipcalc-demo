@@ -103,13 +103,13 @@ export function NumKeyboardBar() {
   const next = neighbour(list, active, 1);
   const go = (el: HTMLInputElement | null) => el?.focus(); // le focus passe de case en case : le clavier reste ouvert
 
-  const btn = "flex min-h-12 flex-1 items-center justify-center text-[15px] font-extrabold disabled:opacity-35";
+  const btn = "flex min-h-12 flex-1 items-center justify-center text-body font-medium disabled:opacity-35";
   return (
     <div
       role="toolbar"
       aria-label="Navigation entre les cases"
       data-kb-bar=""
-      className="fixed inset-x-0 z-40 border-t border-line bg-white shadow-[0_-6px_18px_-8px_rgb(20_20_20/0.25)]"
+      className="fixed inset-x-0 z-40 border-t border-hairline bg-surface"
       style={{ bottom: offset, height: BAR_H }}
       // Un appui sur la barre ne doit pas retirer le focus du champ (sinon le clavier se fermerait).
       onMouseDown={(e) => e.preventDefault()}
@@ -117,10 +117,10 @@ export function NumKeyboardBar() {
         if ((e.target as HTMLElement).closest("button")) e.preventDefault();
       }}
     >
-      <div className="mx-auto flex h-full max-w-[430px] items-stretch divide-x divide-line">
-        <button type="button" disabled={!prev} onClick={() => go(prev)} className={`${btn} text-pink-deep`}>‹ Précédent</button>
-        <button type="button" disabled={!next} onClick={() => go(next)} className={`${btn} text-pink-deep`}>Suivant ›</button>
-        <button type="button" onClick={() => active.blur()} className={`${btn} bg-pink text-white`}>OK</button>
+      <div className="mx-auto flex h-full max-w-[560px] items-stretch divide-x divide-hairline">
+        <button type="button" disabled={!prev} onClick={() => go(prev)} className={`${btn} text-fg`}>‹ Précédent</button>
+        <button type="button" disabled={!next} onClick={() => go(next)} className={`${btn} text-fg`}>Suivant ›</button>
+        <button type="button" onClick={() => active.blur()} className={`${btn} bg-accent text-on-accent`}>OK</button>
       </div>
     </div>
   );

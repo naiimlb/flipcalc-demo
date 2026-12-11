@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/Skeleton";
+import { ButtonLink, EmptyState } from "@/components/ui";
 import { useAppState } from "@/lib/store";
 import type { Role } from "@/lib/types";
 
@@ -15,10 +16,14 @@ export function RoleGate({ role, children }: { role: Role; children: ReactNode }
   if (!app) return <Skeleton />;
   if (app.profile.role !== role) {
     return (
-      <div className="pt-6 text-center">
-        <p className="text-xl font-extrabold">{role === "responsable" ? "Page réservée au responsable" : "Page réservée aux caissiers"}</p>
-        <p className="mt-2 text-sm text-mute">{role === "responsable" ? "Seul le responsable gère les tâches et suit le service." : "Cet écran sert aux caissiers."}</p>
-        <Link href="/" className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour</Link>
+      <div className="max-w-[720px]">
+        <EmptyState
+          icon={Lock}
+          title={role === "responsable" ? "Page réservée au responsable" : "Page réservée aux caissiers"}
+          text={role === "responsable" ? "Seul le responsable gère les tâches et suit le service." : "Cet écran sert aux caissiers."}
+        >
+          <ButtonLink href="/" variant="primary">Retour</ButtonLink>
+        </EmptyState>
       </div>
     );
   }

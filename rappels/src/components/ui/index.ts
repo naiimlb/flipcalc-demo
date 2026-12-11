@@ -1,6 +1,6 @@
 export { Alert, type AlertTone } from "./Alert";
 export { Badge, type Tone } from "./Badge";
-export { Button, ButtonLink, IconButton, buttonClass, type ButtonVariant } from "./Button";
+export { Button, ButtonLink, IconButton, IconLink, buttonClass, type ButtonVariant } from "./Button";
 export { Card, CardHeader } from "./Card";
 export { EmptyState } from "./EmptyState";
 export { Field, Input, Select, Textarea, inputClass } from "./Field";
@@ -8,3 +8,4 @@ export { Icon, type LucideIcon } from "./Icon";
 export { PageHeader, SectionTitle } from "./PageHeader";
 export { Progress } from "./Progress";
 export { Stat } from "./Stat";
+export { BackLink, CheckRow, Chip, ChoiceRow, FormBlock } from "./Choice";

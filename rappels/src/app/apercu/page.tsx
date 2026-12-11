@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { EmptyTasks } from "@/components/EmptyTasks";
-import { Header } from "@/components/Header";
 import { NotificationCard } from "@/components/NotificationCard";
 import { Skeleton } from "@/components/Skeleton";
 import { TestNotification } from "@/components/TestNotification";
+import { PageHeader, Select } from "@/components/ui";
 import { buildNotification } from "@/lib/notify";
 import { formatServiceDate, formatTime, reminderAt, serviceDate, timeLabel, visiblePlan } from "@/lib/service";
 import { planningOf, useAppState, useNowMs } from "@/lib/store";
@@ -18,10 +18,10 @@ export default function PreviewPage() {
 
   if (state.tasks.length === 0) {
     return (
-      <>
-        <Header title="Aperçu notif" />
+      <div className="max-w-[720px]">
+        <PageHeader title="Aperçu des notifications" />
         <EmptyTasks />
-      </>
+      </div>
     );
   }
 
@@ -35,40 +35,32 @@ export default function PreviewPage() {
   const when = task ? (task.noTime ? "Dans la journée" : formatTime(task.time).replace("h", ":")) : "";
 
   return (
-    <>
-      <Header title="Aperçu notif" />
-      <p className="-mt-2 mb-4 text-sm font-medium text-mute">
-        Voilà ce que tu recevras sur ton iPhone. Choisis une tâche pour voir son rappel.
-      </p>
+    <div className="max-w-[720px]">
+      <PageHeader title="Aperçu des notifications" subtitle="Voilà ce que tu recevras sur ton téléphone. Choisis une tâche pour voir son rappel." />
 
-      <label htmlFor="task" className="mb-2 block text-sm font-extrabold uppercase tracking-wide">Tâche</label>
-      <select
-        id="task"
-        value={task?.id ?? ""}
-        onChange={(e) => setChosen(e.target.value)}
-        className="mb-6 min-h-12 w-full rounded-2xl border-2 border-line bg-white px-4 text-[17px] font-semibold focus:border-pink"
-      >
+      <label htmlFor="task" className="mb-1.5 block text-small font-medium text-fg">Tâche</label>
+      <Select id="task" value={task?.id ?? ""} onChange={(e) => setChosen(e.target.value)} className="mb-6">
         {state.tasks.map((t) => (
           <option key={t.id} value={t.id}>
             {timeLabel(t)} · {t.title}
           </option>
         ))}
-      </select>
+      </Select>
 
-      {/* Faux écran verrouillé */}
-      <div className="mb-6 overflow-hidden rounded-[2.2rem] bg-gradient-to-b from-[#2b0a1a] via-[#6b1040] to-pink p-5 shadow-card">
-        <p className="mt-4 text-center text-sm font-semibold text-white/80">Écran verrouillé</p>
-        <p className="text-center text-7xl font-light tabular-nums text-white">{when || "11:00"}</p>
-        <div className="mt-8 mb-6">
+      {/* Faux écran verrouillé : un fond sobre, sans dégradé */}
+      <div className="mb-6 rounded-dialog border border-hairline bg-surface-2 p-5">
+        <p className="mt-2 text-center text-small text-muted">Écran verrouillé</p>
+        <p className="tnum text-center text-[64px] font-light leading-tight text-fg">{when || "11:00"}</p>
+        <div className="mb-2 mt-6">
           {content ? (
             <NotificationCard title={content.title} body={content.body} />
           ) : (
-            <p className="text-center text-white">Aucune tâche pour l&apos;instant.</p>
+            <p className="text-center text-body text-muted">Aucune tâche pour l&apos;instant.</p>
           )}
         </div>
       </div>
 
       <TestNotification task={task} />
-    </>
+    </div>
   );
 }
