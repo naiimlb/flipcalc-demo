@@ -173,3 +173,30 @@ Retour du propriétaire après l'étape 13 : l'espace super admin est **totaleme
 ### Mise en service (sur « Applique et déploie »)
 1. Essai à blanc de `2026-12-17_super-independant.sql` en transaction annulée, puis application.
 2. Déploiement. Aucun secret nouveau.
+
+## Mise en page « poste de pilotage » et comptes (migration 2026-12-18)
+
+### Mise en page
+- Espace `/super` hors de la colonne « téléphone » des restos : `SuperShell` (`src/components/super/SuperShell.tsx`).
+  - PC (≥ 1024 px) : barre latérale fixe (Tableau de bord, Restos, Comptes, Sécurité et journal), « Sortir » et thème en bas, contenu jusqu'à 1240 px.
+  - Téléphone et tablette : en-tête compact + barre d'onglets en bas.
+- Tous les écrans utilisent le même kit que le reste de l'app (`src/components/ui`), clair et sombre. Accent indigo propre à l'admin.
+- Tableaux sur `md`+, cartes empilées en dessous : jamais de défilement horizontal.
+
+### Tableau de bord
+Alertes (essais ratés, code court), 8 chiffres (restos actifs/suspendus, membres, connectés 7 j, comptes, comptes suspendus, cases cochées 7 j et 30 j), activité par resto, dernières actions du journal. Les chiffres se masquent d'eux-mêmes tant que la migration n'est pas appliquée.
+
+### Comptes (`/super/comptes`)
+Liste de toutes les personnes (prénom, email, restos et rôles, dernière connexion, statut) avec recherche, filtre par resto et par état. Une feuille « Gérer » permet :
+- changer le rôle dans un resto (responsable / employé) ;
+- retirer ou réintégrer la personne d'un resto ;
+- lui envoyer le mail de réinitialisation Supabase (le mot de passe n'est jamais visible) ;
+- suspendre ou réactiver le compte (connexion bloquée, notifications et sessions coupées).
+Le compte technique du super admin n'apparaît pas et n'est pas modifiable. Chaque action est au journal.
+
+### Base de données
+Migration `supabase/migrations/2026-12-18_super-comptes.sql` (aussi dans `schema.sql`) : `super_comptes_list`, `super_compte_role`, `super_compte_membre`, `super_compte_suspendre`, `super_compte_trace`, `super_stats`, `super_restos_stats`. Toutes commencent par `super_assert()`, sont fermées à `anon` et journalisées. Tests : `tests/super-comptes.test.ts`.
+**Pas encore appliquée à la vraie base** : elle l'est sur « Applique et déploie » (essai à blanc d'abord). Sans elle, `/super/comptes` affiche une erreur et les chiffres du tableau de bord sont masqués.
+
+### Pas encore fait
+Suppression d'un compte (corbeille 30 jours), droits des employés, mode assistance, modèles, formules, annonces et support (étapes 15 à 21 du plan).

@@ -1,23 +1,25 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyRound, Pause, Play, Plus, RotateCcw, Search, Settings2, Share2, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { FreshCode, installLink, NewRestoForm, shareText, type Fresh } from "@/components/admin/NewResto";
-import { ErrorLine, field, ghostBtn, label, Section } from "@/components/admin/ui";
-import { Header } from "@/components/Header";
 import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
+import { ago, SessionEnded, useLoad } from "@/components/super/bits";
+import { Alert, Badge, Button, Card, Chip, EmptyState, IconButton, IconLink, Input, PageHeader, inputClass } from "@/components/ui";
 import { inviteResponsable } from "@/lib/admin-data";
-import { createRestoSuper, fetchRestos, purgeResto, restoreResto, suspendResto, trashResto, type SuperResto } from "@/lib/super-data";
+import { createRestoSuper, fetchRestos, fetchRestosStats, purgeResto, restoreResto, suspendResto, trashResto, type RestoStats, type SuperResto } from "@/lib/super-data";
 import { showToast } from "@/lib/toast";
 
 type Action = { kind: "suspend" | "reactivate" | "trash" | "purge"; resto: SuperResto };
+type Filter = "tous" | "actif" | "suspendu" | "corbeille";
 
-const BADGE: Record<SuperResto["statut"], { text: string; cls: string }> = {
-  actif: { text: "Actif", cls: "bg-canvas text-ink" },
-  suspendu: { text: "Suspendu", cls: "bg-pink-soft text-pink-deep" },
-  corbeille: { text: "Corbeille", cls: "bg-ink text-white" },
+const BADGE: Record<SuperResto["statut"], { text: string; tone: "ok" | "warn" | "neutral" }> = {
+  actif: { text: "Actif", tone: "ok" },
+  suspendu: { text: "Suspendu", tone: "warn" },
+  corbeille: { text: "Corbeille", tone: "neutral" },
 };
+const n = (v: number) => v.toLocaleString("fr-FR");
 
 /** Confirmation avant toute action sensible. La purge définitive demande de recopier le nom exact du resto. */
 function ConfirmSheet({ action, onDone, onClose }: { action: Action; onDone: (msg: string) => void; onClose: () => void }) {
@@ -49,162 +51,196 @@ function ConfirmSheet({ action, onDone, onClose }: { action: Action; onDone: (ms
       setBusy(false);
     }
   }
-  const danger = kind === "trash" || kind === "purge";
   return (
     <Sheet label={copy.title} onClose={onClose} closeRef={closeRef}>
-      <h2 className="h-street text-2xl">{copy.title}</h2>
+      <h2 className="text-title font-semibold text-fg">{copy.title}</h2>
       {(kind === "suspend" || kind === "trash") && resto.nbMembres > 0 && (
-        <p className="mt-2 rounded-2xl bg-pink-soft px-3 py-2 text-sm font-bold text-pink-deep">⚠️ Toute l&apos;équipe sera bloquée ({resto.nbMembres} {resto.nbMembres > 1 ? "personnes" : "personne"}).</p>
+        <div className="mt-3"><Alert tone="warn">Toute l&apos;équipe sera bloquée ({resto.nbMembres} {resto.nbMembres > 1 ? "personnes" : "personne"}).</Alert></div>
       )}
-      <p className="mt-2 text-[15px] text-ink/80">{copy.body}</p>
+      <p className="mt-3 text-body text-muted">{copy.body}</p>
       {kind === "purge" && (
-        <>
-          <label htmlFor="purge-nom" className={label}>Nom du resto</label>
-          <input id="purge-nom" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={resto.nom} className={field} />
-        </>
+        <div className="mt-3">
+          <label htmlFor="purge-nom" className="mb-1.5 block text-small font-medium text-muted">Nom du resto</label>
+          <Input id="purge-nom" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={resto.nom} />
+        </div>
       )}
-      <ErrorLine text={error} />
-      <div className="mt-5 flex flex-col gap-2">
-        <button type="button" disabled={busy || (kind === "purge" && typed !== resto.nom)} onClick={() => void run()} className={`min-h-12 w-full rounded-full text-base font-extrabold text-white disabled:opacity-40 ${danger ? "bg-ink" : "bg-pink shadow-pop"}`}>{busy ? "…" : copy.ok}</button>
-        <button type="button" onClick={() => closeRef.current?.()} className="min-h-11 text-sm font-bold text-mute underline">Annuler</button>
+      {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <Button onClick={() => closeRef.current?.()}>Annuler</Button>
+        <Button variant={kind === "trash" || kind === "purge" ? "danger" : "primary"} disabled={busy || (kind === "purge" && typed !== resto.nom)} onClick={() => void run()}>{busy ? "…" : copy.ok}</Button>
       </div>
     </Sheet>
   );
 }
 
-function RestoCard({ r, busy, onAction, onCode, onRestored }: { r: SuperResto; busy: boolean; onAction: (a: Action) => void; onCode: (r: SuperResto) => void; onRestored: () => void }) {
-  const b = BADGE[r.statut];
-  return (
-    <li className="rounded-2xl border-2 border-line p-3" data-statut={r.statut}>
-      <div className="flex items-center gap-3">
-        <span className="inline-flex h-11 min-w-14 items-center justify-center rounded-xl px-2 text-base font-extrabold text-white" style={{ background: r.brand.colors.primary }}>{r.sigle}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-extrabold">{r.nom}</span>
-          <span className="block text-xs text-mute">/r/{r.slug} · {r.nbMembres} membre{r.nbMembres > 1 ? "s" : ""} · {r.nbResponsables} responsable{r.nbResponsables > 1 ? "s" : ""}</span>
-        </span>
-        <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${b.cls}`}>{b.text}</span>
+type RowProps = { r: SuperResto; stats: RestoStats | undefined; busy: boolean; onAction: (a: Action) => void; onCode: (r: SuperResto) => void; onRestored: (r: SuperResto) => void };
+
+function Actions({ r, busy, onAction, onCode, onRestored }: Omit<RowProps, "stats">) {
+  if (r.statut === "corbeille") {
+    return (
+      <div className="flex items-center justify-end">
+        <IconButton icon={RotateCcw} label={`Restaurer ${r.nom}`} disabled={busy} onClick={() => onRestored(r)} />
+        <IconButton icon={Trash2} label={`Supprimer ${r.nom} définitivement`} disabled={busy} onClick={() => onAction({ kind: "purge", resto: r })} className="hover:text-danger" />
       </div>
-      {r.statut === "corbeille" ? (
-        <>
-          <p className="mt-2 text-sm text-mute">À la corbeille depuis {r.joursCorbeille === 0 ? "aujourd'hui" : `${r.joursCorbeille} jour${(r.joursCorbeille ?? 0) > 1 ? "s" : ""}`}. Rien n&apos;est effacé tant que tu ne le supprimes pas pour de bon.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void onAction({ kind: "purge", resto: r })} className={ghostBtn}>🗑 Supprimer définitivement</button>
-            <RestoreButton r={r} busy={busy} onRestored={onRestored} />
-          </div>
-        </>
-      ) : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Link href={`/super/restos/${r.id}`} className={`${ghostBtn} inline-flex items-center`}>⚙️ Régler</Link>
-          <button type="button" disabled={busy} onClick={() => onAction({ kind: r.statut === "suspendu" ? "reactivate" : "suspend", resto: r })} className={ghostBtn}>{r.statut === "suspendu" ? "▶️ Réactiver" : "⏸ Suspendre"}</button>
-          <button type="button" disabled={busy} onClick={() => onCode(r)} className={ghostBtn}>🔑 Code responsable</button>
-          <button type="button" onClick={() => void shareText(r.nom, `Installe l'app ${r.nom} : ${installLink(r.slug)}`, installLink(r.slug))} className={ghostBtn}>📲 Lien</button>
-          <button type="button" disabled={busy} onClick={() => onAction({ kind: "trash", resto: r })} className={ghostBtn}>🗑 Supprimer</button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function RestoreButton({ r, busy, onRestored }: { r: SuperResto; busy: boolean; onRestored: () => void }) {
-  const [working, setWorking] = useState(false);
+    );
+  }
   return (
-    <button
-      type="button"
-      disabled={busy || working}
-      onClick={async () => {
-        setWorking(true);
-        try {
-          await restoreResto(r.id);
-          showToast("♻️ Resto restauré", r.nom);
-          onRestored();
-        } catch (e) {
-          showToast("Impossible", e instanceof Error ? e.message : "Réessaie.");
-        }
-        setWorking(false);
-      }}
-      className={ghostBtn}
-    >
-      ♻️ Restaurer
-    </button>
+    <div className="flex items-center justify-end">
+      <IconLink icon={Settings2} label={`Régler ${r.nom}`} href={`/super/restos/${r.id}`} />
+      <IconButton icon={r.statut === "suspendu" ? Play : Pause} label={`${r.statut === "suspendu" ? "Réactiver" : "Suspendre"} ${r.nom}`} disabled={busy} onClick={() => onAction({ kind: r.statut === "suspendu" ? "reactivate" : "suspend", resto: r })} />
+      <IconButton icon={KeyRound} label={`Nouveau code responsable pour ${r.nom}`} disabled={busy} onClick={() => onCode(r)} />
+      <IconButton icon={Share2} label={`Partager le lien d'installation de ${r.nom}`} onClick={() => void shareText(r.nom, `Installe l'app ${r.nom} : ${installLink(r.slug)}`, installLink(r.slug))} />
+      <IconButton icon={Trash2} label={`Mettre ${r.nom} à la corbeille`} disabled={busy} onClick={() => onAction({ kind: "trash", resto: r })} className="hover:text-danger" />
+    </div>
   );
 }
 
-/** Tous les restos de la plateforme : créer, régler, suspendre, mettre à la corbeille, restaurer, supprimer pour de bon. */
+const Sigle = ({ r }: { r: SuperResto }) => (
+  <span className="inline-flex h-9 min-w-11 shrink-0 items-center justify-center rounded-control px-1.5 text-caption font-semibold text-white" style={{ background: r.brand.colors.primary }}>{r.sigle}</span>
+);
+
+/** Tous les restos de la plateforme : tableau sur grand écran, cartes sur téléphone. */
 export default function SuperRestosPage() {
-  const [list, setList] = useState<SuperResto[] | null>(null);
-  const [error, setError] = useState("");
+  const { data, error, reload } = useLoad(async () => ({ list: await fetchRestos(), stats: await fetchRestosStats().catch((): Record<string, RestoStats> => ({})) }));
   const [fresh, setFresh] = useState<Fresh | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
   const [action, setAction] = useState<Action | null>(null);
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-
-  useEffect(() => {
-    let alive = true;
-    fetchRestos().then(
-      (l) => alive && (setList(l), setError("")),
-      (e) => alive && setError(e instanceof Error ? e.message : "Impossible de charger."),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [version]);
+  const [creating, setCreating] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("nouveau") === "1");
+  const [filter, setFilter] = useState<Filter>("tous");
+  const [query, setQuery] = useState("");
 
   async function newCode(r: SuperResto) {
     setBusy(true);
-    setError("");
+    setFailure("");
     try {
       const c = await inviteResponsable(r.id);
       setFresh({ nom: r.nom, slug: r.slug, code: c.code });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Réessaie.");
+      setFailure(e instanceof Error ? e.message : "Réessaie.");
+    }
+    setBusy(false);
+  }
+  async function restore(r: SuperResto) {
+    setBusy(true);
+    try {
+      await restoreResto(r.id);
+      showToast("Resto restauré", r.nom);
+      reload();
+    } catch (e) {
+      showToast("Impossible", e instanceof Error ? e.message : "Réessaie.");
     }
     setBusy(false);
   }
 
-  if (!list) {
-    if (error) return <div className="pt-6 text-center"><p className="text-xl font-extrabold">Oups 😬</p><p className="mt-2 text-sm text-mute">{error}</p></div>;
-    return <Skeleton />;
-  }
-  const live = list.filter((r) => r.statut !== "corbeille");
-  const trash = list.filter((r) => r.statut === "corbeille");
+  if (!data) return error ? <SessionEnded message={error} /> : <Skeleton />;
+  const { list, stats } = data;
+  const counts: Record<Filter, number> = { tous: list.filter((r) => r.statut !== "corbeille").length, actif: list.filter((r) => r.statut === "actif").length, suspendu: list.filter((r) => r.statut === "suspendu").length, corbeille: list.filter((r) => r.statut === "corbeille").length };
+  const q = query.trim().toLowerCase();
+  const shown = list.filter((r) => (filter === "tous" ? r.statut !== "corbeille" : r.statut === filter) && (!q || r.nom.toLowerCase().includes(q) || r.slug.includes(q)));
+  const rowProps = { busy, onAction: setAction, onCode: (r: SuperResto) => void newCode(r), onRestored: (r: SuperResto) => void restore(r) };
+
   return (
     <>
-      <Header title="Les restos" />
-      <div className="space-y-4">
-        {fresh && <FreshCode fresh={fresh} onClose={() => setFresh(null)} />}
-        <ErrorLine text={error} />
-        <Section title={`Restos (${live.length})`}>
-          <ul className="space-y-3">
-            {live.map((r) => (
-              <RestoCard key={r.id} r={r} busy={busy} onAction={setAction} onCode={(x) => void newCode(x)} onRestored={reload} />
-            ))}
-          </ul>
-        </Section>
-        <NewRestoForm
-          takenSlugs={list.map((r) => r.slug)}
-          create={createRestoSuper}
-          onCreated={(f) => {
-            setFresh(f);
-            reload();
-          }}
-        />
-        {trash.length > 0 && (
-          <Section id="corbeille" title={`Corbeille (${trash.length})`} hint="Ces restos sont éteints. Restaure-les, ou supprime-les pour de bon en recopiant leur nom.">
-            <ul className="space-y-3">
-              {trash.map((r) => (
-                <RestoCard key={r.id} r={r} busy={busy} onAction={setAction} onCode={() => undefined} onRestored={reload} />
-              ))}
-            </ul>
-          </Section>
-        )}
+      <PageHeader title="Restos" subtitle="Créer, régler, suspendre ou supprimer un resto. Rien n'est effacé sans passer par la corbeille." actions={<Button variant="primary" icon={Plus} aria-expanded={creating} onClick={() => setCreating((v) => !v)}>Nouveau resto</Button>} />
+      {fresh && <div className="mb-4"><FreshCode fresh={fresh} onClose={() => setFresh(null)} /></div>}
+      {failure && <div className="mb-4"><Alert tone="danger">{failure}</Alert></div>}
+      {creating && (
+        <div className="mb-6 max-w-[720px]">
+          <NewRestoForm takenSlugs={list.map((r) => r.slug)} create={createRestoSuper} onCreated={(f) => { setFresh(f); setCreating(false); reload(); }} />
+        </div>
+      )}
+
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div role="group" aria-label="Filtrer les restos" className="flex flex-wrap gap-2">
+          {([["tous", "Tous"], ["actif", "Actifs"], ["suspendu", "Suspendus"], ["corbeille", "Corbeille"]] as [Filter, string][]).map(([f, label]) => (
+            <Chip key={f} on={filter === f} onClick={() => setFilter(f)}>{label} <span className="tnum text-subtle">{counts[f]}</span></Chip>
+          ))}
+        </div>
+        <div className="relative md:w-72">
+          <Search aria-hidden size={16} strokeWidth={1.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un resto" aria-label="Rechercher un resto" className={`${inputClass} pl-9`} />
+        </div>
       </div>
+
+      {shown.length === 0 ? (
+        <EmptyState icon={Search} title={q ? "Aucun resto ne correspond" : filter === "corbeille" ? "La corbeille est vide" : "Aucun resto"} text={q ? "Essaie un autre nom." : undefined} />
+      ) : (
+        <>
+          <Card pad={false} className="hidden overflow-hidden md:block">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-hairline bg-surface-2 text-caption uppercase tracking-wider text-subtle">
+                  <th scope="col" className="px-4 py-2.5 font-medium">Resto</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Statut</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Membres</th>
+                  <th scope="col" className="hidden px-3 py-2.5 text-right font-medium lg:table-cell">Connectés 7 j</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Cases 7 j</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-medium lg:table-cell">Dernière activité</th>
+                  <th scope="col" className="px-3 py-2.5"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {shown.map((r) => {
+                  const s = stats[r.id];
+                  const b = BADGE[r.statut];
+                  return (
+                    <tr key={r.id} data-statut={r.statut} className="hover:bg-surface-2/60">
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-3">
+                          <Sigle r={r} />
+                          <div className="min-w-0">
+                            <p className="break-words text-body font-medium text-fg">{r.nom}</p>
+                            <p className="text-small text-muted">/r/{r.slug}{r.statut === "corbeille" && r.joursCorbeille !== null ? ` · à la corbeille depuis ${r.joursCorbeille} j` : ""}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2"><Badge tone={b.tone}>{b.text}</Badge></td>
+                      <td className="tnum px-3 py-2 text-right text-body text-fg">{n(r.nbMembres)}</td>
+                      <td className="tnum hidden px-3 py-2 text-right text-body text-fg lg:table-cell">{s ? n(s.actifs7j) : "—"}</td>
+                      <td className="tnum px-3 py-2 text-right text-body text-fg">{s ? n(s.coches7j) : "—"}</td>
+                      <td className="hidden px-3 py-2 text-small text-muted lg:table-cell">{s ? ago(s.derniereActivite) : "—"}</td>
+                      <td className="px-2 py-1"><Actions r={r} {...rowProps} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+
+          <ul className="space-y-3 md:hidden">
+            {shown.map((r) => {
+              const s = stats[r.id];
+              const b = BADGE[r.statut];
+              return (
+                <li key={r.id} data-statut={r.statut}>
+                  <Card>
+                    <div className="flex items-start gap-3">
+                      <Sigle r={r} />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-body font-medium text-fg">{r.nom}</p>
+                        <p className="text-small text-muted">/r/{r.slug}</p>
+                      </div>
+                      <Badge tone={b.tone}>{b.text}</Badge>
+                    </div>
+                    <p className="mt-2 text-small text-muted">
+                      {r.nbMembres} membre{r.nbMembres > 1 ? "s" : ""}{s ? ` · ${n(s.coches7j)} case${s.coches7j > 1 ? "s" : ""} cochée${s.coches7j > 1 ? "s" : ""} en 7 j · activité ${ago(s.derniereActivite)}` : ""}
+                      {r.statut === "corbeille" && r.joursCorbeille !== null ? ` · à la corbeille depuis ${r.joursCorbeille} j` : ""}
+                    </p>
+                    <div className="-mx-2 mt-1"><Actions r={r} {...rowProps} /></div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       {action && (
         <ConfirmSheet
           action={action}
           onClose={() => setAction(null)}
           onDone={(msg) => {
-            showToast(`✅ ${msg}`, action.resto.nom);
+            showToast(msg, action.resto.nom);
             reload();
           }}
         />

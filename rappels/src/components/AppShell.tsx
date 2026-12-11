@@ -127,6 +127,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const showNav = signedIn && !isPublic && auth.profile.restoId !== null && !auth.profile.restoOff;
   useGlobalShortcuts(showNav, openSearch, openHelp);
+  // Espace super admin : sa propre coque (barre latérale, pleine largeur), sans rien de celle des restos.
+  if (signedIn && isSuper && inSuper && !onSuperEntry && !toSuper) {
+    return (
+      <div className="app-shell">
+        <ServiceWorkerRegistration />
+        <Toast />
+        {content}
+      </div>
+    );
+  }
   const wide = isWide(pathname) || (isPublic && !onSuperEntry && !restoPage);
   const column = wide ? "mx-auto w-full max-w-[1200px]" : "mx-auto w-full max-w-[430px] md:max-w-[560px]";
 

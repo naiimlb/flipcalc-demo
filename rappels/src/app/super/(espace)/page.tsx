@@ -1,94 +1,111 @@
 "use client";
 
+import { Activity, Building2, CheckCheck, Plus, UserX, Users, Wifi } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Section } from "@/components/admin/ui";
-import { Header } from "@/components/Header";
 import { Skeleton } from "@/components/Skeleton";
-import { fetchJournal, fetchMoi, fetchRestos, journalText, reloadTo, type JournalLine, type SuperMoi, type SuperResto } from "@/lib/super-data";
+import { ago, fmtDateTime, fmtTime, SessionEnded, useLoad } from "@/components/super/bits";
+import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, Stat } from "@/components/ui";
+import { fetchJournal, fetchMoi, fetchRestos, fetchRestosStats, fetchStats, journalText, type RestoStats } from "@/lib/super-data";
 
-const fmt = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const n = (v: number) => v.toLocaleString("fr-FR");
 
-function Tile({ n, label, href, tone }: { n: number; label: string; href: string; tone?: "warn" }) {
-  return (
-    <Link href={href} className={`block min-h-[88px] rounded-2xl border-2 p-3 ${tone === "warn" && n > 0 ? "border-pink bg-pink-soft" : "border-line bg-white"}`}>
-      <span className="block text-3xl font-extrabold">{n}</span>
-      <span className="block text-sm font-semibold text-mute">{label}</span>
-    </Link>
-  );
-}
-
-/** Accueil du super admin : l'état de la plateforme en un coup d'œil et l'accès à chaque rubrique. */
+/** Tableau de bord du super admin : l'état de la plateforme en un coup d'œil, les restos les plus actifs, les dernières actions. */
 export default function SuperPage() {
-  const [data, setData] = useState<{ moi: SuperMoi; restos: SuperResto[]; journal: JournalLine[] } | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    Promise.all([fetchMoi(), fetchRestos(), fetchJournal(5)]).then(
-      ([moi, restos, journal]) => alive && (setData({ moi, restos, journal }), setError("")),
-      (e) => alive && setError(e instanceof Error ? e.message : "Impossible de charger."),
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  if (error && !data) {
-    return (
-      <div className="pt-6 text-center">
-        <p className="text-xl font-extrabold">Session terminée</p>
-        <p className="mt-2 text-sm text-mute">{error}</p>
-        <button type="button" onClick={() => reloadTo("/super/entree")} className="mt-4 inline-flex min-h-12 items-center rounded-full bg-pink px-6 font-bold text-white">Retour à l’entrée</button>
-      </div>
-    );
-  }
+  const { data, error } = useLoad(async () => {
+    const [moi, restos, stats, restosStats, journal] = await Promise.all([fetchMoi(), fetchRestos(), fetchStats().catch(() => null), fetchRestosStats().catch((): Record<string, RestoStats> => ({})), fetchJournal(8)]);
+    return { moi, restos, stats, restosStats, journal };
+  });
+  if (error && !data) return <SessionEnded message={error} />;
   if (!data) return <Skeleton />;
-  const { moi, restos, journal } = data;
-  const count = (s: SuperResto["statut"]) => restos.filter((r) => r.statut === s).length;
-  const membres = restos.filter((r) => r.statut !== "corbeille").reduce((n, r) => n + r.nbMembres, 0);
+  const { moi, restos, stats, restosStats, journal } = data;
+  const count = (s: "actif" | "suspendu" | "corbeille") => restos.filter((r) => r.statut === s).length;
+  const live = restos.filter((r) => r.statut !== "corbeille");
+  const top = [...live].sort((a, b) => (restosStats[b.id]?.coches7j ?? 0) - (restosStats[a.id]?.coches7j ?? 0) || a.nom.localeCompare(b.nom)).slice(0, 6);
 
   return (
     <>
-      <Header title="Super admin" />
-      <div className="space-y-4">
-        {moi.essaisRates > 0 && (
-          <p role="status" className="rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
-            ⚠️ {moi.essaisRates} essai{moi.essaisRates > 1 ? "s" : ""} raté{moi.essaisRates > 1 ? "s" : ""} depuis ta dernière visite.{" "}
-            <Link href="/super/securite" className="underline">Voir le journal</Link>
-          </p>
-        )}
-        {moi.codeCourt && (
-          <p role="note" className="rounded-2xl bg-pink-soft px-4 py-3 text-sm font-bold text-pink-deep">
-            ⚠️ Ton code d&apos;accès est court : on peut le deviner. <Link href="/super/securite" className="underline">Le changer</Link>
-          </p>
-        )}
+      <PageHeader
+        title="Tableau de bord"
+        subtitle={`Ta session se termine à ${fmtTime(moi.expireLe)} (${moi.sessionHeures} h au maximum).`}
+        actions={<ButtonLink href="/super/restos?nouveau=1" variant="primary" icon={Plus}>Nouveau resto</ButtonLink>}
+      />
 
-        <Section title="Les restos" hint={`Ta session se termine le ${fmt(moi.expireLe)} (${moi.sessionHeures} h maximum).`}>
-          <div className="grid grid-cols-2 gap-3">
-            <Tile n={count("actif")} label="actifs" href="/super/restos" />
-            <Tile n={count("suspendu")} label="suspendus" href="/super/restos" tone="warn" />
-            <Tile n={count("corbeille")} label="à la corbeille" href="/super/restos#corbeille" />
-            <Tile n={membres} label="membres en tout" href="/super/restos" />
-          </div>
-          <Link href="/super/restos" className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-pink text-base font-extrabold text-white shadow-pop">🏢 Gérer les restos</Link>
-        </Section>
+      {(moi.essaisRates > 0 || moi.codeCourt || count("suspendu") > 0) && (
+        <div className="mb-6 space-y-2">
+          {moi.essaisRates > 0 && (
+            <Alert tone="warn" action={<Link href="/super/securite" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink underline underline-offset-4">Voir le journal</Link>}>
+              {moi.essaisRates} essai{moi.essaisRates > 1 ? "s" : ""} raté{moi.essaisRates > 1 ? "s" : ""} depuis ta dernière visite.
+            </Alert>
+          )}
+          {moi.codeCourt && (
+            <Alert tone="warn" action={<Link href="/super/securite" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink underline underline-offset-4">Le changer</Link>}>
+              Ton code d&apos;accès est court : on peut le deviner.
+            </Alert>
+          )}
+          {count("suspendu") > 0 && (
+            <Alert action={<Link href="/super/restos" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink underline underline-offset-4">Voir</Link>}>
+              {count("suspendu")} resto{count("suspendu") > 1 ? "s" : ""} suspendu{count("suspendu") > 1 ? "s" : ""}.
+            </Alert>
+          )}
+        </div>
+      )}
 
-        <Section title="Dernières actions" hint="Rien ne peut être modifié ni effacé dans le journal.">
-          {journal.length === 0 ? (
-            <p className="text-sm text-mute">Rien pour le moment.</p>
+      <section aria-label="Chiffres clés" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Restos actifs" value={n(count("actif"))} icon={Building2} hint={count("corbeille") ? `${count("corbeille")} à la corbeille` : undefined} />
+        <Stat label="Restos suspendus" value={n(count("suspendu"))} icon={Building2} tone={count("suspendu") ? "warn" : "neutral"} />
+        <Stat label="Membres actifs" value={n(live.reduce((t, r) => t + r.nbMembres, 0))} icon={Users} />
+        {stats ? <Stat label="Connectés sur 7 jours" value={n(stats.actifs7j)} icon={Wifi} /> : null}
+        {stats && (
+          <>
+            <Stat label="Comptes" value={n(stats.comptes)} icon={Users} hint={stats.sansResto ? `${stats.sansResto} sans resto` : "tous rattachés"} />
+            <Stat label="Comptes suspendus" value={n(stats.suspendus)} icon={UserX} tone={stats.suspendus ? "warn" : "neutral"} />
+            <Stat label="Cases cochées, 7 jours" value={n(stats.coches7j)} icon={CheckCheck} />
+            <Stat label="Cases cochées, 30 jours" value={n(stats.coches30j)} icon={Activity} />
+          </>
+        )}
+      </section>
+
+      <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Activité des restos" subtitle="Cases cochées sur 7 jours" action={<Link href="/super/restos" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink underline underline-offset-4">Tout voir</Link>} />
+          {top.length === 0 ? (
+            <p className="text-small text-muted">Aucun resto pour le moment.</p>
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-hairline">
+              {top.map((r) => {
+                const s = restosStats[r.id];
+                return (
+                  <li key={r.id}>
+                    <Link href={`/super/restos/${r.id}`} className="flex min-h-11 items-center gap-3 py-2">
+                      <span className="inline-flex h-8 min-w-10 items-center justify-center rounded-control px-1.5 text-caption font-semibold text-white" style={{ background: r.brand.colors.primary }}>{r.sigle}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-body font-medium text-fg">{r.nom}</span>
+                        <span className="block text-small text-muted">{r.nbMembres} membre{r.nbMembres > 1 ? "s" : ""} · dernière activité {ago(s?.derniereActivite ?? null)}</span>
+                      </span>
+                      {r.statut === "suspendu" ? <Badge tone="warn">Suspendu</Badge> : <span className="tnum text-body font-semibold text-fg">{n(s?.coches7j ?? 0)}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader title="Dernières actions" subtitle="Le journal ne peut être ni modifié ni effacé." action={<Link href="/super/securite" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink underline underline-offset-4">Journal complet</Link>} />
+          {journal.length === 0 ? (
+            <p className="text-small text-muted">Rien pour le moment.</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
               {journal.map((l) => (
-                <li key={l.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
-                  <span className="font-semibold">{journalText(l)}</span>
-                  <span className="shrink-0 text-xs text-mute">{fmt(l.at)}</span>
+                <li key={l.id} className="flex items-baseline justify-between gap-3 py-2">
+                  <span className="min-w-0 break-words text-small text-fg">{journalText(l)}</span>
+                  <span className="tnum shrink-0 text-caption text-subtle">{fmtDateTime(l.at)}</span>
                 </li>
               ))}
             </ul>
           )}
-          <Link href="/super/securite" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-pink-deep underline underline-offset-4">Sécurité et journal complet →</Link>
-        </Section>
+        </Card>
       </div>
     </>
   );

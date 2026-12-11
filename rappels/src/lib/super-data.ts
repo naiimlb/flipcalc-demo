@@ -72,6 +72,38 @@ export const trashResto = (id: string) => rpc<void>("super_resto_supprimer", { p
 export const restoreResto = (id: string) => rpc<void>("super_resto_restaurer", { p_resto: id });
 export const purgeResto = (id: string, confirmation: string) => rpc<void>("super_resto_purger", { p_resto: id, p_confirmation: confirmation });
 
+// ----- comptes et statistiques -----
+export type CompteResto = { id: string; nom: string; role: "caissier" | "responsable"; actif: boolean; restoActif: boolean };
+export type Compte = { id: string; prenom: string; email: string; createdAt: string; derniereConnexion: string | null; suspendu: boolean; restos: CompteResto[] };
+export async function fetchComptes(): Promise<Compte[]> {
+  type R = { id: string; prenom: string; email: string; created_at: string; derniere_connexion: string | null; suspendu: boolean; restos: { id: string; nom: string; role: "caissier" | "responsable"; actif: boolean; resto_actif: boolean }[] };
+  return ((await rpc<R[]>("super_comptes_list")) ?? []).map((c) => ({
+    id: c.id, prenom: c.prenom, email: c.email, createdAt: c.created_at, derniereConnexion: c.derniere_connexion, suspendu: c.suspendu,
+    restos: (c.restos ?? []).map((r) => ({ id: r.id, nom: r.nom, role: r.role, actif: r.actif, restoActif: r.resto_actif })),
+  }));
+}
+export const setCompteRole = (user: string, resto: string, role: "caissier" | "responsable") => rpc<void>("super_compte_role", { p_user: user, p_resto: resto, p_role: role });
+export const setCompteMembre = (user: string, resto: string, actif: boolean) => rpc<void>("super_compte_membre", { p_user: user, p_resto: resto, p_actif: actif });
+export const setCompteSuspendu = (user: string, suspendre: boolean) => rpc<void>("super_compte_suspendre", { p_user: user, p_suspendre: suspendre });
+/** Envoie à la personne le mail de réinitialisation de Supabase (le mot de passe n'est jamais visible), puis le note au journal. */
+export async function sendResetLink(c: Pick<Compte, "id" | "email">): Promise<void> {
+  const { error } = await getSupabase().auth.resetPasswordForEmail(c.email, { redirectTo: `${window.location.origin}/reinitialiser` });
+  if (error) throw new Error(/rate|too many|seconds/i.test(error.message) ? "Trop de mails envoyés : réessaie dans quelques minutes." : "Envoi impossible pour le moment.");
+  await rpc<void>("super_compte_trace", { p_user: c.id, p_action: "compte_lien_envoye" });
+}
+export type SuperStats = { comptes: number; sansResto: number; suspendus: number; actifs7j: number; coches7j: number; coches30j: number };
+export async function fetchStats(): Promise<SuperStats> {
+  const r = await rpc<{ comptes: number; sans_resto: number; suspendus: number; actifs_7j: number; coches_7j: number; coches_30j: number }>("super_stats");
+  return { comptes: Number(r.comptes), sansResto: Number(r.sans_resto), suspendus: Number(r.suspendus), actifs7j: Number(r.actifs_7j), coches7j: Number(r.coches_7j), coches30j: Number(r.coches_30j) };
+}
+export type RestoStats = { id: string; actifs7j: number; coches7j: number; coches30j: number; derniereActivite: string | null };
+export async function fetchRestosStats(): Promise<Record<string, RestoStats>> {
+  type R = { id: string; actifs_7j: number; coches_7j: number; coches_30j: number; derniere_activite: string | null };
+  const out: Record<string, RestoStats> = {};
+  for (const r of (await rpc<R[]>("super_restos_stats")) ?? []) out[r.id] = { id: r.id, actifs7j: Number(r.actifs_7j), coches7j: Number(r.coches_7j), coches30j: Number(r.coches_30j), derniereActivite: r.derniere_activite };
+  return out;
+}
+
 /** Entrée par code (route serveur). Renvoie un message court à afficher en cas de refus. */
 export async function enterWithCode(code: string): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
@@ -106,6 +138,12 @@ export function journalText(l: JournalLine): string {
     case "resto_supprime": return `Resto à la corbeille : ${String(d.nom ?? "")}`;
     case "resto_restaure": return `Resto restauré : ${String(d.nom ?? "")}`;
     case "resto_purge": return `Resto supprimé pour de bon : ${String(d.nom ?? "")}`;
+    case "compte_role": return `Rôle changé : ${String(d.prenom ?? "")} est ${d.role === "responsable" ? "responsable" : "employé"} chez ${String(d.resto ?? "")}`;
+    case "compte_retire": return `${String(d.prenom ?? "")} retiré de ${String(d.resto ?? "")}`;
+    case "compte_reintegre": return `${String(d.prenom ?? "")} réintégré chez ${String(d.resto ?? "")}`;
+    case "compte_suspendu": return `Compte suspendu : ${String(d.prenom ?? "")}`;
+    case "compte_reactive": return `Compte réactivé : ${String(d.prenom ?? "")}`;
+    case "compte_lien_envoye": return `Lien de réinitialisation envoyé à ${String(d.prenom ?? "")}`;
     case "ecriture": return `Modification (${String(d.table ?? "?").replace(/_/g, " ")})`;
     default: return l.action.replace(/_/g, " ");
   }
