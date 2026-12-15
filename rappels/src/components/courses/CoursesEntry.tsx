@@ -17,7 +17,7 @@ export function CoursesEntry() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-body font-medium text-fg">Courses</span>
-        <span className="block text-small text-muted">Listes d&apos;achats et mode magasin.</span>
+        <span className="block text-small text-muted">Prépare ta liste et fais les courses.</span>
       </span>
       <ChevronRight aria-hidden size={18} strokeWidth={1.5} className="text-subtle transition-transform group-hover:translate-x-0.5" />
     </Link>

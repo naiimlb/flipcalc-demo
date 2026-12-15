@@ -27,7 +27,7 @@ export function CoursesCard({ fiche, onSaved }: { fiche: Fiche; onSaved: () => v
   }
 
   return (
-    <Section title="Courses" hint="Listes d'achats par magasin, mode magasin pour faire les courses sans rien oublier, compte rendu au responsable. Réservé au responsable, qui peut y donner accès à certains employés.">
+    <Section title="Courses" hint="Listes d'achats par magasin, courses faciles à faire en magasin sans rien oublier, résumé envoyé au responsable. Réservé au responsable, qui peut y donner accès à certains employés.">
       <div className="flex items-center justify-between gap-3">
         <span className="text-body font-medium text-fg">Module Courses</span>
         <Switch checked={fiche.coursesActif} label="Module Courses" onChange={(on) => void change(on)} />
