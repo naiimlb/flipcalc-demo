@@ -1,14 +1,24 @@
 "use client";
 
-import { ShoppingCart } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { CoursesGate } from "@/components/courses/Gate";
-import { EmptyState } from "@/components/ui";
+import { MagasinCards } from "@/components/courses/Magasins";
+import { ButtonLink } from "@/components/ui";
 
-/** Courses : une liste par magasin, le mode magasin et les comptes rendus arrivent aux étapes suivantes. */
+/** Courses : une carte par magasin. Les listes, le mode magasin et les comptes rendus arrivent aux étapes suivantes. */
 export default function CoursesPage() {
   return (
     <CoursesGate title="Courses" subtitle="Tes listes d'achats par magasin.">
-      {() => <EmptyState icon={ShoppingCart} title="Aucune liste pour l'instant" text="Les magasins et les listes arrivent bientôt." />}
+      {(info) => (
+        <>
+          {info.responsable && (
+            <div className="mb-4">
+              <ButtonLink href="/courses/magasins" icon={Settings2}>Gérer les magasins</ButtonLink>
+            </div>
+          )}
+          <MagasinCards />
+        </>
+      )}
     </CoursesGate>
   );
 }

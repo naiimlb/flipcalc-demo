@@ -18,9 +18,21 @@ Pas de commande en ligne ni de connexion aux fournisseurs. Chaque resto ne voit 
 - Migration : `supabase/migrations/2026-12-19_courses.sql` (recopiée dans `schema.sql`), rejouable.
 - Tests : `tests/courses.test.ts` (base réelle PGlite), `tests/courses-nav.test.ts`.
 
+## Étape 2 : magasins (faite)
+
+- **Table** `courses_magasins` (nom 1 à 40 caractères, unique sans tenir compte de la casse parmi les magasins actifs, ordre, rayons, fournisseur
+  du stock lié, archivé). 20 magasins actifs au plus par resto.
+- **Départ** : Salamarket, Inter resto, Metro, Candy Market sont créés quand on **allume** le module (`resto_set_courses` → `courses_magasins_semer`).
+  Éteindre puis rallumer ne duplique rien, même si un magasin a été renommé ou archivé.
+- **Lecture** : responsable ou employé autorisé, dans son resto seulement. **Écriture** : responsable seulement, par `courses_magasin_creer`,
+  `courses_magasin_modifier` (renommer, fournisseur, archiver / restaurer), `courses_magasin_ordonner`. Aucune écriture directe sur la table.
+  Un fournisseur d'un autre resto est refusé. Tout est au journal.
+- **Écrans** : `/courses` (une carte par magasin), `/courses/magasins` (responsable : ajouter, renommer, monter / descendre, lier un fournisseur,
+  archiver avec confirmation, restaurer).
+- Migration : `supabase/migrations/2026-12-20_courses-magasins.sql`. Tests : `tests/courses-magasins.test.ts`, `tests/courses-lib.test.ts`.
+
 ## Étapes suivantes (plan validé)
 
-2. Magasins (Salamarket, Inter resto, Metro, Candy Market, ajout possible, rayons).
 3. Listes de courses (ajout rapide, rayons, favoris, propositions depuis le stock).
 4. Mode magasin (gros boutons, hors ligne, écran allumé).
 5. Fin des courses et compte rendu au responsable.
