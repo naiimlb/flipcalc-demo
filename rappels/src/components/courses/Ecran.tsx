@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ClipboardCheck, CloudOff, History, MoreHorizontal, Receipt, Settings, Settings2, ShoppingBasket, ShoppingCart, Store } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
@@ -283,6 +284,8 @@ export function CoursesEcran({ magasinId, demarrer }: { magasinId?: string; dema
         </>
       )}
 
+      {/* Posés dans la coque de l'app (hors de la page) : la page entre avec une animation (transform) qui, sinon, ferait de « fixé en bas » un « en bas de la page ». */}
+      {createPortal(<>
       <div className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-bg/95 backdrop-blur md:left-[var(--sidebar-w)]">
         <div className="mx-auto w-full max-w-[720px] px-4 py-2">
           {enCourses ? (
@@ -293,7 +296,8 @@ export function CoursesEcran({ magasinId, demarrer }: { magasinId?: string; dema
         </div>
       </div>
 
-      <UndoBar />
+        <UndoBar />
+      </>, document.querySelector(".app-shell") ?? document.body)}
       {menu && <Menu aTraiter={aTraiter} onClose={() => setMenu(false)} />}
       {edit && <Modifier ligne={edit} magasin={magasin} rayons={rayons} autres={actifs.filter((m) => m.id !== magasin.id)} favoriNoms={favoriNoms} onClose={() => setEdit(null)} />}
       {pas && <PasTrouve ligne={pas} onChoix={(r) => onPasChoix(pas, r)} onClose={() => setPas(null)} />}
