@@ -1,11 +1,10 @@
 "use client";
 
 import { use } from "react";
-import { CoursesGate } from "@/components/courses/Gate";
-import { ListeMagasin } from "@/components/courses/Liste";
+import { CoursesEcran } from "@/components/courses/Ecran";
 
-/** La liste de courses d'un magasin. */
+/** Lien direct vers la liste d'un magasin : même écran que /courses, sur ce magasin. */
 export default function ListePage({ params }: { params: Promise<{ magasin: string }> }) {
   const { magasin } = use(params);
-  return <CoursesGate title="Courses" bare>{() => <ListeMagasin id={magasin} />}</CoursesGate>;
+  return <CoursesEcran magasinId={magasin} />;
 }

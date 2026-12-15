@@ -14,7 +14,7 @@ const ctor = (): RecCtor | null => {
 };
 
 /** Bouton micro : dicte un produit en français (« deux kilos de tomates »). Absent là où le téléphone ne sait pas dicter : le clavier garde son propre micro. */
-export function MicButton({ onText, label = "Dicter" }: { onText: (texte: string) => void; label?: string }) {
+export function MicButton({ onText, label = "Dicter", className = "" }: { onText: (texte: string) => void; label?: string; className?: string }) {
   const [ok, setOk] = useState(false);
   const [ecoute, setEcoute] = useState(false);
   const rec = useRef<Rec | null>(null);
@@ -35,5 +35,5 @@ export function MicButton({ onText, label = "Dicter" }: { onText: (texte: string
     setEcoute(true);
     try { r.start(); } catch { setEcoute(false); }
   };
-  return <IconButton icon={Mic} label={ecoute ? "Arrêter la dictée" : label} aria-pressed={ecoute} onClick={toggle} className={`border bg-surface ${ecoute ? "border-accent text-accent-ink" : "border-hairline-strong"}`} />;
+  return <IconButton icon={Mic} label={ecoute ? "Arrêter la dictée" : label} aria-pressed={ecoute} onClick={toggle} className={`press border bg-surface ${ecoute ? "border-accent text-accent-ink" : "border-hairline-strong"} ${className}`} />;
 }

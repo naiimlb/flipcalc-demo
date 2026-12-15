@@ -346,3 +346,15 @@ input[type="date"]::-webkit-date-and-time-value {
 .sb-rail-only { display: flex; }
 .app-shell[data-sb="open"] .sb-rail-only { display: none; }
 @media (min-width: 1024px) { .app-shell[data-sb="auto"] .sb-rail-only { display: none; } }
+
+/* Courses : retours tactiles courts (moins de 200 ms), réduits avec « réduire les animations ». */
+@keyframes undo-in { from { opacity: 0; transform: translateY(var(--move-md)); } to { opacity: 1; transform: none; } }
+@keyframes undo-out { to { opacity: 0; transform: translateY(var(--move-md)); } }
+.undo-in { animation: undo-in var(--dur-fast) var(--ease-out) both; }
+.undo-out { animation: undo-out var(--dur-fast) var(--ease-in) both; }
+@keyframes row-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.row-in { animation: row-in var(--dur-fast) var(--ease-out) both; }
+.press { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast), filter var(--dur-fast); }
+.press:active { transform: scale(0.95); }
+/* Les longues listes ne dessinent que ce qui est à l'écran : le défilement reste fluide avec des centaines de produits. */
+.row-lazy { content-visibility: auto; contain-intrinsic-size: auto 72px; }

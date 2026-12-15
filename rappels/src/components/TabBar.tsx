@@ -22,11 +22,19 @@ const CASHIER_TABS: Tab[] = [T_TODAY, T_CASH, T_PLAN, T_PAY, T_SETTINGS];
 // la caisse et SA paie, qui reste à un toucher. (L'accès est AUSSI refusé côté serveur et par la base : cacher un bouton ne protège rien.)
 const MANAGER_TABS: Tab[] = [{ ...T_TODAY, label: "Accueil" }, T_MANAGE, T_CASH, T_PAY, T_SETTINGS];
 
+const COURSES_AUTRES = ["comptes-rendus", "depenses", "journal", "magasins"];
+/** /courses, /courses/<magasin> et /courses/<magasin>/magasin : l'écran de courses lui-même (pas les résumés, dépenses, journal, magasins). */
+export function isEcranCourses(pathname: string): boolean {
+  const m = /^\/courses(?:\/([^/]+)(?:\/magasin)?)?\/?$/.exec(pathname);
+  return !!m && !(m[1] && COURSES_AUTRES.includes(m[1]));
+}
+
 /** Barre du bas du téléphone (cachée dès la tablette : la barre latérale prend le relais). */
 export function TabBar() {
   const pathname = usePathname();
   const isManager = useAppState()?.profile.role === "responsable";
   const tabs = isManager ? MANAGER_TABS : CASHIER_TABS;
+  if (isEcranCourses(pathname)) return null; // l'écran Courses pose sa propre barre d'action en bas
   if (["/tache", "/taches/", "/mission", "/missions"].some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) return null; // les formulaires ont leur propre en-tête
   const isActive = (t: (typeof tabs)[number]) => {
     if (t.href === "/") return pathname === "/";

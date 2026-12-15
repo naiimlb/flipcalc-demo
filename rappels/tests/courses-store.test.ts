@@ -1,6 +1,6 @@
 // Le magasin de données de Courses : copie locale, gestes immédiats, envoi sans clignotement, hors ligne, fin des courses en file.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Ligne, Magasin } from "../src/lib/courses";
+import type { Ligne } from "../src/lib/courses";
 import type { CAction } from "../src/lib/courses-offline";
 
 const mem = () => {

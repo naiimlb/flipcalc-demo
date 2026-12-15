@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, ChevronUp, ListOrdered, Pencil, Plus, Store, X } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, X } from "lucide-react";
 import { Sheet, SheetFooter } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Confirm } from "@/components/stock/Confirm";
 import { ErrorLine, Lab } from "@/components/stock/bits";
-import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Select } from "@/components/ui";
+import { Alert, Badge, Button, Card, Field, IconButton, Input, Select } from "@/components/ui";
 import { MAGASIN_NOM_MAX, MAX_MAGASINS, RAYONS_PAR_DEFAUT, cleanMagasinNom, deplacer, validateMagasinNom, type Magasin } from "@/lib/courses";
-import { creerMagasin, definirRayons, listLignes, listMagasins, modifierMagasin, ordonnerMagasins } from "@/lib/courses-data";
+import { creerMagasin, definirRayons, listMagasins, modifierMagasin, ordonnerMagasins } from "@/lib/courses-data";
 import { listFournisseurs } from "@/lib/stock-data";
 import type { Fournisseur } from "@/lib/stock";
 import { showToast } from "@/lib/toast";
@@ -23,41 +22,6 @@ export function useMagasins() {
   }, []);
   useEffect(() => { reload(); }, [reload]);
   return { list, error, reload };
-}
-
-/** Un magasin = une liste de courses : la carte ouvre la liste et dit combien de produits restent à acheter. */
-export function MagasinCards() {
-  const { list, error } = useMagasins();
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  useEffect(() => {
-    void listLignes().then((ls) => {
-      const c: Record<string, number> = {};
-      for (const l of ls) if (l.statut === "a_acheter") c[l.magasinId] = (c[l.magasinId] ?? 0) + 1;
-      setCounts(c);
-    }, () => setCounts({}));
-  }, []);
-  if (error) return <Alert tone="danger">{error}</Alert>;
-  if (!list) return <Skeleton />;
-  const actifs = list.filter((m) => !m.archive);
-  if (actifs.length === 0) return <EmptyState icon={Store} title="Aucun magasin" text="Ajoute tes magasins pour préparer tes listes de courses." />;
-  return (
-    <ul aria-label="Magasins" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {actifs.map((m) => (
-        <li key={m.id}>
-          <Link href={`/courses/${m.id}`} className="block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-            <Card className="flex min-h-16 items-center gap-3 transition-colors hover:bg-surface-2">
-              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-control border border-hairline bg-surface-2 text-muted"><Store size={20} strokeWidth={1.5} /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-body font-medium text-fg">{m.nom}</span>
-                <span className="block text-small text-muted">{counts[m.id] ? `${counts[m.id]} à acheter` : "Rien à acheter"}</span>
-              </span>
-              <ChevronRight aria-hidden size={18} className="shrink-0 text-subtle" />
-            </Card>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Feuille « Modifier le magasin » : nom, fournisseur lié (si le stock est allumé) et archivage. */
