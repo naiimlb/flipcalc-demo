@@ -82,7 +82,7 @@ function persistCacheNow() {
   clearTimeout(cacheTimer);
   const s = kv();
   if (!s || !ctx) return;
-  sauverCache(s, cleCache(ctx.userId, ctx.restoId), { info: raw.info, magasins: raw.magasins, lignes: raw.base, articles: raw.articles, recents: raw.recents });
+  sauverCache(s, cleCache(ctx.userId, ctx.restoId), { info: raw.info?.hors ? null : raw.info, magasins: raw.magasins, lignes: raw.base, articles: raw.articles, recents: raw.recents });
 }
 /** La copie est réécrite au repos (pas à chaque toucher) : un seul écrit pour une rafale de gestes. */
 function persistCacheSoon() {
@@ -150,12 +150,17 @@ export function sync(): Promise<void> {
 }
 
 // ------------------------------------------------------------------------------------------ lecture serveur ---
+const HORS: CoursesInfo = { actif: false, responsable: false, hors: true };
 async function refresh(opts: { lent?: boolean } = {}): Promise<void> {
-  if (!ctx || refreshing || !online()) return;
+  if (!ctx || refreshing) return;
+  if (!online()) {
+    if (raw.info === null) set({ info: HORS, horsLigne: true }); // rien de connu sur ce téléphone et pas de réseau : on le dit (jamais un écran vide)
+    return;
+  }
   refreshing = true;
   const c = ctx;
   const v = sentVersion;
-  const lent = opts.lent || Date.now() - lastSlow > LENT_MS || raw.info === null;
+  const lent = opts.lent || Date.now() - lastSlow > LENT_MS || raw.info === null || raw.info.hors === true;
   try {
     const [magasins, lignes, info, articles, recents] = await Promise.all([
       listMagasins(),
@@ -177,7 +182,7 @@ async function refresh(opts: { lent?: boolean } = {}): Promise<void> {
     persistCacheSoon();
   } catch (e) {
     if (ctx !== c) return;
-    if (estReseau(e)) set({ horsLigne: true });
+    if (estReseau(e)) set(raw.info === null ? { horsLigne: true, info: HORS } : { horsLigne: true });
     else if (raw.info === null) set({ info: { actif: false, responsable: false } });
     else set({ erreur: e instanceof Error ? e.message : "" });
   } finally {

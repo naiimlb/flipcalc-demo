@@ -53,7 +53,7 @@ export function Ajout({ magasin, rayons, lignes, articles, recents, compact, aid
   const gardeLeClavier = (e: { preventDefault: () => void }) => e.preventDefault(); // toucher une pastille ne ferme pas le clavier
 
   return (
-    <section aria-label="Ajouter un produit" className="space-y-2">
+    <section aria-label="Ajout rapide" className="space-y-2">
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-center gap-2">
         <Input
           ref={inputRef}
@@ -64,7 +64,7 @@ export function Ajout({ magasin, rayons, lignes, articles, recents, compact, aid
           enterKeyHint="send"
           placeholder="Ajouter un produit"
           onChange={(e) => setTexte(e.target.value)}
-          className="!min-h-14 !text-[1.125rem]"
+          className="!min-h-14 !text-base"
         />
         <MicButton label="Dicter un produit" className="!size-14" onText={(t) => { const d = lireSaisie(t); if (d.nom.trim()) ajouter(d.nom, d.qte, d.unite); }} />
         <Button type="submit" variant="primary" icon={Plus} aria-label="Ajouter" disabled={!texte.trim()} onPointerDown={gardeLeClavier} onMouseDown={gardeLeClavier} className="press !min-h-14 shrink-0 !px-4">Ajouter</Button>

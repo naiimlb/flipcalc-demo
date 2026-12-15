@@ -53,6 +53,19 @@ describe("ouverture", () => {
     expect(__view().horsLigne).toBe(true);
     expect(__view().info?.actif).toBe(true); // l'échec réseau ne change rien à l'accès connu
   });
+  it("première ouverture sans réseau et sans copie : on le dit (jamais d'écran vide), puis tout se remet à jour au retour du réseau", async () => {
+    net.down = true;
+    __bind("u1", "r1");
+    await wait(10);
+    expect(__view().info).toEqual({ actif: false, responsable: false, hors: true });
+    expect(JSON.parse(store.getItem("hb-courses:u1:r1:cache") ?? "{}").info ?? null).toBeNull(); // jamais gardé comme « vrai »
+    net.down = false;
+    await sync();
+    await wait(10);
+    expect(__view().info).toEqual({ actif: true, responsable: false });
+    expect(__view().lignes?.map((l) => l.id)).toEqual(["x", "y"]);
+  });
+
   it("première ouverture : la lecture du serveur remplit la copie", async () => {
     __bind("u1", "r1");
     await wait(10);
