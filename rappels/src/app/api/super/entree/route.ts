@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
+import { SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
+import { clientCookieOptions } from "@/lib/space";
 import { clientIp, entrer, type GateDeps } from "@/server/super-gate";
 
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   }
 
   const sb = createServerClient(url, anon, {
-    cookieOptions: SUPER_COOKIE_OPTIONS,
+    cookieOptions: clientCookieOptions("super"),
     cookies: {
       getAll: () => jar.getAll(),
       setAll(list) {
@@ -50,7 +51,6 @@ export async function POST(request: Request) {
     async signIn(email, password) {
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) return false;
-      jar.set(SUPER_COOKIE, "1", { ...SUPER_COOKIE_OPTIONS }); // prévient le proxy et le navigateur : session courte
       return true;
     },
     async ouvrir(ticket) {
@@ -59,7 +59,6 @@ export async function POST(request: Request) {
     },
     async signOut() {
       await sb.auth.signOut();
-      jar.delete(SUPER_COOKIE);
     },
   };
 

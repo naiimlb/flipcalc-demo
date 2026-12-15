@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import { AuthShell, ErrorMessage, inputCls, primaryBtn } from "@/components/AuthShell";
-import { signOut, useAuth } from "@/lib/auth";
 import { enterWithCode, reloadTo } from "@/lib/super-data";
 
 /** Entrée de l'espace super admin : un code d'accès, vérifié par le serveur. Aucune page de resto n'y mène. */
 export default function SuperEntryPage() {
-  const auth = useAuth();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,16 +24,6 @@ export default function SuperEntryPage() {
     setCode("");
     setError(r.message);
     setBusy(false);
-  }
-
-  // Un compte de resto est connecté sur cet appareil : l'entrée remplacerait sa session. On le prévient d'abord.
-  if (auth.status === "signedIn" && auth.profile.superAdmin !== true) {
-    return (
-      <AuthShell title="Super admin" neutral={false}>
-        <p className="text-body text-muted">Tu es connecté sur un compte de resto. Déconnecte-toi d&apos;abord.</p>
-        <button type="button" onClick={() => void signOut()} className={`${primaryBtn} mt-6`}>Me déconnecter</button>
-      </AuthShell>
-    );
   }
 
   return (

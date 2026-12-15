@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
-import { SUPER_COOKIE, SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
+import { SUPER_COOKIE_OPTIONS } from "@/lib/session-cookies";
+import { clientCookieOptions } from "@/lib/space";
 import { sameOrigin } from "@/server/super-gate";
 
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function POST() {
 
   const jar = await cookies();
   const sb = createServerClient(url, anon, {
-    cookieOptions: SUPER_COOKIE_OPTIONS,
+    cookieOptions: clientCookieOptions("super"),
     cookies: {
       getAll: () => jar.getAll(),
       setAll(list) {
@@ -28,6 +29,5 @@ export async function POST() {
   });
   await sb.rpc("super_sortie").then(() => undefined, () => undefined); // si la base ne répond pas, les cookies partent quand même
   await sb.auth.signOut().catch(() => undefined);
-  jar.delete(SUPER_COOKIE);
   return reply(200, { ok: true });
 }

@@ -11,9 +11,10 @@ export const SESSION_COOKIE_OPTIONS = {
   secure: process.env.NODE_ENV === "production",
 };
 
-// Session du super admin : courte (8 h, comme sa session côté base). Un cookie compagnon `hb-super` prévient le proxy et le
-// navigateur de renouveler les cookies avec cette durée plutôt que celle d'un employé. Les pouvoirs, eux, sont coupés par la base.
-export const SUPER_COOKIE = "hb-super";
+// DEUX ESPACES SÉPARÉS : l'app des restos et l'espace super admin (/super…) ont chacun leur PROPRE session, dans leur propre cookie.
+// Un même navigateur peut donc être connecté aux deux en même temps, sans que l'un remplace ou redirige l'autre au rafraîchissement.
+// Session du super admin : courte (8 h, comme sa session côté base). Les pouvoirs, eux, sont de toute façon coupés par la base.
 export const SUPER_MAX_AGE = 8 * 60 * 60; // secondes
+export const SUPER_SESSION_NAME = "sb-super-auth-token"; // nom (stockage) de la session super admin ; celle des restos garde le nom par défaut de Supabase
 
 export const SUPER_COOKIE_OPTIONS = { ...SESSION_COOKIE_OPTIONS, maxAge: SUPER_MAX_AGE };

@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { retryAuth, signOut, useAuth } from "@/lib/auth";
+import { bootSpace, retryAuth, signOut, useAuth } from "@/lib/auth";
+import { spaceOfPath } from "@/lib/space";
 import { useAppState } from "@/lib/store";
 import { loginUrl, nextFromSearch, safeNext } from "@/lib/redirect";
 import { useSidebarPref } from "@/lib/sidebar";
@@ -51,25 +52,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const onSuperEntry = pathname === SUPER_ENTRY;
   const leavePublic = signedIn && isPublic && pathname !== "/reinitialiser" && !pathname.startsWith("/r/") && !onSuperEntry; // la page d'installation d'un resto reste visible
   const toLogin = auth.status === "signedOut" && !isPublic;
-  // Super admin : toujours dans son espace (/super), jamais dans l'app d'un resto. Tout autre compte n'a rien à faire dans /super.
+  // Deux espaces séparés, chacun avec SA session : l'app des restos, et /super (super admin). Ils ne se redirigent jamais l'un vers l'autre :
+  // une session de resto n'existe pas dans /super, une session super admin n'existe pas dans l'app des restos.
   const isSuper = signedIn && auth.profile.superAdmin === true;
-  const inSuper = pathname === "/super" || pathname.startsWith("/super/");
-  const toSuper = isSuper && (!inSuper || onSuperEntry);
-  const awayFromSuper = signedIn && !isSuper && inSuper && !onSuperEntry; // un compte de resto sur l'entrée voit un message, pas une redirection
+  const inSuper = spaceOfPath(pathname) === "super";
+  const toSuper = isSuper && onSuperEntry; // déjà connecté en super admin sur la page d'entrée : directement son espace
+  // La page a été chargée dans l'autre espace (navigation sans rechargement) : on recharge, pour repartir de la bonne session.
+  const crossSpace = spaceOfPath(pathname) !== bootSpace;
 
   useEffect(() => {
     // Lien ouvert sans être connecté (ex. notification) : connexion, puis retour exactement sur la bonne page.
     // Espace super admin sans session : son entrée à lui, jamais la connexion d'un resto.
-    if (toLogin && inSuper) router.replace(SUPER_ENTRY);
+    if (crossSpace) window.location.replace(`${window.location.pathname}${window.location.search}`);
+    else if (toLogin && inSuper) router.replace(SUPER_ENTRY);
     else if (toLogin) router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
     else if (toSuper) router.replace("/super");
-    else if (awayFromSuper) router.replace("/");
     else if (leavePublic) {
       // Lien d'invitation (« /inscription?code=… ») ouvert avec un compte déjà connecté : on va rejoindre ce resto.
       const code = pathname === "/inscription" ? new URLSearchParams(window.location.search).get("code") : null;
       router.replace(code ? `/rejoindre?code=${encodeURIComponent(code)}` : (nextFromSearch(window.location.search) ?? "/"));
     }
-  }, [toLogin, toSuper, awayFromSuper, leavePublic, inSuper, router, pathname]);
+  }, [toLogin, toSuper, crossSpace, leavePublic, inSuper, router, pathname]);
 
   // Le service worker nous dit où aller quand on touche une notification alors que l'app est déjà ouverte.
   useEffect(() => {
@@ -107,7 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Button variant="primary" className="mt-5 px-8" onClick={retryAuth}>Réessayer</Button>
       </div>
     );
-  } else if (auth.status === "loading" || toLogin || leavePublic || toSuper || awayFromSuper) {
+  } else if (auth.status === "loading" || toLogin || leavePublic || toSuper || crossSpace) {
     content = <Skeleton />;
   } else if (signedIn && auth.profile.restoOff) {
     content = <RestoOff statut={auth.profile.restoOff.statut} nom={auth.profile.restoOff.nom} />;

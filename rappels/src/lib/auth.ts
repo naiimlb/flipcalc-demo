@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { rowToProfile, type ProfileRow } from "./db-map";
 import { getSupabase, isSupabaseConfigured, supabaseRef } from "./supabase";
 import { disablePush } from "./push";
+import { spaceOfPath, type Space } from "./space";
 import { applySnapshot, clearSnapshot, loadStore, readSnapshot, resetStore } from "./store";
 import type { Profile } from "./types";
 
@@ -16,6 +17,11 @@ export type AuthState =
   | { status: "signedOut" }
   | { status: "error"; message: string }
   | { status: "signedIn"; profile: Profile; offline?: boolean };
+
+/** Espace de la page (l'app des restos, ou /super) : chacun a sa propre session. Les deux ne se mélangent jamais. */
+const spaceNow = (): Space => (typeof window === "undefined" ? "resto" : spaceOfPath(window.location.pathname));
+/** Espace dans lequel cette page a été chargée : si l'adresse change d'espace sans rechargement, AppShell recharge la page. */
+export const bootSpace: Space = spaceNow();
 
 let auth: AuthState = isSupabaseConfigured ? { status: "loading" } : { status: "unconfigured" };
 let started = false;
@@ -56,6 +62,7 @@ let currentUserId: string | null = null;
 
 /** Réseau coupé : on garde la session et on montre les dernières données enregistrées sur ce téléphone. */
 function showOffline(userId: string | null): boolean {
+  if (spaceNow() !== "resto") return false; // les données hors ligne sont celles d'un resto, jamais de l'espace super admin
   const id = userId ?? lastUser();
   const snap = id ? readSnapshot(id) : null;
   if (!id || !snap) return false;
@@ -69,10 +76,10 @@ async function handleSession(userId: string | null) {
   if (userId === currentUserId && auth.status === "signedIn" && !auth.offline) return; // simple renouvellement de session
   if (!userId) {
     // Le serveur a dit clairement que la session est finie, ou déconnexion volontaire.
-    const previous = currentUserId ?? lastUser();
+    const previous = spaceNow() === "resto" ? (currentUserId ?? lastUser()) : null; // la sortie du super admin ne touche jamais aux données d'un resto
     currentUserId = null;
     if (previous) clearSnapshot(previous);
-    rememberUser(null);
+    if (spaceNow() === "resto") rememberUser(null);
     resetStore();
     set({ status: "signedOut" });
     return;
@@ -85,16 +92,24 @@ async function handleSession(userId: string | null) {
     if (error && /restaurant_id/.test(error.message ?? "")) ({ data, error } = await sb.from("profiles").select("id,email,prenom,role").eq("id", userId).single());
     if (error || !data) throw error ?? new Error("profil introuvable");
     const profile = rowToProfile(data as ProfileRow);
-    // Compte sans resto : est-ce le super admin ? (avec session valide : son espace ; session finie : retour à la connexion)
-    if (profile.restoId === null || profile.restoId === undefined) {
-      const acc = await sb.rpc("is_super_account");
-      if (acc.data === true) {
-        const sup = await sb.rpc("is_super_admin");
-        if (sup.data === true) {
+    const noResto = profile.restoId === null || profile.restoId === undefined;
+    if (spaceNow() === "super") {
+      // Espace super admin : seul le super admin avec une session valide y entre. Tout autre compte, ou une session finie : on ne garde rien.
+      if (noResto) {
+        const acc = await sb.rpc("is_super_account");
+        const sup = acc.data === true ? await sb.rpc("is_super_admin") : null;
+        if (sup?.data === true) {
           if (currentUserId === userId) set({ status: "signedIn", profile: { ...profile, superAdmin: true } });
           return;
         }
-        // Session du super admin expirée ou fermée : on ne garde rien (cookies compris) et on revient à la connexion.
+      }
+      await sb.auth.signOut({ scope: "local" });
+      return handleSession(null);
+    }
+    // App des restos : le compte technique du super admin n'y a rien à faire (jamais de session super ici).
+    if (noResto) {
+      const acc = await sb.rpc("is_super_account");
+      if (acc.data === true) {
         await sb.auth.signOut({ scope: "local" });
         return handleSession(null);
       }
@@ -121,6 +136,7 @@ async function handleSession(userId: string | null) {
 
 /** Ancienne session (avant les cookies) : on la reprend sans redemander le mot de passe. */
 async function migrateLegacySession() {
+  if (spaceNow() !== "resto") return;
   try {
     const key = `sb-${supabaseRef()}-auth-token`;
     const raw = localStorage.getItem(key);

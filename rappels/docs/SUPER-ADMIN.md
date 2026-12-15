@@ -79,7 +79,7 @@ Le super admin est le « cerveau » de la plateforme. C'est un compte **à part*
 - **Sortir** ferme la session dans la base (`super_sortie`), efface les cookies et revient à `/super/entree`.
 
 ### Sessions courtes
-- Les cookies de session du super admin durent **8 h** (au lieu de 400 jours) : un cookie compagnon `hb-super` le dit au proxy et au navigateur. De toute façon, la base coupe les pouvoirs à l'expiration.
+- Les cookies de session du super admin durent **8 h** (au lieu de 400 jours). De toute façon, la base coupe les pouvoirs à l'expiration.
 - Le super admin est toujours renvoyé vers `/super` : il ne voit jamais l'app d'un resto, ni la barre d'onglets, ni l'écran « sans resto ». Un employé qui ouvre `/super` est renvoyé à l'accueil (et la base refuserait de toute façon).
 - Le service worker ne garde **rien** de `/super` ni de `/api/*` sur l'appareil (téléphone partagé).
 
@@ -157,7 +157,7 @@ Retour du propriétaire après l'étape 13 : l'espace super admin est **totaleme
 ### Entrée séparée
 - `/super/entree` : page publique, sans lien depuis l'app (la connexion d'un resto n'a **plus** de bouton « Admin »). Même route serveur `/api/super/entree`, mêmes blocages.
 - Sans session sur `/super…` ou session expirée, « Sortir » : retour à `/super/entree`, jamais à la connexion d'un resto.
-- Un compte de resto connecté sur `/super/entree` voit « Tu es connecté sur un compte de resto. Déconnecte-toi d'abord. » et garde sa session.
+- Un compte de resto connecté sur le même navigateur n'est pas touché : voir « Deux espaces, deux sessions » ci-dessous.
 - Super admin déjà connecté sur `/super/entree` : renvoyé vers `/super`.
 
 ### #hb n'est plus spécial
@@ -200,3 +200,11 @@ Migration `supabase/migrations/2026-12-18_super-comptes.sql` (aussi dans `schema
 
 ### Pas encore fait
 Suppression d'un compte (corbeille 30 jours), droits des employés, mode assistance, modèles, formules, annonces et support (étapes 15 à 21 du plan).
+
+## Deux espaces, deux sessions (restos et super admin séparés)
+L'app des restos et l'espace super admin (`/super…`, `/api/super…`) sont deux espaces totalement séparés, chacun avec **sa propre session** :
+- cookie des restos : `sb-<projet>-auth-token` (400 jours) ; cookie du super admin : `sb-super-auth-token` (8 h). Le même navigateur peut être connecté aux deux en même temps.
+- L'espace est déduit de l'adresse (`src/lib/space.ts`) : le navigateur (`src/lib/supabase.ts`), le proxy (`src/proxy.ts`) et les routes d'entrée / sortie n'utilisent que le cookie de leur espace.
+- Plus aucune redirection d'un espace vers l'autre au rafraîchissement : `/super…` sans session super va à `/super/entree`, l'app des restos sans session de resto va à `/connexion`. Entrer ou sortir d'un espace ne touche jamais à l'autre session.
+- Le compte technique du super admin est refusé dans l'app des restos (déconnecté localement), et un compte de resto n'a aucune session dans `/super`.
+- Passer d'un espace à l'autre sans rechargement complet est impossible : `AppShell` recharge la page.
