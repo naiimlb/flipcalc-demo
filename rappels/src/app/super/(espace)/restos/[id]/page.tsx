@@ -7,6 +7,7 @@ import { HoursCard } from "@/components/admin/HoursCard";
 import { IdentityCard } from "@/components/admin/IdentityCard";
 import { RulesCard } from "@/components/admin/RulesCard";
 import { StockCard } from "@/components/admin/StockCard";
+import { CoursesCard } from "@/components/admin/CoursesCard";
 import { TeamCard } from "@/components/admin/TeamCard";
 import { Skeleton } from "@/components/Skeleton";
 import { SessionEnded } from "@/components/super/bits";
@@ -55,6 +56,7 @@ export default function SuperRestoPage() {
         <div className="space-y-4">
           <RulesCard key={`r:${k}`} fiche={fiche} onSaved={load} />
           <StockCard key={`s:${k}`} fiche={fiche} onSaved={load} />
+          <CoursesCard key={`co:${k}`} fiche={fiche} onSaved={load} />
           <TeamCard key={`t:${k}`} fiche={fiche} own={false} onSaved={load} />
         </div>
       </div>

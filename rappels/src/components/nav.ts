@@ -1,4 +1,4 @@
-import { Calculator, CalendarDays, CalendarRange, ClipboardList, FlaskConical, Home, KeyRound, ListChecks, Package, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Calculator, CalendarDays, CalendarRange, ClipboardList, FlaskConical, Home, KeyRound, ListChecks, Package, Settings, ShoppingCart, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/types";
 
 // Menu de l'app : UNE seule définition pour la barre latérale (tablette, PC) et la palette de recherche.
@@ -14,16 +14,19 @@ export type NavItem = {
   key?: string;
   /** Visible seulement si le module Stock est allumé pour ce resto. */
   needsStock?: boolean;
+  /** Visible seulement si le module Courses est ouvert à cette personne (module allumé, et responsable ou accès donné). */
+  needsCourses?: boolean;
 };
 export type NavGroup = { title: string; items: NavItem[] };
 
 const ACCUEIL = (label: string): NavItem => ({ href: "/", label, icon: Home, key: "a" });
 const CAISSE: NavItem = { href: "/caisse", label: "Caisse", icon: Calculator, key: "c" };
 const STOCK: NavItem = { href: "/stock", label: "Stock", icon: Package, key: "s", needsStock: true };
+const COURSES: NavItem = { href: "/courses", label: "Courses", icon: ShoppingCart, key: "o", needsCourses: true };
 const PAIE: NavItem = { href: "/paie", label: "Ma paie", icon: Wallet, key: "m" };
 const REGLAGES: NavItem = { href: "/reglages", label: "Réglages", icon: Settings, key: "r" };
 
-export function navGroups(role: Role, stockOn: boolean): NavGroup[] {
+export function navGroups(role: Role, stockOn: boolean, coursesOn = false): NavGroup[] {
   const groups: NavGroup[] =
     role === "responsable"
       ? [
@@ -35,6 +38,7 @@ export function navGroups(role: Role, stockOn: boolean): NavGroup[] {
               { href: "/equipe", label: "Planning équipe", icon: Users, key: "e" },
               { href: "/membres", label: "Équipe et accès", icon: KeyRound },
               STOCK,
+              COURSES,
             ],
           },
           {
@@ -49,10 +53,10 @@ export function navGroups(role: Role, stockOn: boolean): NavGroup[] {
           },
         ]
       : [
-          { title: "Service", items: [ACCUEIL("Aujourd'hui"), CAISSE, STOCK] },
+          { title: "Service", items: [ACCUEIL("Aujourd'hui"), CAISSE, STOCK, COURSES] },
           { title: "Mon espace", items: [{ href: "/planning", label: "Planning", icon: CalendarDays, key: "p" }, PAIE, REGLAGES] },
         ];
-  return groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.needsStock || stockOn) })).filter((g) => g.items.length > 0);
+  return groups.map((g) => ({ ...g, items: g.items.filter((i) => (!i.needsStock || stockOn) && (!i.needsCourses || coursesOn)) })).filter((g) => g.items.length > 0);
 }
 
 export const isActivePath = (pathname: string, item: NavItem): boolean => {

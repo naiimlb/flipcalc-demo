@@ -6,7 +6,7 @@ import { getSupabase } from "./supabase";
 
 export type InvitationCheck = { ok: true; resto: string; sigle: string; role: "caissier" | "responsable" } | { ok: false };
 export type Invitation = { id: string; code: string; role: "caissier" | "responsable"; createdAt: string; expiresAt: string; maxUses: number; uses: number; revoked: boolean; createdBy: string | null };
-export type Member = { userId: string; prenom: string; email: string; role: "caissier" | "responsable"; actif: boolean; moi: boolean };
+export type Member = { userId: string; prenom: string; email: string; role: "caissier" | "responsable"; actif: boolean; moi: boolean; coursesAcces: boolean };
 export type MyResto = { id: string; nom: string; sigle: string; role: "caissier" | "responsable"; courant: boolean };
 
 export { isCodeShape, normalizeCode, prettyCode } from "./invite-code";
@@ -47,7 +47,10 @@ export async function listInvitations(): Promise<Invitation[]> {
 }
 export async function listMembers(): Promise<Member[]> {
   type R = { user_id: string; prenom: string; email: string; role: string; actif: boolean; moi: boolean };
-  return ((await rpc<R[]>("members_list")) ?? []).map((r) => ({ userId: r.user_id, prenom: r.prenom, email: r.email, role: r.role === "responsable" ? "responsable" : "caissier", actif: r.actif, moi: r.moi }));
+  const rows = (await rpc<R[]>("members_list")) ?? [];
+  // L'accès Courses vient d'une fonction à part ; si elle échoue (ancienne base), personne n'est marqué « avec accès ».
+  const acces = new Set(((await rpc<{ user_id: string; courses_acces: boolean }[]>("courses_acces_liste").catch(() => [])) ?? []).filter((a) => a.courses_acces).map((a) => a.user_id));
+  return rows.map((r) => ({ userId: r.user_id, prenom: r.prenom, email: r.email, role: r.role === "responsable" ? "responsable" : "caissier", actif: r.actif, moi: r.moi, coursesAcces: acces.has(r.user_id) }));
 }
 export async function myRestaurants(): Promise<MyResto[]> {
   type R = { id: string; nom: string; sigle: string; role: string; courant: boolean };

@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui";
 import { isActivePath, navGroups } from "@/components/nav";
 import { useBrand } from "@/lib/brand-store";
 import { toggleSidebar } from "@/lib/sidebar";
+import { useCoursesInfo } from "@/lib/courses-data";
 import { useStockInfo } from "@/lib/stock-data";
 import { useAppState } from "@/lib/store";
 
@@ -20,8 +21,9 @@ export function Sidebar() {
   const app = useAppState();
   const brand = useBrand();
   const stock = useStockInfo(app?.profile.restoId);
+  const courses = useCoursesInfo(app?.profile.restoId);
   if (!app) return null;
-  const groups = navGroups(app.profile.role, stock?.actif === true);
+  const groups = navGroups(app.profile.role, stock?.actif === true, courses?.actif === true);
   return (
     <aside aria-label="Menu principal" className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] flex-col border-r border-hairline bg-surface md:flex">
       <div className="flex h-14 items-center gap-3 border-b border-hairline px-3.5">

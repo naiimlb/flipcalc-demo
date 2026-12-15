@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type LucideIcon } from "@/components/ui";
 import { navGroups } from "@/components/nav";
+import { useCoursesInfo } from "@/lib/courses-data";
 import { useStockInfo } from "@/lib/stock-data";
 import { useAppState } from "@/lib/store";
 import { setThemePref } from "@/lib/use-theme";
@@ -19,6 +20,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const app = useAppState();
   const stock = useStockInfo(app?.profile.restoId);
+  const courses = useCoursesInfo(app?.profile.restoId);
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -35,10 +37,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       { id: "a-light", group: "Actions", label: "Thème clair", icon: Sun, run: () => setThemePref("light") },
       { id: "a-sys", group: "Actions", label: "Thème de l'appareil", icon: Monitor, run: () => setThemePref("system") },
     );
-    for (const g of navGroups(app.profile.role, stock?.actif === true)) for (const it of g.items) out.push({ id: `p-${it.href}`, group: "Pages", label: it.label, hint: g.title, icon: it.icon, run: go(it.href) });
+    for (const g of navGroups(app.profile.role, stock?.actif === true, courses?.actif === true)) for (const it of g.items) out.push({ id: `p-${it.href}`, group: "Pages", label: it.label, hint: g.title, icon: it.icon, run: go(it.href) });
     if (manager) for (const t of app.tasks) out.push({ id: `t-${t.id}`, group: "Tâches", label: t.title, hint: t.category, icon: ListChecks, run: go(`/taches/${t.id}`) });
     return out;
-  }, [app, stock?.actif, router]);
+  }, [app, stock?.actif, courses?.actif, router]);
 
   const results = useMemo(() => {
     const n = norm(q.trim());

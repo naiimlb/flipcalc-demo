@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { navGroups } from "@/components/nav";
 import { Sheet } from "@/components/Sheet";
+import { useCoursesInfo } from "@/lib/courses-data";
 import { useStockInfo } from "@/lib/stock-data";
 import { useAppState } from "@/lib/store";
 
@@ -20,12 +21,13 @@ export function useGlobalShortcuts(enabled: boolean, openSearch: () => void, ope
   const router = useRouter();
   const app = useAppState();
   const stock = useStockInfo(app?.profile.restoId);
+  const courses = useCoursesInfo(app?.profile.restoId);
   const role = app?.profile.role;
   const pendingG = useRef<number>(0);
   useEffect(() => {
     if (!enabled || !role) return;
     const keys = new Map<string, string>();
-    for (const g of navGroups(role, stock?.actif === true)) for (const it of g.items) if (it.key) keys.set(it.key, it.href);
+    for (const g of navGroups(role, stock?.actif === true, courses?.actif === true)) for (const it of g.items) if (it.key) keys.set(it.key, it.href);
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -46,15 +48,16 @@ export function useGlobalShortcuts(enabled: boolean, openSearch: () => void, ope
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, role, stock?.actif, router, openSearch, openHelp]);
+  }, [enabled, role, stock?.actif, courses?.actif, router, openSearch, openHelp]);
 }
 
 /** Fenêtre « Raccourcis clavier ». */
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
   const app = useAppState();
   const stock = useStockInfo(app?.profile.restoId);
+  const courses = useCoursesInfo(app?.profile.restoId);
   const role = app?.profile.role ?? "caissier";
-  const pages = navGroups(role, stock?.actif === true).flatMap((g) => g.items).filter((i) => i.key);
+  const pages = navGroups(role, stock?.actif === true, courses?.actif === true).flatMap((g) => g.items).filter((i) => i.key);
   const row = (keys: string[], label: string) => (
     <li key={label} className="flex items-center justify-between gap-3 py-1.5">
       <span className="text-body text-fg">{label}</span>

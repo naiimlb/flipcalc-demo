@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Confirm } from "@/components/stock/Confirm";
 import { Switch } from "@/components/Switch";
 import { Alert, Badge, Button, Card, CardHeader, Chip, PageHeader, SectionTitle } from "@/components/ui";
+import { setCoursesAcces, useCoursesInfo } from "@/lib/courses-data";
 import { useAppState, useNowMs } from "@/lib/store";
 import {
   createInvitation,
@@ -44,6 +45,7 @@ function TeamAccess() {
   const [error, setError] = useState("");
   const [askRemove, setAskRemove] = useState<Member | null>(null);
   const restoId = app?.profile.restoId ?? null;
+  const courses = useCoursesInfo(restoId);
 
   const reload = useCallback(() => {
     void listMembers().then(setMembers, () => setError("Impossible de charger l'équipe. Vérifie ta connexion."));
@@ -192,6 +194,16 @@ function TeamAccess() {
                     {!m.actif && <Badge tone="warn">Retiré</Badge>}
                   </p>
                   <p className="break-all text-small text-muted">{m.email}</p>
+                  {courses?.actif && m.actif && m.role === "caissier" && (
+                    <div className="mt-2 flex min-h-control items-center justify-between gap-3">
+                      <span className="text-small text-fg">Accès à Courses</span>
+                      <Switch
+                        checked={m.coursesAcces}
+                        label={`Accès à Courses pour ${m.prenom}`}
+                        onChange={(on) => void act(() => setCoursesAcces(m.userId, on), on ? `Courses ouvert à ${m.prenom}` : `Courses retiré à ${m.prenom}`)}
+                      />
+                    </div>
+                  )}
                   {!m.moi && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {m.actif && (

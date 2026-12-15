@@ -27,6 +27,7 @@ export type Fiche = {
   stockActif: boolean;
   zonesStock: string[];
   produitsParZone: Record<string, number>;
+  coursesActif: boolean;
 };
 export type RestoRow = { id: string; slug: string; nom: string; sigle: string; brand: Brand; actif: boolean; parDefaut: boolean; nbMembres: number; nbResponsables: number; createdAt: string };
 
@@ -47,14 +48,14 @@ type FicheRow = {
   id: string; slug: string; nom: string; sigle: string; logo_url: string | null; couleurs: unknown; fuseau: string;
   ouverture_min: number; fin_service_min: number; prep_min: number; releve_min: number; categories: string[]; inscription_libre: boolean; actif: boolean; par_defaut: boolean;
   rules: unknown; nb_membres: number; nb_responsables: number; taches_par_categorie: Record<string, number> | null;
-  stock_actif?: boolean; zones_stock?: string[]; produits_par_zone?: Record<string, number> | null;
+  stock_actif?: boolean; zones_stock?: string[]; produits_par_zone?: Record<string, number> | null; courses_actif?: boolean;
 };
 const toFiche = (r: FicheRow): Fiche => ({
   id: r.id, slug: r.slug, nom: r.nom, sigle: r.sigle, logoUrl: r.logo_url, couleurs: r.couleurs, brand: parseBrand(r),
   fuseau: r.fuseau, hours: { open: r.ouverture_min, end: r.fin_service_min, prep: r.prep_min, handover: r.releve_min },
   categories: (r.categories ?? []).filter((c) => c !== "Autre"), inscriptionLibre: r.inscription_libre, actif: r.actif, parDefaut: r.par_defaut,
   rules: parseRules(r.rules), nbMembres: Number(r.nb_membres), nbResponsables: Number(r.nb_responsables), tachesParCategorie: r.taches_par_categorie ?? {},
-  stockActif: r.stock_actif === true, zonesStock: r.zones_stock ?? [], produitsParZone: r.produits_par_zone ?? {},
+  stockActif: r.stock_actif === true, zonesStock: r.zones_stock ?? [], produitsParZone: r.produits_par_zone ?? {}, coursesActif: r.courses_actif === true,
 });
 
 export const isPlatformAdmin = () => rpc<boolean>("is_platform_admin").then((v) => v === true, () => false);

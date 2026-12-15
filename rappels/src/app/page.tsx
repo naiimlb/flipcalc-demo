@@ -1,5 +1,6 @@
 "use client";
 
+import { CoursesEntry } from "@/components/courses/CoursesEntry";
 import { StockEntry } from "@/components/stock/StockEntry";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -174,6 +175,7 @@ function MyTasks() {
     return (
       <>
         <StockEntry />
+        <CoursesEntry />
         <Card as="section" aria-label="Service terminé">
           <p className="text-small text-muted">Journée du {formatServiceDate(closedDay)} · {TEAM_LABEL[closedTeam]}</p>
           <h2 className="mt-1 flex items-center gap-2 text-title font-semibold text-fg"><CheckCircle2 aria-hidden size={22} strokeWidth={1.5} className="text-ok" />Service terminé</h2>
@@ -214,6 +216,7 @@ function MyTasks() {
   return (
     <>
       <StockEntry />
+      <CoursesEntry />
       {planningEmpty && (
         <div className="mb-4">
           <Alert tone="warn" title="Remplis ton planning pour recevoir tes tâches" action={<Link href="/planning" className="inline-flex min-h-11 shrink-0 items-center text-small font-medium text-accent-ink hover:underline">Ouvrir</Link>}>
