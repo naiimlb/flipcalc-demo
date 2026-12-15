@@ -7,13 +7,15 @@ import { Skeleton } from "@/components/Skeleton";
 import { Confirm } from "@/components/stock/Confirm";
 import { ErrorLine, Lab, Stepper } from "@/components/stock/bits";
 import { Alert, BackLink, Badge, Button, ButtonLink, Card, CardHeader, CheckRow, Chip, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
+import { MicButton } from "@/components/courses/Dictee";
+import { Photo, PhotoField } from "@/components/courses/PhotoField";
 import { useMagasins } from "@/components/courses/Magasins";
 import {
-  NOM_MAX, RAYONS_PAR_DEFAUT, UNITES, cleanNom, fmtQte, grouperParRayon, normNom, suggestions, validateLigne,
+  NOM_MAX, RAYONS_PAR_DEFAUT, UNITES, cleanNom, fmtQte, grouperParRayon, normNom, parseDictee, suggestions, validateLigne,
   type Article, type Ligne, type Magasin,
 } from "@/lib/courses";
 import {
-  ajouterLigne, ajouterPropositions, definirFavori, deplacerLigne, listArticles, listLignes, listPropositions, modifierLigne, supprimerLigne,
+  ajouterLigne, ajouterPropositions, definirFavori, definirPhoto, deplacerLigne, listArticles, listLignes, listPropositions, modifierLigne, supprimerLigne,
   type Proposition,
 } from "@/lib/courses-data";
 import { showToast } from "@/lib/toast";
@@ -34,6 +36,7 @@ function EditSheet({ ligne, magasin, autres, favori, onDone, onClose }: { ligne:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askDelete, setAskDelete] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(ligne.photoPath);
   const rayons = rayonsDe(magasin);
   const problem = validateLigne(nom, qte);
 
@@ -83,6 +86,11 @@ function EditSheet({ ligne, magasin, autres, favori, onDone, onClose }: { ligne:
         <Field label="Note (marque, taille…)">
           {(id) => <Input id={id} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Facultatif" />}
         </Field>
+        <div>
+          <Lab>Photo du produit</Lab>
+          <PhotoField path={photo} dossier="photos" labelAjouter="Prendre une photo"
+            onSaved={async (p) => { await definirPhoto(ligne.id, p); setPhoto(p); onDone(); }} />
+        </div>
         <CheckRow checked={fav} onChange={setFav}>Produit favori</CheckRow>
         {autres.length > 0 && (
           <div>
@@ -189,11 +197,21 @@ export function ListeMagasin({ id }: { id: string }) {
           <Card as="section" aria-label="Ajouter un produit">
             <CardHeader title="Ajouter un produit" />
             <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
-              <Field label="Produit">
-                {(fid, d) => (
-                  <Input id={fid} ref={nomRef} aria-describedby={d} value={nom} maxLength={NOM_MAX} autoComplete="off" placeholder="Ex. Tomates" onChange={(e) => setNom(e.target.value)} />
-                )}
-              </Field>
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Field label="Produit">
+                    {(fid, d) => (
+                      <Input id={fid} ref={nomRef} aria-describedby={d} value={nom} maxLength={NOM_MAX} autoComplete="off" placeholder="Ex. Tomates" onChange={(e) => setNom(e.target.value)} />
+                    )}
+                  </Field>
+                </div>
+                <MicButton label="Dicter un produit" onText={(t) => {
+                  const d = parseDictee(t);
+                  setNom(d.nom);
+                  if (d.qte) setQte(d.qte);
+                  if (d.unite) setUnite(d.unite);
+                }} />
+              </div>
               {sugg.length > 0 && (
                 <ul aria-label="Suggestions" className="flex flex-wrap gap-2">
                   {sugg.map((a) => (
@@ -273,6 +291,7 @@ export function ListeMagasin({ id }: { id: string }) {
                             {l.note && <span className="block break-words text-small text-muted">{l.note}</span>}
                             {l.reporte && <span className="mt-0.5 inline-block"><Badge tone="warn">Reporté</Badge></span>}
                           </span>
+                          {l.photoPath && <Photo path={l.photoPath} alt="" className="size-10 shrink-0" />}
                           <span className="shrink-0 text-body text-muted tnum">{fmtQte(l.qte)} {l.unite}</span>
                         </button>
                       </li>

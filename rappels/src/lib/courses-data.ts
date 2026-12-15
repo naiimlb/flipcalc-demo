@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { triMagasins, type Article, type Decision, type JournalLigne, type Ligne, type Magasin, type Motif, type RapportAchete, type RapportManquant, type Sortie, type Source, type Statut } from "./courses";
+import { triMagasins, type Article, type SortiePrive, type Decision, type JournalLigne, type Ligne, type Magasin, type Motif, type RapportAchete, type RapportManquant, type Sortie, type Source, type Statut } from "./courses";
 import type { CAction } from "./courses-offline";
 import { getSupabase } from "./supabase";
 
@@ -12,9 +12,9 @@ export type CoursesInfo = { actif: boolean; responsable: boolean };
 
 function fail(e: { message?: string; code?: string }): never {
   const m = e.message ?? "";
-  if (e.code === "42501") throw new Error(/fournisseur/.test(m) ? "Ce fournisseur n'est pas dans ton resto." : /magasin introuvable/.test(m) ? "Ce magasin n'existe plus." : /produit introuvable|décision/.test(m) ? "Ce produit n'est plus dans la liste." : "Courses n'est pas ouvert à ton compte.");
+  if (e.code === "42501") throw new Error(/sortie introuvable/.test(m) ? "Seul celui qui a fait ces courses (ou le responsable) peut ajouter le ticket." : /stock indisponible/.test(m) ? "Le module Stock n'est pas activé." : /fournisseur/.test(m) ? "Ce fournisseur n'est pas dans ton resto." : /magasin introuvable/.test(m) ? "Ce magasin n'existe plus." : /produit introuvable|décision/.test(m) ? "Ce produit n'est plus dans la liste." : "Courses n'est pas ouvert à ton compte.");
   if (e.code === "23505") throw new Error("Ce magasin existe déjà.");
-  if (e.code === "22023") throw new Error(/rayon en double/.test(m) ? "Deux rayons ont le même nom." : /rayon trop long/.test(m) ? "Un rayon fait 30 caractères au plus." : /entre 1 et 20 rayons/.test(m) ? "Entre 1 et 20 rayons." : /rien à terminer/.test(m) ? "Rien à terminer : la liste est vide." : /20 magasins/.test(m) ? "20 magasins au plus." : /500 produits/.test(m) ? "500 produits au plus dans les listes." : /quantité/.test(m) ? "Quantité invalide." : /nom entre 1 et 80/.test(m) ? "Le nom doit faire entre 1 et 80 caractères." : /nom/.test(m) ? "Le nom doit faire entre 1 et 40 caractères." : /trop long|1000 articles/.test(m) ? "Texte trop long." : "Pas sur ton propre compte.");
+  if (e.code === "22023") throw new Error(/déjà traité/.test(m) ? "Déjà traité." : /chemin invalide/.test(m) ? "Photo refusée. Réessaie." : /rayon en double/.test(m) ? "Deux rayons ont le même nom." : /rayon trop long/.test(m) ? "Un rayon fait 30 caractères au plus." : /entre 1 et 20 rayons/.test(m) ? "Entre 1 et 20 rayons." : /rien à terminer/.test(m) ? "Rien à terminer : la liste est vide." : /20 magasins/.test(m) ? "20 magasins au plus." : /500 produits/.test(m) ? "500 produits au plus dans les listes." : /quantité/.test(m) ? "Quantité invalide." : /nom entre 1 et 80/.test(m) ? "Le nom doit faire entre 1 et 80 caractères." : /nom/.test(m) ? "Le nom doit faire entre 1 et 40 caractères." : /trop long|1000 articles/.test(m) ? "Texte trop long." : "Pas sur ton propre compte.");
   if (!e.code && /failed to fetch|load failed|network/i.test(e.message ?? "")) throw new Error("Pas de réseau : réessaie dans un instant.");
   throw new Error("Impossible pour le moment. Réessaie.");
 }
@@ -62,14 +62,14 @@ export const setCoursesAcces = (userId: string, on: boolean) => rpc<void>("cours
 // ------------------------------------------------------------------------------------------------ listes ---
 type LRow = {
   id: string; magasin_id: string; nom: string; qte: number | string; unite: string; rayon: string; note: string | null; statut: Statut;
-  qte_achetee: number | string | null; prix_constate: number | string | null; remplace_par: string | null; reporte: boolean; motif: Motif | null; source: Source; created_at: string;
+  qte_achetee: number | string | null; prix_constate: number | string | null; remplace_par: string | null; reporte: boolean; motif: Motif | null; source: Source; created_at: string; photo_path: string | null;
 };
 const num = (v: number | string | null) => (v === null ? null : Number(v));
 export const toLigne = (r: LRow): Ligne => ({
   id: r.id, magasinId: r.magasin_id, nom: r.nom, qte: Number(r.qte), unite: r.unite, rayon: r.rayon, note: r.note, statut: r.statut,
-  qteAchetee: num(r.qte_achetee), prixConstate: num(r.prix_constate), remplacePar: r.remplace_par, reporte: r.reporte, motif: r.motif, source: r.source, createdAt: r.created_at,
+  qteAchetee: num(r.qte_achetee), prixConstate: num(r.prix_constate), remplacePar: r.remplace_par, reporte: r.reporte, motif: r.motif, source: r.source, createdAt: r.created_at, photoPath: r.photo_path ?? null,
 });
-const LIGNE_COLS = "id,magasin_id,nom,qte,unite,rayon,note,statut,qte_achetee,prix_constate,remplace_par,reporte,motif,source,created_at";
+const LIGNE_COLS = "id,magasin_id,nom,qte,unite,rayon,note,statut,qte_achetee,prix_constate,remplace_par,reporte,motif,source,created_at,photo_path";
 
 /** Tous les produits encore dans les listes de mon resto (liste active). */
 export async function listLignes(magasinId?: string): Promise<Ligne[]> {
@@ -110,18 +110,18 @@ export async function appliquerActions(actions: CAction[]): Promise<string[]> {
 
 // ------------------------------------------------------------------------------------------- compte rendu ---
 type SRow = {
-  id: string; magasin_id: string | null; magasin_nom: string; par_prenom: string | null; terminee_le: string;
+  id: string; magasin_id: string | null; magasin_nom: string; par: string | null; par_prenom: string | null; terminee_le: string;
   rapport: { achetes?: RapportAchete[]; manquants?: RapportManquant[] } | null; decisions: Record<string, Decision> | null; a_traiter: number;
 };
 const toSortie = (r: SRow): Sortie => ({
-  id: r.id, magasinId: r.magasin_id, magasinNom: r.magasin_nom, parPrenom: r.par_prenom, termineeLe: r.terminee_le,
+  id: r.id, magasinId: r.magasin_id, magasinNom: r.magasin_nom, parId: r.par, parPrenom: r.par_prenom, termineeLe: r.terminee_le,
   achetes: r.rapport?.achetes ?? [], manquants: r.rapport?.manquants ?? [], decisions: r.decisions ?? {}, aTraiter: r.a_traiter,
 });
-const SORTIE_COLS = "id,magasin_id,magasin_nom,par_prenom,terminee_le,rapport,decisions,a_traiter";
+const SORTIE_COLS = "id,magasin_id,magasin_nom,par,par_prenom,terminee_le,rapport,decisions,a_traiter";
 
-/** Les derniers comptes rendus de mon resto (30 au plus), le plus récent d'abord. */
-export async function listSorties(): Promise<Sortie[]> {
-  const { data, error } = await getSupabase().from("courses_sorties").select(SORTIE_COLS).order("terminee_le", { ascending: false }).limit(30);
+/** Les derniers comptes rendus de mon resto (30 par défaut), le plus récent d'abord. */
+export async function listSorties(limit = 30): Promise<Sortie[]> {
+  const { data, error } = await getSupabase().from("courses_sorties").select(SORTIE_COLS).order("terminee_le", { ascending: false }).limit(limit);
   if (error) fail(error);
   return ((data ?? []) as unknown as SRow[]).map(toSortie);
 }
@@ -140,3 +140,24 @@ export const decider = (ligneId: string, decision: "racheter" | "reporter" | "su
 export const definirRayons = (id: string, rayons: string[]) => rpc<void>("courses_magasin_rayons", { p_id: id, p_rayons: rayons });
 /** Le journal des courses (responsable), le plus récent d'abord. */
 export const listJournal = (limit = 100) => rpc<JournalLigne[]>("courses_journal_lire", { p_limit: limit }).then((r) => r ?? []);
+
+// ------------------------------------------------------------------------------- photos, prix, stock (phase 2) ---
+/** Photo d'un produit (null = la retirer). Le fichier est déjà envoyé dans le dossier du resto. */
+export const definirPhoto = (ligneId: string, path: string | null) => rpc<void>("courses_ligne_photo", { p_id: ligneId, p_path: path });
+/** Ticket de caisse d'une sortie (null = le retirer). */
+export const definirTicket = (sortieId: string, path: string | null) => rpc<void>("courses_sortie_ticket", { p_sortie: sortieId, p_path: path });
+
+type PRow = { sortie_id: string; total: number | string | null; ticket_path: string | null; stock_decision: "applique" | "ignore" | null };
+const toPrive = (r: PRow): SortiePrive => ({ sortieId: r.sortie_id, total: num(r.total), ticketPath: r.ticket_path, stockDecision: r.stock_decision });
+/** Total payé, ticket et décision stock de chaque sortie : le responsable seulement (la base renvoie vide aux autres). */
+export async function listPrives(limit = 300): Promise<Record<string, SortiePrive>> {
+  const { data, error } = await getSupabase().from("courses_sorties_prive").select("sortie_id,total,ticket_path,stock_decision").limit(limit);
+  if (error) fail(error);
+  return Object.fromEntries(((data ?? []) as PRow[]).map((r) => [r.sortie_id, toPrive(r)]));
+}
+
+export type StockItem = { produit: string; nom: string; produit_nom: string; ajout: number; unite: string; stock_unite: string; stock: number; meme_unite: boolean };
+export type StockProposition = { stock: boolean; decision: "applique" | "ignore" | null; items: StockItem[] };
+export const stockPropositions = (sortieId: string) =>
+  rpc<StockProposition>("courses_stock_propositions", { p_sortie: sortieId }).then((r) => ({ stock: r?.stock === true, decision: r?.decision ?? null, items: (r?.items ?? []).map((i) => ({ ...i, ajout: Number(i.ajout), stock: Number(i.stock) })) }));
+export const stockAppliquer = (sortieId: string, appliquer: boolean) => rpc<number>("courses_stock_appliquer", { p_sortie: sortieId, p_appliquer: appliquer });

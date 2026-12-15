@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CloudOff, MoreHorizontal, Plus, ShoppingBasket, Sun, Undo2 } from "lucide-react";
+import { Camera, Check, CloudOff, Euro, MoreHorizontal, Plus, ShoppingBasket, Sun, Undo2 } from "lucide-react";
 import { Sheet, SheetFooter } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { ErrorLine, Lab, Stepper } from "@/components/stock/bits";
 import { Alert, BackLink, Badge, Button, Card, EmptyState, Input, Progress } from "@/components/ui";
+import { MicButton } from "@/components/courses/Dictee";
+import { Photo } from "@/components/courses/PhotoField";
 import { useMagasins } from "@/components/courses/Magasins";
-import { NOM_MAX, RAYONS_PAR_DEFAUT, cleanNom, fmtQte, grouperParRayon, parseNombre, progression, validateLigne, type Ligne, type Magasin } from "@/lib/courses";
+import { NOM_MAX, RAYONS_PAR_DEFAUT, cleanNom, fmtQte, grouperParRayon, parseDictee, parseNombre, progression, validateLigne, type Ligne, type Magasin } from "@/lib/courses";
 import { appliquerActions, listLignes } from "@/lib/courses-data";
 import {
   ajouterFile, appliquerFile, chargerCopie, chargerFile, cleCopie, cleFile, envoyerFile, newId, retirerFile, sauverCopie, type CAction, type KV,
@@ -131,6 +133,7 @@ function ChoixSheet({ ligne, onAct, onClose }: { ligne: Ligne; onAct: (a: CActio
     <Sheet label={`Choix pour ${ligne.nom}`} onClose={onClose} closeRef={closeRef}>
       <h2 className="break-words text-title font-semibold text-fg">{ligne.nom}</h2>
       <p className="text-body text-muted">À acheter : {fmtQte(ligne.qte)} {ligne.unite}</p>
+      {ligne.photoPath && <Photo path={ligne.photoPath} alt={`Photo : ${ligne.nom}`} className="mt-3 max-h-48 w-full" />}
       <div className="mt-4 space-y-2">
         {mode === null && (
           <>
@@ -170,6 +173,28 @@ function ChoixSheet({ ligne, onAct, onClose }: { ligne: Ligne; onAct: (a: CActio
   );
 }
 
+/** Feuille « Prix payé » : le prix est envoyé au responsable seulement (jamais relu par les employés). */
+function PrixSheet({ ligne, onAct, onClose }: { ligne: Ligne; onAct: (a: CAction) => void; onClose: () => void }) {
+  const closeRef = useRef<(() => void) | null>(null);
+  const [prix, setPrix] = useState("");
+  const valide = prix.trim() !== "" && parseNombre(prix) !== null;
+  return (
+    <Sheet label={`Prix payé pour ${ligne.nom}`} onClose={onClose} closeRef={closeRef}>
+      <h2 className="break-words text-title font-semibold text-fg">Prix payé</h2>
+      <p className="break-words text-body text-muted">{ligne.nom} · {fmtQte(ligne.qte)} {ligne.unite}</p>
+      <div className="mt-4">
+        <Lab htmlFor="px-prix">Total payé pour ce produit (€)</Lab>
+        <Input id="px-prix" inputMode="decimal" placeholder="Ex. 12,50" value={prix} onChange={(e) => setPrix(e.target.value)} />
+        <p className="mt-1 text-caption text-subtle">Seul le responsable voit les prix.</p>
+      </div>
+      <SheetFooter>
+        <Button variant="primary" full className="!min-h-14" disabled={!valide} onClick={() => { onAct({ id: newId(), at: at(), t: "prix", ligne: ligne.id, prix: parseNombre(prix) }); closeRef.current?.(); }}>Enregistrer le prix</Button>
+        <Button variant="ghost" full onClick={() => closeRef.current?.()}>Annuler</Button>
+      </SheetFooter>
+    </Sheet>
+  );
+}
+
 const STATUT_LABEL: Record<string, string> = { partiel: "En partie", introuvable: "Introuvable", rupture: "En rupture", trop_cher: "Trop cher" };
 
 /** Mode magasin : grand, simple, à une main. Les achats s'enregistrent même sans réseau. */
@@ -179,7 +204,10 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
   const wake = useWakeLock();
   const [choix, setChoix] = useState<Ligne | null>(null);
   const [oubli, setOubli] = useState("");
+  const [oubliQte, setOubliQte] = useState<{ qte: number; unite: string } | null>(null); // lu par la dictée (« deux kilos de… »)
   const [oubliErr, setOubliErr] = useState("");
+  const [prixDe, setPrixDe] = useState<Ligne | null>(null);
+  const [prixNotes, setPrixNotes] = useState<string[]>([]);
 
   const mag = magasins?.find((m) => m.id === id && !m.archive) ?? null;
   const header = <div className="mb-2"><BackLink href={`/courses/${id}`} label="Retour à la liste" /></div>;
@@ -198,11 +226,12 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
   const act = (a: CAction) => enqueue(a);
   const annuler = (l: Ligne) => act({ id: newId(), at: at(), t: "annule", ligne: l.id });
   const addOubli = () => {
-    const p = validateLigne(oubli, 1);
+    const p = validateLigne(oubli, oubliQte?.qte ?? 1);
     if (p) { setOubliErr(p); return; }
     setOubliErr("");
-    act({ id: newId(), at: at(), t: "ajout", ligne: newId(), magasin: id, nom: cleanNom(oubli), qte: 1, unite: "pièce", rayon: "Autre" });
+    act({ id: newId(), at: at(), t: "ajout", ligne: newId(), magasin: id, nom: cleanNom(oubli), qte: oubliQte?.qte ?? 1, unite: oubliQte?.unite ?? "pièce", rayon: "Autre" });
     setOubli("");
+    setOubliQte(null);
   };
 
   return (
@@ -228,9 +257,16 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
       <Card as="section" aria-label="Ajouter un oubli" className="mb-4">
         <form onSubmit={(e) => { e.preventDefault(); addOubli(); }} className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <Input aria-label="Produit oublié" value={oubli} maxLength={NOM_MAX} autoComplete="off" placeholder="Ajouter un oubli" onChange={(e) => { setOubli(e.target.value); setOubliErr(""); }} />
+            <Input aria-label="Produit oublié" value={oubli} maxLength={NOM_MAX} autoComplete="off" placeholder="Ajouter un oubli" onChange={(e) => { setOubli(e.target.value); setOubliQte(null); setOubliErr(""); }} />
+            {oubliQte && <p className="mt-1 text-small text-muted tnum">Quantité : {fmtQte(oubliQte.qte)} {oubliQte.unite}</p>}
             <ErrorLine text={oubliErr} />
           </div>
+          <MicButton label="Dicter un oubli" onText={(t) => {
+            const d = parseDictee(t);
+            setOubli(d.nom);
+            setOubliQte(d.qte ? { qte: d.qte, unite: d.unite ?? "pièce" } : null);
+            setOubliErr("");
+          }} />
           <Button type="submit" variant="secondary" icon={Plus}>Ajouter</Button>
         </form>
       </Card>
@@ -246,7 +282,7 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
                 <li key={l.id} className="flex items-center gap-2 px-3 py-2">
                   <button type="button" onClick={() => setChoix(l)} aria-label={`Autres choix pour ${l.nom}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left">
                     <span className="min-w-0 flex-1">
-                      <span className="block break-words text-heading font-medium text-fg">{l.nom}</span>
+                      <span className="block break-words text-heading font-medium text-fg">{l.nom}{l.photoPath && <Camera aria-label="Photo disponible" size={16} className="ml-2 inline text-subtle" />}</span>
                       <span className="block text-body text-muted tnum">{fmtQte(l.qte)} {l.unite}{l.note ? ` · ${l.note}` : ""}</span>
                       {l.reporte && <span className="mt-0.5 inline-block"><Badge tone="warn">Reporté</Badge></span>}
                     </span>
@@ -290,6 +326,7 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
                     <span className="block break-words text-body text-muted line-through">{l.nom}</span>
                     {l.remplacePar && <span className="block break-words text-small text-subtle">Pris : {l.remplacePar}</span>}
                   </span>
+                  <Button variant={prixNotes.includes(l.id) ? "ghost" : "secondary"} icon={Euro} aria-label={`Prix payé : ${l.nom}`} onClick={() => setPrixDe(l)}>{prixNotes.includes(l.id) ? "Prix noté" : "Prix"}</Button>
                   <Button variant="ghost" icon={Undo2} aria-label={`Annuler : ${l.nom}`} onClick={() => annuler(l)}>Annuler</Button>
                 </li>
               ))}
@@ -300,6 +337,7 @@ export function MagasinMode({ id, terminer }: { id: string; terminer?: (m: Magas
 
       {mag && terminer?.(mag, lignes, enAttente, sync)}
       {choix && <ChoixSheet ligne={choix} onAct={act} onClose={() => setChoix(null)} />}
+      {prixDe && <PrixSheet ligne={prixDe} onAct={(a) => { act(a); setPrixNotes((n) => [...n, prixDe.id]); }} onClose={() => setPrixDe(null)} />}
     </>
   );
 }

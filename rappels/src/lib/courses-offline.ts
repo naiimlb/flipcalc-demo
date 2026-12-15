@@ -7,6 +7,7 @@ export type CAction =
   | { id: string; at: string; t: "partiel"; ligne: string; qte: number }
   | { id: string; at: string; t: "trop_cher"; ligne: string; prix: number | null }
   | { id: string; at: string; t: "remplace"; ligne: string; par: string }
+  | { id: string; at: string; t: "prix"; ligne: string; prix: number | null }
   | { id: string; at: string; t: "ajout"; ligne: string; magasin: string; nom: string; qte: number; unite: string; rayon: string };
 
 export const BATCH = 50;
@@ -19,7 +20,7 @@ export function appliquerLocal(lignes: Ligne[], a: CAction): Ligne[] {
     if (lignes.some((l) => l.id === a.ligne)) return lignes;
     const l: Ligne = {
       id: a.ligne, magasinId: a.magasin, nom: a.nom, qte: a.qte, unite: a.unite, rayon: a.rayon, note: null, statut: "a_acheter",
-      qteAchetee: null, prixConstate: null, remplacePar: null, reporte: false, motif: null, source: "oubli", createdAt: a.at,
+      qteAchetee: null, prixConstate: null, remplacePar: null, reporte: false, motif: null, source: "oubli", createdAt: a.at, photoPath: null,
     };
     return [...lignes, l];
   }
@@ -34,6 +35,7 @@ export function appliquerLocal(lignes: Ligne[], a: CAction): Ligne[] {
       case "rupture": return { ...l, statut: a.t, qteAchetee: 0, motif: a.t, prixConstate: null, remplacePar: null };
       case "trop_cher": return { ...l, statut: "trop_cher", qteAchetee: 0, motif: "trop_cher", prixConstate: a.prix, remplacePar: null };
       case "remplace": return { ...l, statut: "achete", qteAchetee: l.qte, motif: null, prixConstate: null, remplacePar: a.par };
+      case "prix": return l; // le prix payé est privé : il part au serveur mais ne s'affiche pas ici
       case "annule": return { ...l, statut: "a_acheter", qteAchetee: null, motif: null, prixConstate: null, remplacePar: null };
     }
   });

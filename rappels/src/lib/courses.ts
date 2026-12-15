@@ -39,7 +39,7 @@ export type Source = "manuelle" | "stock" | "oubli" | "substitut" | "reporte";
 export type Ligne = {
   id: string; magasinId: string; nom: string; qte: number; unite: string; rayon: string; note: string | null;
   statut: Statut; qteAchetee: number | null; prixConstate: number | null; remplacePar: string | null;
-  reporte: boolean; motif: Motif | null; source: Source; createdAt: string;
+  reporte: boolean; motif: Motif | null; source: Source; createdAt: string; photoPath: string | null;
 };
 export type Article = { id: string; nom: string; unite: string; magasinId: string | null; rayon: string; favori: boolean };
 
@@ -100,11 +100,11 @@ export function parseNombre(raw: string): number | null {
 export const fmtQte = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 
 // ------------------------------------------------------------------------------------------ compte rendu ---
-export type RapportAchete = { nom: string; qte: number; unite: string; achetee: number; remplace_par: string | null };
+export type RapportAchete = { nom: string; qte: number; unite: string; achetee: number; remplace_par: string | null; ligne?: string; produit?: string | null };
 export type RapportManquant = { ligne: string; nom: string; qte: number; unite: string; motif: Motif; achetee: number | null; reste: number; prix: number | null };
 export type Decision = { d: "racheter" | "reporter" | "supprimer"; vers: string | null };
 export type Sortie = {
-  id: string; magasinId: string | null; magasinNom: string; parPrenom: string | null; termineeLe: string;
+  id: string; magasinId: string | null; magasinNom: string; parId: string | null; parPrenom: string | null; termineeLe: string;
   achetes: RapportAchete[]; manquants: RapportManquant[]; decisions: Record<string, Decision>; aTraiter: number;
 };
 
@@ -138,6 +138,8 @@ const ACTIONS: Record<string, string> = {
   favori_defini: "a changé un favori", propositions_ajoutees: "a ajouté les produits en alerte au stock",
   action_achete: "a acheté", action_partiel: "a acheté en partie", action_introuvable: "n'a pas trouvé", action_rupture: "a signalé en rupture",
   action_trop_cher: "a trouvé trop cher", action_remplace: "a remplacé", action_annule: "a annulé un achat sur", action_ajout: "a ajouté un oubli :",
+  action_prix: "a noté un prix", photo_ajoutee: "a ajouté une photo", photo_retiree: "a retiré une photo", ticket_ajoute: "a ajouté le ticket de caisse", ticket_retire: "a retiré le ticket de caisse",
+  stock_applique: "a ajouté les achats au stock", stock_ignore: "a laissé le stock tel quel",
   courses_terminees: "a terminé les courses", decision_racheter: "a décidé de racheter ailleurs", decision_reporter: "a décidé de reporter", decision_supprimer: "a décidé de supprimer",
 };
 
@@ -147,3 +149,74 @@ export function journalTexte(j: JournalLigne): string {
   const cible = [d.nom, d.magasin].find((v) => typeof v === "string" && v) as string | undefined;
   return `${j.prenom ?? "Quelqu'un"} ${ACTIONS[j.action] ?? j.action.replace(/_/g, " ")}${cible ? ` ${cible}` : ""}`;
 }
+
+// -------------------------------------------------------------------------------------------- saisie rapide ---
+const NOMBRES: Record<string, number> = {
+  zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14,
+  quinze: 15, seize: 16, vingt: 20, trente: 30, quarante: 40, cinquante: 50, demi: 0.5, demie: 0.5,
+};
+const UNITES_DITES: [RegExp, string][] = [
+  [/^(kilos?|kilogrammes?|kgs?)$/, "kg"], [/^(grammes?|gr?)$/, "g"], [/^(litres?|l)$/, "L"], [/^(centilitres?|cl)$/, "cl"],
+  [/^cartons?$/, "carton"], [/^sachets?$/, "sachet"], [/^(boites?|boîtes?)$/, "boîte"], [/^paquets?$/, "paquet"], [/^bottes?$/, "botte"],
+  [/^bouteilles?$/, "bouteille"], [/^(pieces?|pièces?|unites?|unités?)$/, "pièce"],
+];
+export type Dictee = { qte: number | null; unite: string | null; nom: string };
+
+/** « 2 kg de tomates », « deux bouteilles d'huile », « trois citrons » → quantité, unité et nom (ce qui n'est pas reconnu reste dans le nom). */
+export function parseDictee(raw: string): Dictee {
+  const texte = raw.replace(/\s+/g, " ").trim();
+  const m = /^(\d+(?:[.,]\d+)?|[a-zéèêûîô]+)(?:\s*)(.*)$/i.exec(texte);
+  let qte: number | null = null;
+  let reste = texte;
+  if (m) {
+    const w = m[1]!.toLowerCase();
+    const n = /^\d/.test(w) ? Number(w.replace(",", ".")) : NOMBRES[w];
+    if (n !== undefined && n > 0 && n <= 100000) { qte = n; reste = m[2]!.trim(); }
+  }
+  let unite: string | null = null;
+  if (qte !== null) {
+    const u = /^([a-zéèêûîôç]+)\b\s*(.*)$/i.exec(reste);
+    const hit = u ? UNITES_DITES.find(([re]) => re.test(u[1]!.toLowerCase())) : undefined;
+    if (hit && u) { unite = hit[1]; reste = u[2]!.trim(); }
+    reste = reste.replace(/^(de |du |des |d['’])\s*/i, "").trim();
+  }
+  const nom = cleanNom(reste || texte);
+  return { qte, unite, nom: nom ? nom[0]!.toUpperCase() + nom.slice(1) : nom };
+}
+
+// ------------------------------------------------------------------------------------------------ dépenses ---
+export type SortiePrive = { sortieId: string; total: number | null; ticketPath: string | null; stockDecision: "applique" | "ignore" | null };
+export type Depense = { termineeLe: string; magasinNom: string; total: number };
+
+/** Le mois civil (« 2026-12 ») d'une date, à l'heure de Paris. */
+export const moisDe = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }).slice(0, 7);
+
+/** Total par mois sur les `nb` derniers mois (du plus ancien au plus récent), mois sans achat compris. */
+export function depensesParMois(items: Depense[], now: Date, nb = 6): { mois: string; total: number; nb: number }[] {
+  const [y, mo] = moisDe(now.toISOString()).split("-").map(Number) as [number, number];
+  const out: { mois: string; total: number; nb: number }[] = [];
+  for (let i = nb - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, mo - 1 - i, 1));
+    out.push({ mois: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`, total: 0, nb: 0 });
+  }
+  for (const it of items) {
+    const row = out.find((r) => r.mois === moisDe(it.termineeLe));
+    if (row) { row.total = Math.round((row.total + it.total) * 100) / 100; row.nb += 1; }
+  }
+  return out;
+}
+/** Total par magasin pour un mois (« 2026-12 »), le plus dépensier d'abord. */
+export function depensesParMagasin(items: Depense[], mois: string): { magasin: string; total: number; nb: number }[] {
+  const by = new Map<string, { magasin: string; total: number; nb: number }>();
+  for (const it of items) {
+    if (moisDe(it.termineeLe) !== mois) continue;
+    const r = by.get(it.magasinNom) ?? { magasin: it.magasinNom, total: 0, nb: 0 };
+    r.total = Math.round((r.total + it.total) * 100) / 100;
+    r.nb += 1;
+    by.set(it.magasinNom, r);
+  }
+  return [...by.values()].sort((a, b) => b.total - a.total || a.magasin.localeCompare(b.magasin, "fr"));
+}
+export const fmtEuro = (n: number) => `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+/** « décembre 2026 » à partir de « 2026-12 ». */
+export const moisLabel = (mois: string) => new Date(`${mois}-01T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });

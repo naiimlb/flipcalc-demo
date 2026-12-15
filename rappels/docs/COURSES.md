@@ -74,11 +74,24 @@ Pas de commande en ligne ni de connexion aux fournisseurs. Chaque resto ne voit 
 - **Journal** `/courses/journal` (responsable) : qui a ajouté, acheté, modifié, décidé (`courses_journal_lire`, prénoms inclus, 100 dernières actions).
 - Migration : `2026-12-24_courses-finitions.sql`. Tests : `tests/courses-finitions.test.ts`.
 
+## Phase 2 (faite)
+
+- **Saisie rapide** : bouton micro (dictée en français, `SpeechRecognition`, détecté : absent là où le téléphone ne sait pas dicter) à côté du champ « Produit » et de « Ajouter un oubli ».
+  « deux kilos de tomates » → quantité 2, unité kg, nom Tomates (`parseDictee`, logique pure testée). Les favoris et les suggestions de la phase 1 restent.
+- **Photos** : photo d'un produit (feuille « Modifier le produit »), vue dans le mode magasin (icône appareil photo, aperçu dans « Autres choix »).
+  Bucket **privé** `courses-photos`, un dossier par resto : `{resto}/photos/…` (tout membre ayant accès à Courses) et `{resto}/tickets/…`
+  (dépôt par les membres autorisés, **lecture réservée au responsable**). Photo réduite sur le téléphone (1280 px, JPEG), 2 Mo au plus. Aperçus par adresses temporaires (1 h).
+  La base vérifie le chemin (`courses_ligne_photo`, `courses_sortie_ticket`).
+- **Prix payé** : en mode magasin, bouton « Prix » sur un produit acheté (action `prix`, rejouable hors ligne). Les prix sont dans une table **à part**
+  (`courses_prix`, aucun droit pour l'app) : un employé les saisit mais ne les relit **jamais**. À « Terminer », le total est figé dans `courses_sorties_prive`
+  (lisible par le responsable seulement) et les prix des lignes sont libérés. **Ticket de caisse** : photo ajoutée par celui qui a fait les courses ou le responsable.
+- **Stock** : sur le compte rendu, le responsable voit ce qui a été acheté et existe dans le stock (produit lié, sinon même nom ; produits remplacés exclus ;
+  **même unité seulement**) et choisit « Ajouter au stock » ou « Laisser le stock » — une seule fois par sortie (`courses_stock_propositions`, `courses_stock_appliquer`).
+- **Dépenses** `/courses/depenses` (responsable) : total par mois (6 mois), par magasin pour le mois choisi, liste des sorties avec lien vers le ticket.
+- Migration : `2026-12-25_courses-phase2.sql` (recrée `courses_appliquer` et `courses_terminer` avec la **même signature**). Tests : `tests/courses-phase2.test.ts`, `tests/courses-lib.test.ts`, `tests/courses-offline.test.ts`.
+- À savoir : les règles du stockage (bucket et politiques) ne sont pas testables dans PGlite (pas de schéma `storage`) : elles sont à vérifier sur la vraie base après application (photo ajoutée par un employé, ticket illisible pour lui).
+
 ## Ordre d'application des migrations
 
-`2026-12-19_courses` (déjà en base) → `2026-12-20_courses-magasins` → `2026-12-21_courses-listes` → `2026-12-22_courses-magasin` → `2026-12-23_courses-rapport` → `2026-12-24_courses-finitions`.
+`2026-12-19_courses` (déjà en base) → `2026-12-20_courses-magasins` → `2026-12-21_courses-listes` → `2026-12-22_courses-magasin` → `2026-12-23_courses-rapport` → `2026-12-24_courses-finitions` → `2026-12-25_courses-phase2`.
 Chacune est rejouable ; essai à blanc en transaction annulée avant application.
-
-## Phase 2 (sur demande)
-
-Dictée vocale et favoris épinglés, photos et notes, prix payé + ticket + historique, mise à jour du stock et dépenses par magasin et par mois.

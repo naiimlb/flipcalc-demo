@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, ClipboardCheck, Copy, Send } from "lucide-react";
+import { ChevronRight, ClipboardCheck, Copy, PackageCheck, Send } from "lucide-react";
 import { Sheet, SheetFooter } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Confirm } from "@/components/stock/Confirm";
 import { ErrorLine, Lab } from "@/components/stock/bits";
 import { Alert, BackLink, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Select, Stat } from "@/components/ui";
+import { PhotoField } from "@/components/courses/PhotoField";
 import { useMagasins } from "@/components/courses/Magasins";
-import { MOTIF_LABEL, buildRapport, fmtQte, type Ligne, type Magasin, type RapportManquant, type Sortie } from "@/lib/courses";
-import { decider, getSortie, listLignes, listSorties } from "@/lib/courses-data";
+import { MOTIF_LABEL, buildRapport, fmtEuro, fmtQte, type Ligne, type Magasin, type RapportManquant, type Sortie, type SortiePrive } from "@/lib/courses";
+import { decider, definirTicket, getSortie, listLignes, listPrives, listSorties, stockAppliquer, stockPropositions, type StockProposition } from "@/lib/courses-data";
+import { useAppState } from "@/lib/store";
 import { copyText, openLink } from "@/lib/open-link";
 import { serviceConfig } from "@/lib/service";
 import { whatsappLink } from "@/lib/stock";
@@ -78,6 +80,86 @@ function motifTexte(m: RapportManquant) {
   return `${fmtQte(m.reste)} ${m.unite}${m.motif === "trop_cher" && m.prix != null ? ` · vu à ${fmtQte(m.prix)} €` : ""}`;
 }
 
+/** Suivi du responsable : total payé, ticket de caisse, mise à jour du stock. L'employé qui a fait les courses peut seulement joindre le ticket. */
+function Suivi({ sortie, responsable, onChanged }: { sortie: Sortie; responsable: boolean; onChanged: () => void }) {
+  const moi = useAppState()?.profile.id ?? null;
+  const [prive, setPrive] = useState<SortiePrive | null>(null);
+  const [stock, setStock] = useState<StockProposition | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sid = sortie.id;
+  const load = useCallback(() => {
+    if (!responsable) return;
+    void listPrives().then((m) => setPrive(m[sid] ?? null), () => setPrive(null));
+    void stockPropositions(sid).then(setStock, () => setStock(null));
+  }, [responsable, sid]);
+  useEffect(() => { load(); }, [load]);
+
+  const auteur = sortie.parId !== null && sortie.parId === moi;
+  if (!responsable && !auteur) return null;
+
+  async function stockRun(appliquer: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const n = await stockAppliquer(sid, appliquer);
+      showToast(appliquer ? (n > 0 ? "Stock mis à jour" : "Rien à ajouter au stock") : "Stock laissé tel quel", "");
+      load();
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Réessaie.");
+    }
+    setBusy(false);
+  }
+  const proposables = (stock?.items ?? []).filter((i) => i.meme_unite);
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <Card as="section" aria-label="Ticket et prix">
+        <CardHeader title={responsable ? "Prix et ticket" : "Ticket de caisse"} />
+        {responsable && (
+          <div className="mb-3 grid gap-3">
+            <Stat label="Total payé" value={prive?.total != null ? fmtEuro(prive.total) : "Non saisi"} />
+          </div>
+        )}
+        <PhotoField
+          path={responsable ? (prive?.ticketPath ?? null) : null}
+          dossier="tickets"
+          voir={responsable}
+          labelAjouter="Photographier le ticket"
+          labelChanger="Changer le ticket"
+          onSaved={async (p) => { await definirTicket(sid, p); load(); }}
+        />
+      </Card>
+      {responsable && stock?.stock && (
+        <Card as="section" aria-label="Mise à jour du stock">
+          <CardHeader title="Mise à jour du stock" />
+          {stock.decision ? (
+            <p><Badge tone={stock.decision === "applique" ? "ok" : "neutral"}>{stock.decision === "applique" ? "Stock mis à jour" : "Stock laissé tel quel"}</Badge></p>
+          ) : proposables.length === 0 ? (
+            <p className="text-body text-muted">Aucun produit acheté ne correspond au stock (même nom, même unité).</p>
+          ) : (
+            <>
+              <ul className="mb-3 space-y-1 text-body text-fg">
+                {proposables.map((i) => (
+                  <li key={i.produit} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 break-words">{i.produit_nom}</span>
+                    <span className="shrink-0 text-muted tnum">+{fmtQte(i.ajout)} {i.unite} ({fmtQte(i.stock)} → {fmtQte(i.stock + i.ajout)})</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" icon={PackageCheck} disabled={busy} onClick={() => void stockRun(true)}>Ajouter au stock</Button>
+                <Button variant="ghost" disabled={busy} onClick={() => void stockRun(false)}>Laisser le stock</Button>
+              </div>
+            </>
+          )}
+          <ErrorLine text={error} />
+        </Card>
+      )}
+    </div>
+  );
+}
+
 /** Un compte rendu : acheté, manquant (avec les décisions du responsable) et partage du résumé. */
 export function CompteRendu({ id, responsable }: { id: string; responsable: boolean }) {
   const { list: magasins } = useMagasins();
@@ -143,6 +225,8 @@ export function CompteRendu({ id, responsable }: { id: string; responsable: bool
         <Stat label="Achetés" value={sortie.achetes.length} />
         <Stat label="Manquants" value={sortie.manquants.length} />
       </div>
+
+      <Suivi sortie={sortie} responsable={responsable} onChanged={reload} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card as="section" aria-label="Manquants" pad={false}>

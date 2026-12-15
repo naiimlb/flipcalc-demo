@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardCheck, History, Settings2 } from "lucide-react";
+import { ClipboardCheck, History, Receipt, Settings2 } from "lucide-react";
 import { CoursesGate } from "@/components/courses/Gate";
 import { MagasinCards } from "@/components/courses/Magasins";
 import { Badge, ButtonLink } from "@/components/ui";
@@ -19,6 +19,7 @@ function Actions({ responsable }: { responsable: boolean }) {
         Comptes rendus
         {aTraiter > 0 && <Badge tone="warn">{aTraiter} à traiter</Badge>}
       </ButtonLink>
+      {responsable && <ButtonLink href="/courses/depenses" icon={Receipt}>Dépenses</ButtonLink>}
       {responsable && <ButtonLink href="/courses/journal" icon={History}>Journal</ButtonLink>}
       {responsable && <ButtonLink href="/courses/magasins" icon={Settings2}>Gérer les magasins</ButtonLink>}
     </div>

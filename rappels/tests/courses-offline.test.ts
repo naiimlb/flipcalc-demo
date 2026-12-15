@@ -9,7 +9,7 @@ const mem = (): KV & { data: Map<string, string> } => {
 };
 const ligne = (id: string, over: Partial<Ligne> = {}): Ligne => ({
   id, magasinId: "m1", nom: id, qte: 4, unite: "kg", rayon: "Autre", note: null, statut: "a_acheter", qteAchetee: null, prixConstate: null,
-  remplacePar: null, reporte: false, motif: null, source: "manuelle", createdAt: "2026-12-20T10:00:00Z", ...over,
+  remplacePar: null, reporte: false, motif: null, source: "manuelle", createdAt: "2026-12-20T10:00:00Z", photoPath: null, ...over,
 });
 const act = (n: number, t: CAction["t"], ligneId: string, extra: object = {}): CAction => ({ id: `a${n}`, at: "2026-12-20T10:00:00Z", t, ligne: ligneId, ...extra }) as CAction;
 
@@ -22,6 +22,8 @@ describe("appliquerLocal", () => {
     expect(appliquerLocal(l, act(1, "introuvable", "x"))[0]).toMatchObject({ statut: "introuvable", motif: "introuvable", qteAchetee: 0 });
     expect(appliquerLocal(l, act(1, "rupture", "x"))[0]).toMatchObject({ statut: "rupture" });
     expect(appliquerLocal(l, act(1, "trop_cher", "x", { prix: 3.2 }))[0]).toMatchObject({ statut: "trop_cher", prixConstate: 3.2 });
+    // le prix payé est privé : il part au serveur mais ne change pas la liste affichée
+    expect(appliquerLocal(l, act(2, "prix", "x", { prix: 9 }))).toEqual(l);
     expect(appliquerLocal(l, act(1, "remplace", "x", { par: "Autre marque" }))[0]).toMatchObject({ statut: "achete", remplacePar: "Autre marque" });
     const done = appliquerLocal(l, act(1, "achete", "x"));
     expect(appliquerLocal(done, act(2, "annule", "x"))[0]).toMatchObject({ statut: "a_acheter", qteAchetee: null });

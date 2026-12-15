@@ -98,3 +98,57 @@ describe("compte rendu et journal : textes", () => {
     expect(journalTexte({ at: "", prenom: "Zed", action: "inconnue_x", details: {} })).toBe("Zed inconnue x");
   });
 });
+
+// --------------------------------------------------------------------------------- phase 2 : dictée, dépenses ---
+import { cheminFichier } from "../src/lib/courses-photos";
+import { depensesParMagasin as parMagasin, depensesParMois as parMois, fmtEuro, moisDe, moisLabel, parseDictee as dictee } from "../src/lib/courses";
+
+describe("dictée vocale", () => {
+  it("lit quantité, unité et nom", () => {
+    expect(dictee("2 kg de tomates")).toEqual({ qte: 2, unite: "kg", nom: "Tomates" });
+    expect(dictee("deux kilos de tomates")).toEqual({ qte: 2, unite: "kg", nom: "Tomates" });
+    expect(dictee("trois bouteilles d'huile")).toEqual({ qte: 3, unite: "bouteille", nom: "Huile" });
+    expect(dictee("1,5 litres de lait")).toEqual({ qte: 1.5, unite: "L", nom: "Lait" });
+    expect(dictee("6 citrons")).toEqual({ qte: 6, unite: null, nom: "Citrons" });
+    expect(dictee("une demi boîte de sel").nom).not.toBe("");
+  });
+  it("sans quantité, le texte reste le nom", () => {
+    expect(dictee("tomates cerises")).toEqual({ qte: null, unite: null, nom: "Tomates cerises" });
+    expect(dictee("sel")).toEqual({ qte: null, unite: null, nom: "Sel" });
+    expect(dictee("   ")).toEqual({ qte: null, unite: null, nom: "" });
+  });
+  it("une quantité absurde n'est pas reprise", () => {
+    expect(dictee("999999 pommes").qte).toBeNull();
+  });
+});
+
+describe("dépenses", () => {
+  const items = [
+    { termineeLe: "2026-12-10T10:00:00Z", magasinNom: "Metro", total: 100.5 },
+    { termineeLe: "2026-12-12T10:00:00Z", magasinNom: "Metro", total: 20 },
+    { termineeLe: "2026-12-12T11:00:00Z", magasinNom: "Salamarket", total: 30.25 },
+    { termineeLe: "2026-10-03T10:00:00Z", magasinNom: "Metro", total: 50 },
+    { termineeLe: "2025-01-03T10:00:00Z", magasinNom: "Metro", total: 999 },
+  ];
+  it("6 mois du plus ancien au plus récent, mois vides compris, hors période ignoré", () => {
+    const m = parMois(items, new Date("2026-12-15T12:00:00Z"));
+    expect(m.map((x) => x.mois)).toEqual(["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
+    expect(m.map((x) => x.total)).toEqual([0, 0, 0, 50, 0, 150.75]);
+    expect(m[5]!.nb).toBe(3);
+  });
+  it("passe bien l'année", () => {
+    expect(parMois([], new Date("2026-02-10T12:00:00Z"), 3).map((x) => x.mois)).toEqual(["2025-12", "2026-01", "2026-02"]);
+  });
+  it("par magasin, le plus dépensier d'abord", () => {
+    expect(parMagasin(items, "2026-12")).toEqual([{ magasin: "Metro", total: 120.5, nb: 2 }, { magasin: "Salamarket", total: 30.25, nb: 1 }]);
+    expect(parMagasin(items, "2026-11")).toEqual([]);
+  });
+  it("mise en forme", () => {
+    expect(moisDe("2026-12-31T23:30:00Z")).toBe("2027-01"); // minuit passé à Paris
+    expect(moisLabel("2026-12")).toBe("décembre 2026");
+    expect(fmtEuro(1234.5).replace(/\s/g, " ")).toBe("1 234,50 €");
+  });
+  it("chemin d'un fichier : dossier du resto", () => {
+    expect(cheminFichier("r1", "tickets", "x")).toBe("r1/tickets/x.jpg");
+  });
+});
