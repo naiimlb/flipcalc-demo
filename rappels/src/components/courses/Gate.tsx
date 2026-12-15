@@ -11,7 +11,7 @@ import { useAppState } from "@/lib/store";
  * Enveloppe des écrans Courses : vérifie que le module est ouvert à CETTE personne (module allumé pour le resto, et responsable ou accès donné),
  * sinon explique. (La base refuse de toute façon : ceci évite seulement de montrer un écran inutilisable.)
  */
-export function CoursesGate({ title, subtitle, children }: { title: string; subtitle?: string; children: (info: CoursesInfo) => ReactNode }) {
+export function CoursesGate({ title, subtitle, bare, children }: { title: string; subtitle?: string; /** Sans titre : l'écran pose son propre en-tête. */ bare?: boolean; children: (info: CoursesInfo) => ReactNode }) {
   const app = useAppState();
   const info = useCoursesInfo(app?.profile.restoId);
   if (!app || !info) return <Skeleton />;
@@ -32,7 +32,7 @@ export function CoursesGate({ title, subtitle, children }: { title: string; subt
   }
   return (
     <>
-      <PageHeader title={title} subtitle={subtitle} />
+      {!bare && <PageHeader title={title} subtitle={subtitle} />}
       {children(info)}
     </>
   );

@@ -74,6 +74,12 @@ export function buildPlanningNotification(who: string, detail?: string | null): 
   return { title: `📅 ${who} a changé son planning`, body: detail || "Touche pour voir le planning de l'équipe." };
 }
 
+/** Le responsable : quelqu'un a terminé les courses (`detail` = « Salamarket : 12 achetés, 3 manquants »). */
+export function buildCoursesNotification(who: string, detail?: string | null): NotificationContent {
+  return { title: `🛒 ${who} a terminé les courses`, body: detail || "Touche pour voir le compte rendu." };
+}
+export const coursesUrl = "/courses/comptes-rendus";
+
 /** Adresse du suivi du service (responsable) pour une journée. */
 export const suiviUrl = (serviceDate?: string) => (serviceDate ? `/suivi?j=${serviceDate}` : "/suivi");
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { triMagasins, type Magasin } from "./courses";
+import { triMagasins, type Article, type Decision, type JournalLigne, type Ligne, type Magasin, type Motif, type RapportAchete, type RapportManquant, type Sortie, type Source, type Statut } from "./courses";
+import type { CAction } from "./courses-offline";
 import { getSupabase } from "./supabase";
 
 // Module Courses : tout passe par les règles de la base (supabase/schema.sql, « MODULE COURSES ») — chaque resto ne voit que ses courses,
@@ -11,9 +12,9 @@ export type CoursesInfo = { actif: boolean; responsable: boolean };
 
 function fail(e: { message?: string; code?: string }): never {
   const m = e.message ?? "";
-  if (e.code === "42501") throw new Error(/fournisseur/.test(m) ? "Ce fournisseur n'est pas dans ton resto." : /magasin introuvable/.test(m) ? "Ce magasin n'existe plus." : "Courses n'est pas ouvert à ton compte.");
+  if (e.code === "42501") throw new Error(/fournisseur/.test(m) ? "Ce fournisseur n'est pas dans ton resto." : /magasin introuvable/.test(m) ? "Ce magasin n'existe plus." : /produit introuvable|décision/.test(m) ? "Ce produit n'est plus dans la liste." : "Courses n'est pas ouvert à ton compte.");
   if (e.code === "23505") throw new Error("Ce magasin existe déjà.");
-  if (e.code === "22023") throw new Error(/20 magasins/.test(m) ? "20 magasins au plus." : /nom/.test(m) ? "Le nom doit faire entre 1 et 40 caractères." : "Pas sur ton propre compte.");
+  if (e.code === "22023") throw new Error(/rayon en double/.test(m) ? "Deux rayons ont le même nom." : /rayon trop long/.test(m) ? "Un rayon fait 30 caractères au plus." : /entre 1 et 20 rayons/.test(m) ? "Entre 1 et 20 rayons." : /rien à terminer/.test(m) ? "Rien à terminer : la liste est vide." : /20 magasins/.test(m) ? "20 magasins au plus." : /500 produits/.test(m) ? "500 produits au plus dans les listes." : /quantité/.test(m) ? "Quantité invalide." : /nom entre 1 et 80/.test(m) ? "Le nom doit faire entre 1 et 80 caractères." : /nom/.test(m) ? "Le nom doit faire entre 1 et 40 caractères." : /trop long|1000 articles/.test(m) ? "Texte trop long." : "Pas sur ton propre compte.");
   if (!e.code && /failed to fetch|load failed|network/i.test(e.message ?? "")) throw new Error("Pas de réseau : réessaie dans un instant.");
   throw new Error("Impossible pour le moment. Réessaie.");
 }
@@ -57,3 +58,85 @@ export const ordonnerMagasins = (ids: string[]) => rpc<void>("courses_magasin_or
 export const saveCoursesOption = (restoId: string, actif: boolean) => rpc<void>("resto_set_courses", { p_resto: restoId, p_actif: actif });
 /** Donner ou retirer l'accès Courses à un employé (responsable seulement). */
 export const setCoursesAcces = (userId: string, on: boolean) => rpc<void>("courses_acces_definir", { p_user: userId, p_on: on });
+
+// ------------------------------------------------------------------------------------------------ listes ---
+type LRow = {
+  id: string; magasin_id: string; nom: string; qte: number | string; unite: string; rayon: string; note: string | null; statut: Statut;
+  qte_achetee: number | string | null; prix_constate: number | string | null; remplace_par: string | null; reporte: boolean; motif: Motif | null; source: Source; created_at: string;
+};
+const num = (v: number | string | null) => (v === null ? null : Number(v));
+export const toLigne = (r: LRow): Ligne => ({
+  id: r.id, magasinId: r.magasin_id, nom: r.nom, qte: Number(r.qte), unite: r.unite, rayon: r.rayon, note: r.note, statut: r.statut,
+  qteAchetee: num(r.qte_achetee), prixConstate: num(r.prix_constate), remplacePar: r.remplace_par, reporte: r.reporte, motif: r.motif, source: r.source, createdAt: r.created_at,
+});
+const LIGNE_COLS = "id,magasin_id,nom,qte,unite,rayon,note,statut,qte_achetee,prix_constate,remplace_par,reporte,motif,source,created_at";
+
+/** Tous les produits encore dans les listes de mon resto (liste active). */
+export async function listLignes(magasinId?: string): Promise<Ligne[]> {
+  let q = getSupabase().from("courses_lignes").select(LIGNE_COLS).is("cloture_le", null).order("created_at").limit(600);
+  if (magasinId) q = q.eq("magasin_id", magasinId);
+  const { data, error } = await q;
+  if (error) fail(error);
+  return ((data ?? []) as LRow[]).map(toLigne);
+}
+
+type ARow = { id: string; nom: string; unite: string; magasin_id: string | null; rayon: string; favori: boolean };
+/** Le catalogue de mon resto (suggestions et favoris). */
+export async function listArticles(): Promise<Article[]> {
+  const { data, error } = await getSupabase().from("courses_articles").select("id,nom,unite,magasin_id,rayon,favori").order("nom").limit(1000);
+  if (error) fail(error);
+  return ((data ?? []) as ARow[]).map((r) => ({ id: r.id, nom: r.nom, unite: r.unite, magasinId: r.magasin_id, rayon: r.rayon, favori: r.favori }));
+}
+
+export type NouvelleLigne = { magasinId: string; nom: string; qte: number; unite: string; rayon: string; note?: string | null; source?: Source };
+export const ajouterLigne = (l: NouvelleLigne) =>
+  rpc<string>("courses_ligne_ajouter", { p_magasin: l.magasinId, p_nom: l.nom, p_qte: l.qte, p_unite: l.unite, p_rayon: l.rayon, p_note: l.note ?? null, p_source: l.source ?? "manuelle" });
+export const modifierLigne = (id: string, l: { nom: string; qte: number; unite: string; rayon: string; note: string | null }) =>
+  rpc<void>("courses_ligne_modifier", { p_id: id, p_nom: l.nom, p_qte: l.qte, p_unite: l.unite, p_rayon: l.rayon, p_note: l.note });
+export const deplacerLigne = (id: string, magasinId: string) => rpc<void>("courses_ligne_deplacer", { p_id: id, p_magasin: magasinId });
+export const supprimerLigne = (id: string) => rpc<void>("courses_ligne_supprimer", { p_id: id });
+export const definirFavori = (nom: string, favori: boolean, magasinId: string | null = null, unite: string | null = null, rayon: string | null = null) =>
+  rpc<void>("courses_favori", { p_nom: nom, p_favori: favori, p_magasin: magasinId, p_unite: unite, p_rayon: rayon });
+
+export type Proposition = { id: string; nom: string; unite: string; qte: number };
+export const listPropositions = (magasinId: string) => rpc<Proposition[]>("courses_propositions", { p_magasin: magasinId }).then((r) => r ?? []);
+export const ajouterPropositions = (magasinId: string, ids: string[]) => rpc<number>("courses_propositions_ajouter", { p_magasin: magasinId, p_ids: ids });
+
+/** Envoie un lot d'actions du mode magasin ; renvoie les identifiants traités (à retirer de la file du téléphone). */
+export async function appliquerActions(actions: CAction[]): Promise<string[]> {
+  const r = await rpc<{ ids?: string[] }>("courses_appliquer", { p_actions: actions });
+  return r?.ids ?? [];
+}
+
+// ------------------------------------------------------------------------------------------- compte rendu ---
+type SRow = {
+  id: string; magasin_id: string | null; magasin_nom: string; par_prenom: string | null; terminee_le: string;
+  rapport: { achetes?: RapportAchete[]; manquants?: RapportManquant[] } | null; decisions: Record<string, Decision> | null; a_traiter: number;
+};
+const toSortie = (r: SRow): Sortie => ({
+  id: r.id, magasinId: r.magasin_id, magasinNom: r.magasin_nom, parPrenom: r.par_prenom, termineeLe: r.terminee_le,
+  achetes: r.rapport?.achetes ?? [], manquants: r.rapport?.manquants ?? [], decisions: r.decisions ?? {}, aTraiter: r.a_traiter,
+});
+const SORTIE_COLS = "id,magasin_id,magasin_nom,par_prenom,terminee_le,rapport,decisions,a_traiter";
+
+/** Les derniers comptes rendus de mon resto (30 au plus), le plus récent d'abord. */
+export async function listSorties(): Promise<Sortie[]> {
+  const { data, error } = await getSupabase().from("courses_sorties").select(SORTIE_COLS).order("terminee_le", { ascending: false }).limit(30);
+  if (error) fail(error);
+  return ((data ?? []) as unknown as SRow[]).map(toSortie);
+}
+export async function getSortie(id: string): Promise<Sortie | null> {
+  const { data, error } = await getSupabase().from("courses_sorties").select(SORTIE_COLS).eq("id", id).maybeSingle();
+  if (error) fail(error);
+  return data ? toSortie(data as unknown as SRow) : null;
+}
+/** Terminer les courses d'un magasin ; `cle` est choisie une fois par le téléphone (un renvoi ne crée pas de doublon). */
+export const terminerCourses = (magasinId: string, cle: string) => rpc<string>("courses_terminer", { p_magasin: magasinId, p_cle: cle, p_debut: null });
+/** Décision du responsable sur un produit manquant. */
+export const decider = (ligneId: string, decision: "racheter" | "reporter" | "supprimer", magasinId: string | null = null) =>
+  rpc<void>("courses_decider", { p_ligne: ligneId, p_decision: decision, p_magasin: magasinId });
+
+/** Rayons d'un magasin, dans l'ordre du parcours (responsable). */
+export const definirRayons = (id: string, rayons: string[]) => rpc<void>("courses_magasin_rayons", { p_id: id, p_rayons: rayons });
+/** Le journal des courses (responsable), le plus récent d'abord. */
+export const listJournal = (limit = 100) => rpc<JournalLigne[]>("courses_journal_lire", { p_limit: limit }).then((r) => r ?? []);

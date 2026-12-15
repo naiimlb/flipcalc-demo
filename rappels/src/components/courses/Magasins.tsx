@@ -1,14 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Pencil, Plus, Store } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, ChevronUp, ListOrdered, Pencil, Plus, Store, X } from "lucide-react";
 import { Sheet, SheetFooter } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Confirm } from "@/components/stock/Confirm";
 import { ErrorLine, Lab } from "@/components/stock/bits";
 import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Select } from "@/components/ui";
-import { MAGASIN_NOM_MAX, MAX_MAGASINS, cleanMagasinNom, deplacer, validateMagasinNom, type Magasin } from "@/lib/courses";
-import { creerMagasin, listMagasins, modifierMagasin, ordonnerMagasins } from "@/lib/courses-data";
+import { MAGASIN_NOM_MAX, MAX_MAGASINS, RAYONS_PAR_DEFAUT, cleanMagasinNom, deplacer, validateMagasinNom, type Magasin } from "@/lib/courses";
+import { creerMagasin, definirRayons, listLignes, listMagasins, modifierMagasin, ordonnerMagasins } from "@/lib/courses-data";
 import { listFournisseurs } from "@/lib/stock-data";
 import type { Fournisseur } from "@/lib/stock";
 import { showToast } from "@/lib/toast";
@@ -24,9 +25,17 @@ export function useMagasins() {
   return { list, error, reload };
 }
 
-/** Un magasin = une liste de courses. (Les listes arrivent à l'étape suivante.) */
+/** Un magasin = une liste de courses : la carte ouvre la liste et dit combien de produits restent à acheter. */
 export function MagasinCards() {
   const { list, error } = useMagasins();
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    void listLignes().then((ls) => {
+      const c: Record<string, number> = {};
+      for (const l of ls) if (l.statut === "a_acheter") c[l.magasinId] = (c[l.magasinId] ?? 0) + 1;
+      setCounts(c);
+    }, () => setCounts({}));
+  }, []);
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!list) return <Skeleton />;
   const actifs = list.filter((m) => !m.archive);
@@ -35,13 +44,16 @@ export function MagasinCards() {
     <ul aria-label="Magasins" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {actifs.map((m) => (
         <li key={m.id}>
-          <Card className="flex min-h-16 items-center gap-3">
-            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-control border border-hairline bg-surface-2 text-muted"><Store size={20} strokeWidth={1.5} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-body font-medium text-fg">{m.nom}</span>
-              <span className="block text-small text-muted">Liste bientôt disponible</span>
-            </span>
-          </Card>
+          <Link href={`/courses/${m.id}`} className="block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+            <Card className="flex min-h-16 items-center gap-3 transition-colors hover:bg-surface-2">
+              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-control border border-hairline bg-surface-2 text-muted"><Store size={20} strokeWidth={1.5} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-body font-medium text-fg">{m.nom}</span>
+                <span className="block text-small text-muted">{counts[m.id] ? `${counts[m.id]} à acheter` : "Rien à acheter"}</span>
+              </span>
+              <ChevronRight aria-hidden size={18} className="shrink-0 text-subtle" />
+            </Card>
+          </Link>
         </li>
       ))}
     </ul>
@@ -99,6 +111,62 @@ function EditSheet({ magasin, autres, fournisseurs, onDone, onClose }: { magasin
   );
 }
 
+/** Feuille « Rayons » : l'ordre du parcours dans le magasin (la liste et le mode magasin le suivent). */
+function RayonsSheet({ magasin, onDone, onClose }: { magasin: Magasin; onDone: () => void; onClose: () => void }) {
+  const closeRef = useRef<(() => void) | null>(null);
+  const [rayons, setRayons] = useState<string[]>(magasin.rayons.length ? magasin.rayons : [...RAYONS_PAR_DEFAUT]);
+  const [nouveau, setNouveau] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ajouter = () => {
+    const r = nouveau.replace(/\s+/g, " ").trim().slice(0, 30);
+    if (!r) return;
+    if (rayons.some((x) => x.toLowerCase() === r.toLowerCase())) { setError("Ce rayon existe déjà."); return; }
+    if (rayons.length >= 20) { setError("20 rayons au plus."); return; }
+    setRayons([...rayons, r]);
+    setNouveau("");
+    setError("");
+  };
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      await definirRayons(magasin.id, rayons);
+      showToast("Rayons enregistrés", "");
+      closeRef.current?.();
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Réessaie.");
+    }
+    setBusy(false);
+  }
+  return (
+    <Sheet label={`Rayons de ${magasin.nom}`} onClose={onClose} closeRef={closeRef}>
+      <h2 className="text-title font-semibold text-fg">Rayons de {magasin.nom}</h2>
+      <p className="mt-1 text-body text-muted">Mets-les dans l&apos;ordre où tu les croises dans le magasin.</p>
+      <ul className="mt-3 divide-y divide-hairline rounded-card border border-hairline">
+        {rayons.map((r, i) => (
+          <li key={r} className="flex items-center gap-1 pl-3">
+            <span className="min-w-0 flex-1 break-words text-body text-fg">{r}</span>
+            <IconButton icon={ChevronUp} label={`Monter ${r}`} disabled={i === 0} onClick={() => setRayons(deplacer(rayons, i, -1))} />
+            <IconButton icon={ChevronDown} label={`Descendre ${r}`} disabled={i === rayons.length - 1} onClick={() => setRayons(deplacer(rayons, i, 1))} />
+            <IconButton icon={X} label={`Retirer ${r}`} disabled={rayons.length <= 1} onClick={() => setRayons(rayons.filter((x) => x !== r))} />
+          </li>
+        ))}
+      </ul>
+      <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); ajouter(); }}>
+        <Input aria-label="Nouveau rayon" placeholder="Nouveau rayon" value={nouveau} maxLength={30} onChange={(e) => setNouveau(e.target.value)} />
+        <Button type="submit" icon={Plus} disabled={!nouveau.trim()}>Ajouter</Button>
+      </form>
+      <ErrorLine text={error} />
+      <SheetFooter>
+        <Button variant="primary" full disabled={busy} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
+        <Button variant="ghost" full onClick={() => closeRef.current?.()}>Annuler</Button>
+      </SheetFooter>
+    </Sheet>
+  );
+}
+
 /** Gestion des magasins (responsable) : ajouter, renommer, ordre, fournisseur lié, archiver / restaurer. */
 export function MagasinsAdmin() {
   const { list, error: loadError, reload } = useMagasins();
@@ -107,6 +175,7 @@ export function MagasinsAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [edit, setEdit] = useState<Magasin | null>(null);
+  const [rayonsDe, setRayonsDe] = useState<Magasin | null>(null);
   const [askArchive, setAskArchive] = useState<Magasin | null>(null);
 
   // Le stock est une option : sans lui (ou sans droit), on ne propose simplement pas de lier un fournisseur.
@@ -168,6 +237,7 @@ export function MagasinsAdmin() {
                 </span>
                 <IconButton icon={ChevronUp} label={`Monter ${m.nom}`} disabled={i === 0 || busy} onClick={() => move(i, -1)} />
                 <IconButton icon={ChevronDown} label={`Descendre ${m.nom}`} disabled={i === actifs.length - 1 || busy} onClick={() => move(i, 1)} />
+                <IconButton icon={ListOrdered} label={`Rayons de ${m.nom}`} onClick={() => setRayonsDe(m)} />
                 <IconButton icon={Pencil} label={`Modifier ${m.nom}`} onClick={() => setEdit(m)} />
                 <IconButton icon={Archive} label={`Archiver ${m.nom}`} disabled={busy} onClick={() => setAskArchive(m)} />
               </li>
@@ -190,6 +260,7 @@ export function MagasinsAdmin() {
         </Card>
       )}
 
+      {rayonsDe && <RayonsSheet magasin={rayonsDe} onDone={reload} onClose={() => setRayonsDe(null)} />}
       {edit && <EditSheet magasin={edit} autres={list} fournisseurs={fournisseurs} onDone={reload} onClose={() => setEdit(null)} />}
       {askArchive && (
         <Confirm

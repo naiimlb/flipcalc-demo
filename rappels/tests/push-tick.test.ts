@@ -244,11 +244,12 @@ describe("planificateur de rappels (serveur)", () => {
       notice({ kind: "transfer_declined", who: undefined }),
       notice({ kind: "transfer_expired", who: "Zoé" }),
       notice({ kind: "planning", who: "Léa", taskId: "", serviceDate: "2026-11-24", detail: "Demain (24/11) : Soir → Repos" }),
+      notice({ kind: "courses", who: "Max", taskId: "", detail: "Salamarket : 12 achetés, 3 manquants" }),
     ];
     const { db } = fakeDb([], { notices: { claims: [], outbox: out }, followups: { relances: [], postponed: [notice({ why: "transfer", who: "Léa" })] } });
     const { send, sent } = okSender();
     const r = await runTick(at("2026-11-23T11:05:10Z"), db, send);
-    expect(r.outbox).toBe(6);
+    expect(r.outbox).toBe(7);
     expect(sent.map((x) => [x.payload.title, x.payload.body, x.payload.url])).toEqual([
       ["📥 À toi : Sortir les poubelles", "Transmise par Léa.", "/taches/t1?j=2026-11-23"],
       ["Tom a refusé : Sortir les poubelles", "en panne", "/suivi?j=2026-11-23"], // le refus d'un caissier va au RESPONSABLE : il ouvre le suivi
@@ -257,6 +258,7 @@ describe("planificateur de rappels (serveur)", () => {
       ["La prochaine équipe a refusé : Sortir les poubelles", "Touche pour voir.", "/bilan?j=2026-11-23"],
       ["Pas de réponse : Sortir les poubelles", "Zoé n'a pas répondu. La tâche te revient.", "/bilan?j=2026-11-23"],
       ["📅 Léa a changé son planning", "Demain (24/11) : Soir → Repos", "/equipe"],
+      ["🛒 Max a terminé les courses", "Salamarket : 12 achetés, 3 manquants", "/courses/comptes-rendus"],
     ]);
   });
 

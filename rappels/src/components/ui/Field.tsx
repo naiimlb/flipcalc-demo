@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes, type Ref, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 /** Classes d'un champ de saisie : 16 px sur téléphone (pas de zoom automatique sur iPhone), 15 px au-delà. */
 export const inputClass =
@@ -17,7 +17,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   );
 }
 
-export function Input({ className = "", ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className = "", ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={`${inputClass} ${className}`} {...rest} />;
 }
 export function Select({ className = "", ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {

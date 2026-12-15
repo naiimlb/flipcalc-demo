@@ -31,9 +31,54 @@ Pas de commande en ligne ni de connexion aux fournisseurs. Chaque resto ne voit 
   archiver avec confirmation, restaurer).
 - Migration : `supabase/migrations/2026-12-20_courses-magasins.sql`. Tests : `tests/courses-magasins.test.ts`, `tests/courses-lib.test.ts`.
 
-## Étapes suivantes (plan validé)
+## Étape 3 : listes de courses (faite)
 
-3. Listes de courses (ajout rapide, rayons, favoris, propositions depuis le stock).
-4. Mode magasin (gros boutons, hors ligne, écran allumé).
-5. Fin des courses et compte rendu au responsable.
-6. Finitions et journal consultable.
+- **Tables** `courses_articles` (catalogue du resto : unité, magasin et rayon habituels, favori) et `courses_lignes` (la liste ; liste active = `cloture_le is null`).
+  Responsable **et** employé autorisé ajoutent, modifient, déplacent, suppriment (`courses_ligne_*`, `courses_favori`) ; aucune écriture directe.
+- Un même produit (même nom, même unité) déjà à acheter dans le magasin : **les quantités s'additionnent**. 500 produits actifs et 1000 articles au plus par resto.
+- **Propositions** : `courses_propositions(magasin)` liste les produits du stock sous la cible, du fournisseur lié au magasin, pas déjà dans la liste ;
+  rien n'est ajouté sans appui (`courses_propositions_ajouter`). L'employé n'a pas besoin d'accès au module Stock.
+- **Écran** `/courses/[magasin]` : ajout rapide avec suggestions, favoris (un toucher), produits classés par rayon, feuille de modification
+  (quantité, unité, rayon, note, favori, déplacer vers un autre magasin, supprimer avec confirmation). Deux colonnes sur grand écran.
+- Migration : `2026-12-21_courses-listes.sql`. Tests : `tests/courses-listes.test.ts`, `tests/courses-lib.test.ts`.
+
+## Étape 4 : mode magasin (faite)
+
+- **Écran** `/courses/[magasin]/magasin` : un seul grand bouton « Acheté » par produit ; « … » ouvre les autres choix (acheté en partie, introuvable,
+  en rupture, trop cher avec le prix vu, « j'ai pris autre chose ») ; oubli ajouté en haut ; signalés et achetés en dessous, annulables d'un appui.
+  Écran maintenu allumé quand le téléphone le permet (Wake Lock), sinon un message simple.
+- **Hors ligne** (`src/lib/courses-offline.ts`) : la liste est copiée sur le téléphone et chaque geste entre dans une **file d'actions** gardée sur le
+  téléphone (par personne et par magasin). L'affichage = copie + gestes en attente, donc immédiat. Envoi par lots de 50 au retour du réseau, de
+  l'application ou toutes les 15 s ; au premier échec on s'arrête, rien n'est perdu ni réordonné.
+- **Base** : `courses_appliquer(actions)` applique un lot (200 au plus). Chaque action a un identifiant (`courses_actions`) : renvoyée, elle n'est
+  appliquée qu'une fois ; une action sur un produit absent, supprimé ou d'un autre resto est ignorée sans casser le lot ; dernier geste gagne.
+- Migration : `2026-12-22_courses-magasin.sql`. Tests : `tests/courses-magasin.test.ts`, `tests/courses-offline.test.ts`.
+- À savoir : pour rouvrir l'écran **sans réseau**, la page doit avoir été ouverte au moins une fois avec du réseau (le service worker la garde).
+
+## Étape 5 : fin des courses et compte rendu (faite)
+
+- **« Terminer les courses »** : envoie d'abord les gestes en attente, demande confirmation s'il reste des produits, puis `courses_terminer`
+  (clé unique par bouton : un renvoi ne crée jamais deux comptes rendus). Le rapport est **figé** (`courses_sorties.rapport`) : acheté, manquant
+  (introuvable, rupture, trop cher, partiel avec le reste, pas fait), remplacements.
+- Les produits achetés **quittent la liste** ; les autres y restent, marqués **« reporté »** (un partiel garde seulement le reste à acheter).
+- **Notification** au(x) responsable(s) (sauf celui qui termine, selon leur réglage de notifications) : `push_outbox` type `courses`,
+  texte « 🛒 Max a terminé les courses », ouvre `/courses/comptes-rendus`.
+- **Écrans** `/courses/comptes-rendus` (pastille « à traiter ») et `/courses/comptes-rendus/[id]` : manquants, achetés, **Partager le résumé**
+  (partage du téléphone, sinon WhatsApp) et Copier ; le responsable décide ligne par ligne : **racheter ailleurs** (déplacé dans l'autre magasin),
+  **reporter**, **supprimer** (`courses_decider`) ; l'employé voit la décision. Une sortie suivante du même magasin reprend les manquants (jamais comptés deux fois).
+- Migration : `2026-12-23_courses-rapport.sql`. Tests : `tests/courses-rapport.test.ts`, `tests/push-tick.test.ts`.
+
+## Étape 6 : finitions (faite)
+
+- **Rayons par magasin** (responsable) : `/courses/magasins` › « Rayons de … » : ordre du parcours, ajout, retrait (1 à 20 rayons) ; la liste et le mode magasin le suivent.
+- **Journal** `/courses/journal` (responsable) : qui a ajouté, acheté, modifié, décidé (`courses_journal_lire`, prénoms inclus, 100 dernières actions).
+- Migration : `2026-12-24_courses-finitions.sql`. Tests : `tests/courses-finitions.test.ts`.
+
+## Ordre d'application des migrations
+
+`2026-12-19_courses` (déjà en base) → `2026-12-20_courses-magasins` → `2026-12-21_courses-listes` → `2026-12-22_courses-magasin` → `2026-12-23_courses-rapport` → `2026-12-24_courses-finitions`.
+Chacune est rejouable ; essai à blanc en transaction annulée avant application.
+
+## Phase 2 (sur demande)
+
+Dictée vocale et favoris épinglés, photos et notes, prix payé + ticket + historique, mise à jour du stock et dépenses par magasin et par mois.

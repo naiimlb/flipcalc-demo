@@ -12,6 +12,8 @@ import {
   buildRelanceNotification,
   buildManagerSummaryNotification,
   buildPlanningNotification,
+  buildCoursesNotification,
+  coursesUrl,
   suiviUrl,
   buildSlotNotification,
   buildTransferExpiredNotification,
@@ -302,12 +304,16 @@ export async function runTick(now: Date, db: TickDb, send: Sender): Promise<Tick
         text = buildPlanningNotification(n.who ?? "Un caissier", n.detail);
         url = "/equipe";
         break;
+      case "courses":
+        text = buildCoursesNotification(n.who ?? "Un collègue", n.detail);
+        url = coursesUrl;
+        break;
       default:
         // refus d'un caissier : le responsable est prévenu, et retrouve le détail dans « Suivi du service »
         text = buildDeclinedNotification(n.who ?? "Un collègue", n.title, n.detail);
         url = suiviUrl(n.serviceDate);
     }
-    result.outbox += (await deliver(n.subs, { ...text, tag: `evt:${n.taskId}:${n.kind}`, url }, n.userId)) > 0 ? 1 : 0;
+    result.outbox += (await deliver(n.subs, { ...text, tag: n.kind === "courses" ? `courses:${n.detail ?? ""}` : `evt:${n.taskId}:${n.kind}`, url }, n.userId)) > 0 ? 1 : 0;
   }
 
   // Bilan de fin de service : « Il te reste X tâches non faites » (rien s'il ne reste rien), X minutes avant la fin de mon équipe.
