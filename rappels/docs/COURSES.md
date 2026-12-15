@@ -91,7 +91,27 @@ Pas de commande en ligne ni de connexion aux fournisseurs. Chaque resto ne voit 
 - Migration : `2026-12-25_courses-phase2.sql` (recrée `courses_appliquer` et `courses_terminer` avec la **même signature**). Tests : `tests/courses-phase2.test.ts`, `tests/courses-lib.test.ts`, `tests/courses-offline.test.ts`.
 - À savoir : les règles du stockage (bucket et politiques) ne sont pas testables dans PGlite (pas de schéma `storage`) : elles sont à vérifier sur la vraie base après application (photo ajoutée par un employé, ticket illisible pour lui).
 
+## Ergonomie : un seul écran « Courses » (refonte)
+
+Objectif : un nouvel employé fait les courses sans explication, et l'écran reste fluide (même hors ligne, même à deux sur la même liste).
+
+- **Une page** (`/courses`, composant `Ecran.tsx`) avec deux états qui partagent les mêmes données, donc sans rechargement :
+  *Préparer* (champ d'ajout fixe en haut, produits récents et favoris en pastilles, quantité − / + sur la ligne, gros bouton « Commencer les courses (n) ») puis
+  *En courses* (rond ✓ de 56 px = 1 toucher, « Pas trouvé » à côté, « Terminer 7 sur 20 » en bas, progression, écran gardé allumé là où le téléphone le permet).
+  `/courses/<magasin>` et `/courses/<magasin>/magasin` restent valables (même écran, sur ce magasin / déjà en courses).
+- **Magasin du jour** : le dernier utilisé par la personne sur ce téléphone, sinon le magasin avec le plus de produits à acheter ; pastilles « Salamarket · 12 » pour en changer. Rien à configurer.
+- **Pas trouvé** : 3 gros choix (Introuvable, En rupture, Autre prix) ; « Autre cas… » garde « j'en ai pris une partie » et « j'ai pris autre chose ». Statuts de la base inchangés (« Autre prix » = `trop_cher`).
+- **Annuler au lieu de confirmer** : bandeau « Annuler » 6 s après chaque geste (acheté, pas trouvé, ajout, suppression). La suppression part après le délai (rien n'est perdu si on annule).
+- **Modifier un produit** : pas de bouton « Enregistrer » (sauvegarde à chaque changement, y compris hors ligne).
+- **Fin des courses** : « Terminer » ouvre le résumé calculé sur le téléphone ; « Envoyer au responsable » ouvre le partage WhatsApp / SMS (texte déjà prêt) et fige le résumé (notification dans l'app). Hors ligne : « Enregistré », envoyé une seule fois au retour du réseau (clé unique). Les prix payés se saisissent à la fin, en option (bloc replié).
+- **Responsable** : menu « … » (résumés avec pastille « à traiter », dépenses, journal, magasins). L'employé délégué ne voit que la liste et les courses.
+- **Aide en contexte** : une phrase sous le champ et une en courses, qui disparaissent après la première réussite ; états vides avec un seul bouton.
+- **Glissements** (en plus des boutons, jamais seuls) : droite = acheté, gauche = « Pas trouvé » (mouvement franc et horizontal seulement).
+- **Données** (`src/lib/courses-store.ts`) : une copie locale (par personne et par resto) de tous les magasins et produits, affichée tout de suite ; chaque geste est appliqué sur place et part dans une file envoyée en arrière-plan (pas de rechargement complet après chaque geste, donc plus de clignotement) ; mise à jour toutes les 20 s écran visible, au retour sur l'app et au retour du réseau (on voit ce que l'autre vient de cocher). Ouvrir Courses sans réseau et sans copie dit « Pas de réseau » (et non plus « non ouvert à ton compte »).
+- **Migration** : `2026-12-26_courses-fluide.sql` recrée `courses_appliquer(jsonb)` avec la **même signature** pour accepter les actions `modifie` et `supprime` et la source d'un ajout. Aucune table, colonne ni donnée touchée. Tests : `tests/courses-fluide.test.ts` (PGlite), `tests/courses-store.test.ts`.
+- **Mesures** (script hors dépôt, téléphone 390 px, processeur ralenti ×4, réseau 120 ms) : voir le tableau avant / après dans le compte rendu de la refonte.
+
 ## Ordre d'application des migrations
 
-`2026-12-19_courses` (déjà en base) → `2026-12-20_courses-magasins` → `2026-12-21_courses-listes` → `2026-12-22_courses-magasin` → `2026-12-23_courses-rapport` → `2026-12-24_courses-finitions` → `2026-12-25_courses-phase2`.
+`2026-12-19_courses` (déjà en base) → `2026-12-20_courses-magasins` → `2026-12-21_courses-listes` → `2026-12-22_courses-magasin` → `2026-12-23_courses-rapport` → `2026-12-24_courses-finitions` → `2026-12-25_courses-phase2` → `2026-12-26_courses-fluide`.
 Chacune est rejouable ; essai à blanc en transaction annulée avant application.

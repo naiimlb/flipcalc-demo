@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { Check, CircleHelp, Minus, Plus, Undo2 } from "lucide-react";
 import { Badge, IconButton } from "@/components/ui";
 import { Photo } from "@/components/courses/PhotoField";
@@ -12,7 +12,7 @@ const detail = (l: Ligne) => `${fmtQte(l.qte)} ${l.unite}${l.note ? ` · ${l.not
 export const LignePreparer = memo(function LignePreparer({ l, onEdit, onQte }: { l: Ligne; onEdit: (l: Ligne) => void; onQte: (l: Ligne, sens: 1 | -1) => void }) {
   const pas = pasDe(l.unite);
   return (
-    <li className="row-lazy flex items-center gap-1 px-3 py-1">
+    <li className="flex items-center gap-1 px-3 py-1">
       <button type="button" onClick={() => onEdit(l)} aria-label={`Modifier ${l.nom}`} className="press flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control px-1 text-left">
         {l.photoPath && <Photo path={l.photoPath} alt="" className="size-12 shrink-0" />}
         <span className="min-w-0 flex-1">
@@ -27,10 +27,39 @@ export const LignePreparer = memo(function LignePreparer({ l, onEdit, onQte }: {
   );
 });
 
+/**
+ * Glissement en plus des boutons (jamais seul) : droite = acheté, gauche = « Pas trouvé ». Il faut un vrai mouvement franc et horizontal,
+ * le défilement vertical n'est jamais gêné ; la ligne suit le doigt pour qu'on voie ce qui va se passer.
+ */
+function useBalayage(onDroite: () => void, onGauche: () => void) {
+  const ref = useRef<HTMLLIElement>(null);
+  const d = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const reset = () => { d.current = null; const el = ref.current; if (el) { el.style.transform = ""; el.style.opacity = ""; } };
+  return {
+    ref,
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === "touch") d.current = { x: e.clientX, y: e.clientY, on: false }; },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = d.current; const el = ref.current; if (!s || !el) return;
+      const dx = e.clientX - s.x; const dy = e.clientY - s.y;
+      if (!s.on && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 2) s.on = true;
+      if (s.on) { el.style.transform = `translateX(${Math.max(-120, Math.min(120, dx * 0.6))}px)`; el.style.opacity = String(1 - Math.min(0.4, Math.abs(dx) / 400)); }
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = d.current; if (!s) return;
+      const dx = e.clientX - s.x; const dy = e.clientY - s.y;
+      const franc = s.on && Math.abs(dx) > 110 && Math.abs(dy) < 50;
+      reset();
+      if (franc) (dx > 0 ? onDroite : onGauche)();
+    },
+    onPointerCancel: reset,
+  };
+}
+
 /** En courses : un gros rond pour « acheté » (1 toucher), « Pas trouvé » juste à côté. */
 export const LigneCourses = memo(function LigneCourses({ l, onAchete, onPas }: { l: Ligne; onAchete: (l: Ligne) => void; onPas: (l: Ligne) => void }) {
+  const sw = useBalayage(() => onAchete(l), () => onPas(l));
   return (
-    <li className="row-lazy row-in px-3 py-3">
+    <li {...sw} style={{ touchAction: "pan-y" }} className="row-in px-3 py-3">
       <div className="flex items-start gap-3">
         {l.photoPath && <Photo path={l.photoPath} alt="" className="size-14 shrink-0" />}
         <div className="min-w-0 flex-1">
@@ -54,7 +83,7 @@ export const LigneCourses = memo(function LigneCourses({ l, onAchete, onPas }: {
 /** Déjà dans le panier : barré, toucher = le remettre dans la liste. */
 export const LignePanier = memo(function LignePanier({ l, onRemettre }: { l: Ligne; onRemettre: (l: Ligne) => void }) {
   return (
-    <li className="row-lazy">
+    <li>
       <button type="button" onClick={() => onRemettre(l)} aria-label={`Remettre dans la liste : ${l.nom}`} className="press flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2">
         <Check aria-hidden size={20} className="shrink-0 text-ok" />
         <span className="min-w-0 flex-1">
@@ -71,7 +100,7 @@ const REVOIR: Record<string, string> = { partiel: "En partie", introuvable: "Int
 /** Signalé « pas trouvé » : on voit pourquoi, et on peut le remettre dans la liste. */
 export const LigneRevoir = memo(function LigneRevoir({ l, onRemettre }: { l: Ligne; onRemettre: (l: Ligne) => void }) {
   return (
-    <li className="row-lazy flex items-center gap-2 px-4 py-2">
+    <li className="flex items-center gap-2 px-4 py-2">
       <span className="min-w-0 flex-1">
         <span className="block break-words text-body font-medium text-fg">{l.nom}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-2 text-small text-muted tnum">

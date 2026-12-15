@@ -356,5 +356,3 @@ input[type="date"]::-webkit-date-and-time-value {
 .row-in { animation: row-in var(--dur-fast) var(--ease-out) both; }
 .press { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast), filter var(--dur-fast); }
 .press:active { transform: scale(0.95); }
-/* Les longues listes ne dessinent que ce qui est à l'écran : le défilement reste fluide avec des centaines de produits. */
-.row-lazy { content-visibility: auto; contain-intrinsic-size: auto 72px; }
