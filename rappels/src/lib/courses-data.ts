@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { triMagasins, type Article, type SortiePrive, type Decision, type JournalLigne, type Ligne, type Magasin, type Motif, type RapportAchete, type RapportManquant, type Sortie, type Source, type Statut } from "./courses";
-import type { CAction } from "./courses-offline";
+import { triMagasins, type Recent, type Article, type SortiePrive, type Decision, type JournalLigne, type Ligne, type Magasin, type Motif, type RapportAchete, type RapportManquant, type Sortie, type Source, type Statut } from "./courses";
+import { chargerCache, cleCache, type CAction, type KV } from "./courses-offline";
+import { useAppState } from "./store";
 import { getSupabase } from "./supabase";
 
 // Module Courses : tout passe par les règles de la base (supabase/schema.sql, « MODULE COURSES ») — chaque resto ne voit que ses courses,
 // le responsable gère, un employé n'agit que si son responsable lui a donné l'accès.
 
-export type CoursesInfo = { actif: boolean; responsable: boolean };
+export type CoursesInfo = { actif: boolean; responsable: boolean; /** Pas de réseau et rien de connu sur ce téléphone : on ne peut pas dire si Courses est ouvert. */ hors?: boolean };
 
 function fail(e: { message?: string; code?: string }): never {
   const m = e.message ?? "";
@@ -24,18 +25,36 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T;
 }
 
-/** Puis-je utiliser Courses dans mon resto, et en suis-je le responsable ? (null = on regarde encore) */
+/** Vrai si l'échec vient du réseau (et pas d'un refus de la base) : on garde alors ce que le téléphone sait déjà. */
+export const estReseau = (e: unknown) => e instanceof Error && /réseau/i.test(e.message);
+
+/** Puis-je utiliser Courses dans mon resto, et en suis-je le responsable ? */
+export async function fetchCoursesInfo(): Promise<CoursesInfo> {
+  const r = await rpc<{ actif?: boolean; responsable?: boolean }>("courses_info");
+  return { actif: r?.actif === true, responsable: r?.responsable === true };
+}
+
+/**
+ * Puis-je utiliser Courses ? (null = on regarde encore). La dernière réponse connue est gardée sur le téléphone :
+ * sans réseau, un employé qui a l'accès ne voit jamais « Courses n'est pas ouvert à ton compte » à tort.
+ */
 export function useCoursesInfo(restoId: string | null | undefined): CoursesInfo | null {
+  const userId = useAppState()?.profile.id ?? null;
   const [got, setGot] = useState<{ id: string; info: CoursesInfo } | null>(null);
   useEffect(() => {
-    if (!restoId) return;
+    if (!restoId || !userId) return;
     let alive = true;
-    void rpc<{ actif?: boolean; responsable?: boolean }>("courses_info").then(
-      (r) => alive && setGot({ id: restoId, info: { actif: r?.actif === true, responsable: r?.responsable === true } }),
-      () => alive && setGot({ id: restoId, info: { actif: false, responsable: false } }),
+    const key = cleCache(userId, restoId);
+    let store: KV | null = null;
+    try { store = typeof localStorage === "undefined" ? null : localStorage; } catch { store = null; }
+    const cached = store ? chargerCache(store, key)?.info ?? null : null;
+    if (cached) void Promise.resolve().then(() => alive && setGot((g) => g ?? { id: restoId, info: cached }));
+    fetchCoursesInfo().then(
+      (info) => alive && setGot({ id: restoId, info }),
+      (e: unknown) => { if (alive && !cached) setGot({ id: restoId, info: estReseau(e) ? { actif: false, responsable: false, hors: true } : { actif: false, responsable: false } }); },
     );
     return () => { alive = false; };
-  }, [restoId]);
+  }, [restoId, userId]);
   return got && got.id === restoId ? got.info : null;
 }
 
@@ -78,6 +97,14 @@ export async function listLignes(magasinId?: string): Promise<Ligne[]> {
   const { data, error } = await q;
   if (error) fail(error);
   return ((data ?? []) as LRow[]).map(toLigne);
+}
+
+type RRow = { nom: string; unite: string; rayon: string; magasin_id: string | null };
+/** Produits des listes déjà terminées, du plus récent au plus ancien (pastilles « récents »). */
+export async function listRecents(limit = 150): Promise<Recent[]> {
+  const { data, error } = await getSupabase().from("courses_lignes").select("nom,unite,rayon,magasin_id").not("cloture_le", "is", null).order("created_at", { ascending: false }).limit(limit);
+  if (error) fail(error);
+  return ((data ?? []) as RRow[]).map((r) => ({ nom: r.nom, unite: r.unite, rayon: r.rayon, magasinId: r.magasin_id }));
 }
 
 type ARow = { id: string; nom: string; unite: string; magasin_id: string | null; rayon: string; favori: boolean };

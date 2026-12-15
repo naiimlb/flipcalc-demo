@@ -108,7 +108,7 @@ export type Sortie = {
   achetes: RapportAchete[]; manquants: RapportManquant[]; decisions: Record<string, Decision>; aTraiter: number;
 };
 
-export const MOTIF_LABEL: Record<Motif, string> = { partiel: "En partie", introuvable: "Introuvable", rupture: "En rupture", trop_cher: "Trop cher", non_fait: "Pas fait" };
+export const MOTIF_LABEL: Record<Motif, string> = { partiel: "En partie", introuvable: "Introuvable", rupture: "En rupture", trop_cher: "Autre prix", non_fait: "Pas fait" };
 
 /** Texte prêt à envoyer au responsable (WhatsApp, SMS, copie). `quand` = date et heure déjà mises en forme. */
 export function buildRapport(s: Pick<Sortie, "magasinNom" | "parPrenom" | "achetes" | "manquants">, quand: string): string {
@@ -220,3 +220,72 @@ export function depensesParMagasin(items: Depense[], mois: string): { magasin: s
 export const fmtEuro = (n: number) => `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 /** « décembre 2026 » à partir de « 2026-12 ». */
 export const moisLabel = (mois: string) => new Date(`${mois}-01T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+// ------------------------------------------------------------------------------------- écran unique (rapide) ---
+export type Recent = { nom: string; unite: string; rayon: string; magasinId: string | null };
+
+/** Le magasin à montrer à l'ouverture : le dernier utilisé s'il existe encore, sinon celui qui a le plus de produits à acheter, sinon le premier. */
+export function magasinDuJour(magasins: Pick<Magasin, "id" | "archive">[], lignes: Pick<Ligne, "magasinId" | "statut">[], dernier: string | null): string | null {
+  const actifs = magasins.filter((m) => !m.archive);
+  if (actifs.length === 0) return null;
+  if (dernier && actifs.some((m) => m.id === dernier)) return dernier;
+  const n = (id: string) => lignes.filter((l) => l.magasinId === id && l.statut === "a_acheter").length;
+  return actifs.reduce((best, m) => (n(m.id) > n(best.id) ? m : best), actifs[0]!).id;
+}
+
+/** Produits déjà achetés récemment (liste clôturée, du plus récent au plus ancien), sans doublon ni produit déjà dans la liste. */
+export function recentsPour(recents: Recent[], magasinId: string, dansListe: string[], limit = 12): Recent[] {
+  const exclus = new Set(dansListe.map(normNom));
+  const vus = new Set<string>();
+  const pool = [...recents.filter((r) => r.magasinId === magasinId), ...recents.filter((r) => r.magasinId !== magasinId)];
+  const out: Recent[] = [];
+  for (const r of pool) {
+    const k = normNom(r.nom);
+    if (!k || exclus.has(k) || vus.has(k)) continue;
+    vus.add(k);
+    out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** Ce que je tape dans le champ d'ajout : « 2 kg tomates » donne la quantité, l'unité et le nom ; sinon 1 pièce. */
+export function lireSaisie(raw: string): { nom: string; qte: number; unite: string | null; avecQuantite: boolean } {
+  const d = parseDictee(raw);
+  return { nom: d.nom, qte: d.qte ?? 1, unite: d.unite, avecQuantite: d.qte !== null };
+}
+
+/** Le résumé des courses calculé sur le téléphone (même contenu que celui que fige la base) : affichable et partageable sans réseau. */
+export function resumeLocal(lignes: Ligne[]): { achetes: RapportAchete[]; manquants: RapportManquant[] } {
+  const achetes: RapportAchete[] = lignes
+    .filter((l) => l.statut === "achete" || (l.statut === "partiel" && (l.qteAchetee ?? 0) > 0))
+    .map((l) => ({ ligne: l.id, nom: l.nom, qte: l.qte, unite: l.unite, achetee: l.qteAchetee ?? l.qte, remplace_par: l.remplacePar }));
+  const manquants: RapportManquant[] = lignes
+    .filter((l) => l.statut !== "achete")
+    .map((l) => ({
+      ligne: l.id, nom: l.nom, qte: l.qte, unite: l.unite, motif: l.statut === "a_acheter" ? "non_fait" : (l.statut as Motif),
+      achetee: l.statut === "partiel" ? l.qteAchetee : null, reste: l.statut === "partiel" ? l.qte - (l.qteAchetee ?? 0) : l.qte, prix: l.prixConstate,
+    }));
+  return { achetes, manquants };
+}
+
+/** Rayon le plus probable d'un produit d'après son nom (mots courants de la restauration) ; « Autre » si on ne sait pas. Seulement parmi les rayons du magasin. */
+const MOTS_RAYONS: [string, RegExp][] = [
+  ["Fruits et légumes", /\b(tomate|citron|oignon|ail|echalote|salade|laitue|roquette|persil|basilic|menthe|coriandre|ciboulette|thym|poivron|courgette|aubergine|carotte|pomme|poire|banane|orange|avocat|champignon|concombre|chou|epinard|haricot vert|patate|pomme de terre|fruit|legume|herbe|gingembre|piment)/],
+  ["Boucherie", /\b(poulet|boeuf|bœuf|viande|steak|hache|porc|agneau|dinde|merguez|saucisse|jambon|lardon|bacon|escalope|cote|veau|kebab|bresaola)/],
+  ["Poissonnerie", /\b(poisson|saumon|thon|crevette|cabillaud|moule|calamar|gambas|merlu|sardine|fruits de mer)/],
+  ["Frais", /\b(fromage|mozzarella|cheddar|raclette|emmental|parmesan|burrata|lait|beurre|creme|oeuf|yaourt|yogourt|mascarpone|ricotta|feta|chevre|tofu|pate fraiche|pate a pizza|charcuterie)/],
+  ["Surgelés", /\b(surgele|glace|sorbet|frites|pommes? de terre frites?|nuggets?|congele)/],
+  ["Épicerie", /\b(huile|farine|sucre|sel|poivre|riz|pate|spaghetti|epice|sauce|ketchup|mayonnaise|moutarde|vinaigre|cafe|the|chocolat|conserve|miel|levure|semoule|couscous|cumin|paprika|curry|harissa|olive|cornichon|bouillon|pain de mie|chips|biscuit)/],
+  ["Boissons", /\b(coca|cola|fanta|sprite|orangina|eau|jus|biere|vin|soda|limonade|sirop|boisson|perrier|evian|redbull|red bull|ice tea|schweppes|oasis|capri.?sun)/],
+  ["Emballages", /\b(sac|gobelet|boite|barquette|emballage|serviette|couvercle|papier alu|film|paille|touillette|pot|carton|nappe|ticket|rouleau|etiquette)/],
+  ["Hygiène", /\b(savon|eponge|nettoyant|javel|detergent|degraissant|gant|essuie|papier toilette|papier wc|lessive|liquide vaisselle|balai|desinfectant|poubelle|sopalin|torchon|lavette)/],
+];
+export function rayonProbable(nom: string, rayons: readonly string[]): string {
+  const n = normNom(nom);
+  for (const [rayon, re] of MOTS_RAYONS) if (re.test(n) && rayons.includes(rayon)) return rayon;
+  return "Autre";
+}
+
+/** Pas d'un bouton « + / − » : demi-unité pour les kilos et les litres, une unité sinon. */
+export const pasDe = (unite: string) => (unite === "kg" || unite === "L" ? 0.5 : 1);

@@ -82,7 +82,7 @@ describe("compte rendu et journal : textes", () => {
       "",
       "Manquant (3) :",
       "- Lait : en partie (2 sur 6 L)",
-      "- Riz : trop cher (vu à 9,5 €)",
+      "- Riz : autre prix (vu à 9,5 €)",
       "- Sel : introuvable",
       "",
       "Remplacé : Thym → Herbes de Provence",
@@ -150,5 +150,52 @@ describe("dépenses", () => {
   });
   it("chemin d'un fichier : dossier du resto", () => {
     expect(cheminFichier("r1", "tickets", "x")).toBe("r1/tickets/x.jpg");
+  });
+});
+
+import { lireSaisie, magasinDuJour, pasDe, rayonProbable, recentsPour, resumeLocal, RAYONS_PAR_DEFAUT, type Ligne as LigneT } from "../src/lib/courses";
+
+describe("écran rapide : magasin du jour, récents, saisie, rayon", () => {
+  const mags = [{ id: "a", archive: false }, { id: "b", archive: false }, { id: "c", archive: true }];
+  const l = (magasinId: string, statut: LigneT["statut"] = "a_acheter") => ({ magasinId, statut });
+  it("magasin du jour : le dernier utilisé, sinon le plus rempli, sinon le premier", () => {
+    expect(magasinDuJour(mags, [l("a"), l("b"), l("b")], "a")).toBe("a");
+    expect(magasinDuJour(mags, [l("a"), l("b"), l("b")], null)).toBe("b");
+    expect(magasinDuJour(mags, [l("b", "achete")], "zzz")).toBe("a");
+    expect(magasinDuJour(mags, [l("c"), l("c")], "c")).toBe("a"); // un magasin archivé n'est jamais choisi
+    expect(magasinDuJour([], [], null)).toBeNull();
+  });
+  it("récents : ceux du magasin d'abord, sans doublon ni produit déjà dans la liste", () => {
+    const r = [
+      { nom: "Citrons", unite: "kg", rayon: "Fruits et légumes", magasinId: "b" }, { nom: "Pain", unite: "pièce", rayon: "Autre", magasinId: "a" },
+      { nom: "citrons", unite: "kg", rayon: "Autre", magasinId: "a" }, { nom: "Sel", unite: "kg", rayon: "Épicerie", magasinId: "a" },
+    ];
+    expect(recentsPour(r, "a", ["Sel"]).map((x) => x.nom)).toEqual(["Pain", "citrons"]);
+    expect(recentsPour(r, "a", [], 2)).toHaveLength(2);
+  });
+  it("saisie : « 2 kg tomates » donne quantité, unité et nom ; sans quantité, 1", () => {
+    expect(lireSaisie("2 kg tomates")).toMatchObject({ nom: "Tomates", qte: 2, unite: "kg", avecQuantite: true });
+    expect(lireSaisie("Citrons")).toMatchObject({ nom: "Citrons", qte: 1, unite: null, avecQuantite: false });
+  });
+  it("rayon probable d'après le nom, seulement parmi les rayons du magasin", () => {
+    const R = [...RAYONS_PAR_DEFAUT];
+    expect(rayonProbable("Tomates cerises", R)).toBe("Fruits et légumes");
+    expect(rayonProbable("Poulet mariné", R)).toBe("Boucherie");
+    expect(rayonProbable("Coca-Cola", R)).toBe("Boissons");
+    expect(rayonProbable("Gobelets 30 cl", R)).toBe("Emballages");
+    expect(rayonProbable("Liquide vaisselle", R)).toBe("Hygiène");
+    expect(rayonProbable("Truc bizarre", R)).toBe("Autre");
+    expect(rayonProbable("Tomates", ["Autre"])).toBe("Autre");
+  });
+  it("pas des boutons + / − : demi pour kg et L, un sinon", () => {
+    expect(pasDe("kg")).toBe(0.5);
+    expect(pasDe("L")).toBe(0.5);
+    expect(pasDe("pièce")).toBe(1);
+  });
+  it("résumé local : acheté, partiel, pas trouvé, non fait", () => {
+    const mk = (id: string, statut: LigneT["statut"], extra: Partial<LigneT> = {}): LigneT => ({ id, magasinId: "a", nom: id, qte: 4, unite: "kg", rayon: "Autre", note: null, statut, qteAchetee: null, prixConstate: null, remplacePar: null, reporte: false, motif: null, source: "manuelle", createdAt: "", photoPath: null, ...extra });
+    const r = resumeLocal([mk("t", "achete", { qteAchetee: 4 }), mk("p", "partiel", { qteAchetee: 1 }), mk("i", "introuvable"), mk("n", "a_acheter"), mk("c", "trop_cher", { prixConstate: 3 })]);
+    expect(r.achetes.map((a) => a.nom)).toEqual(["t", "p"]);
+    expect(r.manquants.map((m) => [m.nom, m.motif, m.reste])).toEqual([["p", "partiel", 3], ["i", "introuvable", 4], ["n", "non_fait", 4], ["c", "trop_cher", 4]]);
   });
 });
