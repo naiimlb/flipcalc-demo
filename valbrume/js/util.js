@@ -13,7 +13,9 @@ export function segDist(px,pz,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((px-
 export const load={total:0,done:0,cb:null,errors:[]};
 const tick=()=>{load.done++;load.cb&&load.cb(load.done/load.total)};
 async function retry(f){for(let i=0;;i++){try{return await f()}catch(e){if(i>=2){load.errors.push(String(e));throw e}await new Promise(r=>setTimeout(r,400*(i+1)))}}}
-export async function bin(url){load.total++;const b=await retry(async()=>{const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);return r.arrayBuffer()});tick();return b}
+export async function bin(url){load.total++;const b=await retry(async()=>{let r=await fetch(url).catch(()=>null);if(r&&r.ok&&!/html/.test(r.headers.get('content-type')||''))return r.arrayBuffer();
+  // certains hébergeurs refusent .bin et .glb : copie en base64 dans un .json voisin
+  r=await fetch(url+'.json');if(!r.ok)throw new Error(url+' '+r.status);const t=atob((await r.json())[0]),a=new Uint8Array(t.length);for(let i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a.buffer});tick();return b}
 export async function image(url){load.total++;const im=await retry(()=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error(url));i.src=url}));if(im.decode)await im.decode().catch(()=>{});tick();return im}
 const cache={};
 export async function tex(name,{srgb=true,repeat=true,flip=true,aniso=4}={}){
