@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Val-Brume</title>
+<meta name="claude:search" content="Val-Brume, jeu d'aventure 3D en français pour iPhone en paysage. On explore une vallée côtière (village, forêt, ruines, phare), on accomplit des missions qui font monter de niveau et gagner de l'argent, puis on achète de l'équipement à l'épicerie. Commandes tactiles, cycle jour et nuit, sauvegarde automatique.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Val-Brume">
+<meta name="theme-color" content="#0e1512">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.min.js"}}</script>
+</head>
+<body>
+<div id="root">
+  <canvas id="gl"></canvas>
+  <div id="touch"></div>
+  <div id="bars"><i></i><i></i></div>
+
+  <div id="hud" class="off">
+    <div id="stat"><svg class="ring" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26"/><circle id="xpring" cx="30" cy="30" r="26" pathLength="100"/></svg><b id="lvl">1</b>
+      <div><span id="rank">Voyageur</span><strong id="money">0 €</strong></div></div>
+    <button id="track" aria-label="Voir l'objectif"><em id="tname"></em><span id="ttext"></span></button>
+    <div id="clock"></div>
+    <button id="mini" aria-label="Ouvrir la carte"><canvas width="240" height="240"></canvas><u>N</u></button>
+    <button id="bpause" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="bbag" aria-label="Sac"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 4.6V3h6v1.6M6 13h12M10 13v3h4v-3"/></svg></button>
+    <div id="mark"><i></i><span></span></div>
+    <div id="timer"></div>
+    <div id="stam"><i></i></div>
+    <div id="joy"><i></i></div>
+    <button id="brun" aria-label="Courir"><svg viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="2"/><path d="M7 21l3-5 1-4 4 3v6M11 12l1.5-5L8 8l-2 3M12.500 7l3.500 4h3.500M10 16l-1.500 1H4"/></svg></button>
+    <button id="bact" class="off"><svg viewBox="0 0 24 24"><path d=""/></svg><span></span></button>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="hint"></div>
+  <div id="dlg" class="off"><div class="box"><h3></h3><p></p><div class="ch"></div><svg class="nx" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div></div>
+  <div id="mini-game" class="off"></div>
+  <div id="panel" class="off"></div>
+  <div id="big" class="off"></div>
+  <div id="fade"></div>
+
+  <div id="title">
+    <div class="veil"></div>
+    <div class="tt"><h1>Val-Brume</h1><p>Le secret de Montaigle</p></div>
+    <div id="load"><div><i></i></div><span>Chargement de la vallée…</span></div>
+    <div id="menu" class="off"></div>
+  </div>
+</div>
+<noscript>Ce jeu a besoin de JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

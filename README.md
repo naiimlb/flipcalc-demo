@@ -10,3 +10,4 @@
 - [`forma3d/`](forma3d/) — **Forma3D**, décrivez un problème ou un objet : analyse par Claude, solution et modèle 3D interactif exportable en GLB / STL (Next.js + React Three Fiber + Supabase, voir [forma3d/README.md](forma3d/README.md)).
 - [`hifz/`](hifz/) — **Hifz**, mémorisation du Coran verset par verset avec répétition espacée, audio et mode hors ligne (Next.js + IndexedDB, PWA iPhone, voir [hifz/README.md](hifz/README.md)).
 - [`rappels/`](rappels/) — **HB Rappels**, rappels de tâches pour les caissiers de Hashtag Bangers, service de nuit 19h–3h (Next.js + Tailwind, PWA iPhone, voir [rappels/README.md](rappels/README.md)).
+- [`valbrume/`](valbrume/) — **Val-Brume**, jeu d'aventure 3D pour iPhone en paysage : missions, niveaux, argent et équipement (Three.js, sans build, voir [valbrume/README.md](valbrume/README.md)).
